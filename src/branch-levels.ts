@@ -195,6 +195,7 @@ export class BranchLevels {
 	refreshViews() {
 		this.cards.forEach((c) => c.update());
 		this.plugin.calendarViews().forEach((v) => v.renderBranches());
+		this.plugin.profile.scheduleRefresh();
 	}
 
 	private indexFolders(): TFolder[] {

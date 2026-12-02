@@ -13,3 +13,12 @@ export class TFile extends TAbstractFile {
 }
 export const normalizePath = (p: string) => p.replace(/\/+/g, "/").replace(/^\/|\/$/g, "") || "/";
 export const getAllTags = (c: { tags?: string[] }) => c?.tags ?? [];
+export class MarkdownRenderChild {
+	constructor(public containerEl: unknown) {}
+}
+export class MarkdownView {}
+export class Notice {
+	constructor(public message: string) {}
+}
+export const setIcon = () => {};
+export const moment = () => ({ format: () => "2026-01-01" });

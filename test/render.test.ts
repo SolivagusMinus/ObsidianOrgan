@@ -437,3 +437,52 @@ test("sub-modules: loops are ignored, removing a parent lifts its children", () 
 	assert.equal(list.find((m) => m.id === "low")!.parent, "top");
 	assert.deepEqual([...gm.allMembers("top")], ["T/M/L/z.md"]);
 });
+
+// ---- owner profile
+import { VaultFacts, computeProfile, formatBytes, logScore, titleFor } from "../src/profile";
+import { parseOptions } from "../src/profile-view";
+
+const facts = (o: Partial<VaultFacts> = {}): VaultFacts => ({
+	notes: 0, words: 0, links: 0, unresolved: 0, orphans: 0, organized: 0, rootNotes: 0, tags: 0, branches: 0,
+	tasksOpen: 0, tasksDone: 0, attachments: 0, attachmentBytes: 0, notesCreated30: 0, notesCreatedToday: 0,
+	today: 0, goal: 500, avg7: 0, activeDays30: 0, streak: 0, idleDays: Infinity, ...o,
+});
+
+test("profile: empty vault is all ones, calm, healthy", () => {
+	const p = computeProfile(facts());
+	assert.equal(p.attributes.length, 8);
+	assert.equal(p.attributes.map((a) => a.letter).join(""), "ОБСИДИАН");
+	assert.ok(p.attributes.every((a) => a.value === 1));
+	assert.equal(p.level.level, 0);
+	assert.equal(p.health, 100);
+	assert.equal(p.energy, 0);
+	assert.deepEqual(p.traits.map((t) => t.name), ["Новичок"]);
+	assert.ok(p.moods.some((m) => m.name === "Скука"));
+});
+
+test("profile: attributes grow and cap at 10", () => {
+	const big = computeProfile(facts({ notes: 2000, words: 500_000, links: 20_000, organized: 2000, notesCreated30: 200, activeDays30: 30, tags: 60, avg7: 3000, streak: 90 }));
+	assert.ok(big.attributes.every((a) => a.value === 10), big.attributes.map((a) => a.value).join(","));
+	assert.ok(logScore(1000, 200_000) > 1 && logScore(1000, 200_000) < logScore(50_000, 200_000));
+	assert.equal(logScore(-5, 10), 1);
+	assert.equal(titleFor(0), "Новичок");
+	assert.equal(titleFor(12), "Архивариус");
+});
+
+test("profile: traits and moods follow the facts", () => {
+	const p = computeProfile(facts({ notes: 100, words: 60_000, orphans: 40, links: 50, unresolved: 35, tasksOpen: 60, tasksDone: 5, today: 600, goal: 500, streak: 8, idleDays: 0, rootNotes: 20 }));
+	const names = p.traits.map((t) => `${t.positive ? "+" : "-"}${t.name}`);
+	assert.ok(names.includes("+Писатель") && names.includes("+Марафонец"));
+	assert.ok(names.includes("-Беспорядочный") && names.includes("-Мечтатель") && names.includes("-Прокрастинатор"));
+	const moods = p.moods.map((m) => m.name);
+	assert.ok(moods.includes("В ударе") && moods.includes("Захламлено") && moods.includes("Перегруз"));
+	assert.ok(!moods.includes("Скука"));
+	assert.equal(p.energy, 100);
+	assert.ok(p.health < 100 && p.health > 0);
+});
+
+test("profile: options in the block and byte formatting", () => {
+	assert.deepEqual(parseOptions("имя: Аня\nтема: amber\nмусор"), { имя: "Аня", тема: "amber" });
+	assert.equal(formatBytes(512), "512 Б");
+	assert.equal(formatBytes(1536).replace(/\s/g, " "), "1,5 КБ");
+});

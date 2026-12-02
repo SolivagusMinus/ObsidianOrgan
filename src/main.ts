@@ -13,6 +13,7 @@ import {
 } from "obsidian";
 import { CalendarView, VIEW_TYPE_CALENDAR } from "./calendar-view";
 import { BranchLevels } from "./branch-levels";
+import { OwnerProfile } from "./profile-view";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
@@ -49,6 +50,7 @@ export default class FolderHubPlugin extends Plugin {
 	modules = new GraphModules(this);
 	private colorSyncTimer: number | null = null;
 	levels = new BranchLevels(this);
+	profile = new OwnerProfile(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -70,6 +72,7 @@ export default class FolderHubPlugin extends Plugin {
 		this.register(() => document.body.removeClass("fh-reduce-motion"));
 		this.levels.start();
 		this.modules.start();
+		this.profile.start();
 
 		// Index lookups are cached; any change to files or frontmatter clears the cache.
 		const clearIndex = () => this.invalidateIndexCache();
@@ -81,6 +84,12 @@ export default class FolderHubPlugin extends Plugin {
 		// ---- Calendar & daily word counter
 		this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
 		this.addRibbonIcon("calendar-days", "ObsOrg: календарь и счётчик слов", () => void this.activateCalendar());
+		this.addRibbonIcon("monitor", "ObsOrg: главная страница владельца", () => void this.profile.open());
+		this.addCommand({
+			id: "open-owner-page",
+			name: "Владелец: открыть главную страницу",
+			callback: () => void this.profile.open(),
+		});
 		this.addCommand({
 			id: "set-current-note-as-index",
 			name: "Папки: сделать текущую заметку главным файлом папки",
@@ -264,6 +273,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.registerEvent(this.app.vault.on("rename", (f, old) => this.onRename(f, old)));
 			this.tracker.start();
 			this.updateStatusBar();
+			if (this.settings.ownerOpenOnStart) void this.profile.open();
 			this.graphTree.start();
 			this.graphFx.start();
 			// Catch up with changes made while Obsidian was closed.
@@ -405,6 +415,7 @@ export default class FolderHubPlugin extends Plugin {
 		}, 3000);
 
 		this.updateStatusBar(true);
+		this.profile.scheduleRefresh();
 		const views = this.calendarViews();
 		views.forEach((v) => v.updateToday());
 

@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
+import type { ProfileTheme } from "./profile-view";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
 import { DIRECTIONS, TreeStyle } from "./skilltree";
@@ -68,6 +69,13 @@ export interface FolderHubSettings {
 
 	// Branch levels
 	branchLevels: boolean;
+
+	// Owner page (character sheet)
+	ownerName: string;
+	ownerPage: string;
+	ownerTheme: ProfileTheme;
+	ownerCrt: boolean;
+	ownerOpenOnStart: boolean;
 
 	// Graph effects
 	fxEnabled: boolean;
@@ -171,6 +179,12 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	managedGraphQueries: [],
 
 	branchLevels: true,
+
+	ownerName: "Владелец",
+	ownerPage: "Владелец.md",
+	ownerTheme: "green",
+	ownerCrt: true,
+	ownerOpenOnStart: false,
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -960,6 +974,63 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					s.branchLevels = v;
 					await save();
 					await this.plugin.updateAll(false);
+				}),
+			);
+
+		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Главная страница владельца").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Лист персонажа для хранилища в виде ретро-терминала: характеристики О.Б.С.И.Д.И.А.Н., уровень, навыки-ветки, " +
+				"черты и состояния, инвентарь файлов, квесты из задач и карта папок. Блок ```obsorg-profile``` можно вставить в любую заметку.",
+		});
+		new Setting(containerEl).setName("Имя владельца").addText((t) =>
+			t.setValue(s.ownerName).onChange(async (v) => {
+				s.ownerName = v.trim() || "Владелец";
+				await save();
+				this.plugin.profile.refresh();
+			}),
+		);
+		new Setting(containerEl)
+			.setName("Страница")
+			.setDesc("Путь к заметке. Если её нет — она создаётся при первом открытии.")
+			.addText((t) =>
+				t.setPlaceholder("Владелец.md").setValue(s.ownerPage).onChange(async (v) => {
+					s.ownerPage = v.trim() || "Владелец.md";
+					await save();
+				}),
+			)
+			.addButton((b) => b.setButtonText("Открыть").setCta().onClick(() => void this.plugin.profile.open()));
+		new Setting(containerEl)
+			.setName("Цвет экрана")
+			.addDropdown((d) =>
+				d
+					.addOptions({ green: "Зелёный", amber: "Янтарный", blue: "Голубой", white: "Белый" })
+					.setValue(s.ownerTheme)
+					.onChange(async (v) => {
+						s.ownerTheme = v as ProfileTheme;
+						await save();
+						this.plugin.profile.refresh();
+					}),
+			);
+		new Setting(containerEl)
+			.setName("Эффект старого монитора")
+			.setDesc("Строки развёртки, свечение текста и лёгкое мерцание.")
+			.addToggle((t) =>
+				t.setValue(s.ownerCrt).onChange(async (v) => {
+					s.ownerCrt = v;
+					await save();
+					this.plugin.profile.refresh();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("Открывать при запуске")
+			.setDesc("Главная страница открывается сама, когда запускается Obsidian.")
+			.addToggle((t) =>
+				t.setValue(s.ownerOpenOnStart).onChange(async (v) => {
+					s.ownerOpenOnStart = v;
+					await save();
 				}),
 			);
 

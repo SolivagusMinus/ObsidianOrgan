@@ -22,3 +22,7 @@ export class Notice {
 }
 export const setIcon = () => {};
 export const moment = () => ({ format: () => "2026-01-01" });
+export class Modal {
+	constructor(public app: unknown) {}
+}
+export const Platform = { isMobile: false, isDesktopApp: false };

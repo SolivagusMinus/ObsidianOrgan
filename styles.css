@@ -577,7 +577,7 @@
 	cursor: pointer;
 	border-radius: 2px;
 	animation: fh-term-in 0.35s ease-out backwards;
-	animation-delay: calc(var(--i, 0) * 45ms + 300ms);
+	animation-delay: calc(var(--i, 0) * 40ms);
 }
 .fh-term-attr.is-selected, .fh-term-attr:focus-visible { background: var(--t); color: var(--t-bg); text-shadow: none; outline: none; }
 .fh-term-attr.is-selected .fh-term-pip { border-color: var(--t-bg); }
@@ -699,6 +699,59 @@
 	transition: none !important;
 }
 
+.fh-term-head-right { display: inline-flex; align-items: center; gap: 12px; }
+.fh-term .fh-term-action {
+	all: unset;
+	cursor: pointer;
+	padding: 1px 8px;
+	font: inherit;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	color: var(--t);
+	border: 1px solid rgba(var(--t-rgb), 0.6);
+	border-radius: 2px;
+}
+.fh-term .fh-term-action:hover { background: var(--t); color: var(--t-bg); text-shadow: none; }
+.fh-term .fh-term-action:focus-visible { outline: 1px dashed var(--t); outline-offset: 2px; }
+
+/* --- Full screen: the terminal over the whole Obsidian window */
+.modal-container.fh-term-modal-container .modal.fh-term-modal {
+	width: 100vw;
+	height: 100vh;
+	height: 100dvh;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: #0b0c0c;
+	box-shadow: none;
+	overflow: hidden;
+}
+.modal-container.fh-term-modal-container .modal-bg { background: #000; opacity: 1; }
+.fh-term-modal .modal-close-button, .fh-term-modal .modal-header { display: none; }
+.fh-term-modal .modal-content, .fh-term-host { height: 100%; margin: 0; padding: 0; }
+.fh-term.is-full {
+	box-sizing: border-box;
+	display: flex;
+	height: 100%;
+	margin: 0;
+	border-radius: 0;
+	padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+	font-size: clamp(14px, 0.45vw + 9px, 19px);
+}
+.fh-term.is-full .fh-term-screen { flex: 1; min-height: 0; padding: 1.1em 1.6em 0.9em; border-radius: 16px; }
+.fh-term.is-full .fh-term-body { overflow-y: auto; padding-right: 4px; width: 100%; max-width: 1200px; align-self: center; box-sizing: border-box; }
+.fh-term.is-full .fh-term-head, .fh-term.is-full .fh-term-foot { font-size: 0.85em; }
+.fh-term.is-full .fh-term-crystal { width: 9em; height: 10.8em; }
+.fh-term.is-full .fh-term-pip { width: 0.65em; height: 0.85em; }
+.fh-term.is-full .fh-term-box { width: 1.15em; height: 1.15em; }
+.fh-term.is-full .fh-term-meter-bar { height: 0.7em; }
+.fh-term.is-full .fh-term-boot { inset: 12px; padding: 2em 2.4em; font-size: 1.1em; }
+.fh-term.is-full .fh-term-body::-webkit-scrollbar { width: 6px; }
+.fh-term.is-full .fh-term-body::-webkit-scrollbar-thumb { background: rgba(var(--t-rgb), 0.4); border-radius: 3px; }
+
 /* Narrow: a phone, or the page open in a side panel. */
 @container (max-width: 640px) {
 	.fh-term-screen { font-size: 13px; }
@@ -710,5 +763,7 @@
 	.fh-term-box { width: 12px; height: 12px; }
 	.fh-term-loc { grid-template-columns: minmax(5em, 1fr) 1.4fr 2.5em; }
 	.fh-term-loc .fh-term-dim { display: none; }
-	.fh-term-foot { grid-template-columns: 1fr; gap: 6px; }
+	.fh-term-foot { gap: 8px; }
+	.fh-term-meter { grid-template-columns: 1fr; }
+	.fh-term-meter-text { text-align: left; }
 }

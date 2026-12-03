@@ -75,7 +75,10 @@ export interface FolderHubSettings {
 	ownerPage: string;
 	ownerTheme: ProfileTheme;
 	ownerCrt: boolean;
-	ownerOpenOnStart: boolean;
+	/** What opens when Obsidian starts: nothing, the owner note, or the full-screen terminal. */
+	ownerStart: "off" | "page" | "full";
+	/** Desktop: the full-screen terminal also takes the whole monitor. */
+	ownerMonitor: boolean;
 
 	// Graph effects
 	fxEnabled: boolean;
@@ -184,7 +187,8 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	ownerPage: "Владелец.md",
 	ownerTheme: "green",
 	ownerCrt: true,
-	ownerOpenOnStart: false,
+	ownerStart: "off",
+	ownerMonitor: false,
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -1025,13 +1029,32 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				}),
 			);
 		new Setting(containerEl)
-			.setName("Открывать при запуске")
-			.setDesc("Главная страница открывается сама, когда запускается Obsidian.")
+			.setName("Терминал на весь экран")
+			.setDesc(
+				"Открывается поверх всего Obsidian, как отдельная программа: иконка монитора на левой панели или команда. " +
+					"Выход — Esc, кнопка «Назад» или «✕ ВЫХОД». Вкладки — ← → или цифры 1–5.",
+			)
+			.addButton((b) => b.setButtonText("Открыть").onClick(() => this.plugin.profile.openFullscreen()));
+		new Setting(containerEl)
+			.setName("На весь монитор (ПК)")
+			.setDesc("Терминал занимает весь экран компьютера, без рамки окна и панели задач.")
 			.addToggle((t) =>
-				t.setValue(s.ownerOpenOnStart).onChange(async (v) => {
-					s.ownerOpenOnStart = v;
+				t.setValue(s.ownerMonitor).onChange(async (v) => {
+					s.ownerMonitor = v;
 					await save();
 				}),
+			);
+		new Setting(containerEl)
+			.setName("Открывать при запуске")
+			.setDesc("Что показать, когда запускается Obsidian.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ off: "Ничего", page: "Главную страницу", full: "Терминал на весь экран" })
+					.setValue(s.ownerStart)
+					.onChange(async (v) => {
+						s.ownerStart = v as FolderHubSettings["ownerStart"];
+						await save();
+					}),
 			);
 
 		// ------------------------------------------------------------------

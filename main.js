@@ -919,15 +919,24 @@ var KINDS = [
 ];
 var DAY = 24 * 60 * 60 * 1e3;
 var ProfileCard = class extends import_obsidian5.MarkdownRenderChild {
-  constructor(el, manager, options) {
+  constructor(el, manager, options, exit) {
     super(el);
     this.manager = manager;
     this.options = options;
+    this.exit = exit;
     this.selected = 0;
     this.booted = false;
     this.busy = false;
     this.again = false;
     this.tab = manager.lastTab;
+  }
+  /** Switches to the next/previous tab (keyboard in full screen). */
+  step(delta) {
+    const i = TABS.findIndex(([t]) => t === this.tab);
+    this.go(TABS[(i + delta + TABS.length) % TABS.length][0]);
+  }
+  go(tab) {
+    this.containerEl.querySelector(`.fh-term-tab[data-tab="${tab}"]`)?.click();
   }
   onload() {
     this.manager.cards.add(this);
@@ -973,12 +982,24 @@ var ProfileCard = class extends import_obsidian5.MarkdownRenderChild {
     const term = first ? el.createDiv({ cls: "fh-term" }) : el.querySelector(".fh-term");
     term.className = `fh-term fh-term-${["green", "amber", "blue", "white"].includes(theme) ? theme : "green"}`;
     term.toggleClass("is-crt", s.ownerCrt);
+    term.toggleClass("is-full", !!this.exit);
     term.toggleClass("fh-no-anim", !this.animate);
     term.empty();
     const screen = term.createDiv({ cls: "fh-term-screen" });
     const head = screen.createDiv({ cls: "fh-term-head" });
     head.createSpan({ cls: "fh-term-brand", text: "OBSORG-OS \xB7 \u0422\u0415\u0420\u041C\u0418\u041D\u0410\u041B \u0412\u041B\u0410\u0414\u0415\u041B\u042C\u0426\u0410" });
-    head.createSpan({ cls: "fh-term-clock", text: window.moment().format("DD.MM.YYYY HH:mm") });
+    const right = head.createSpan({ cls: "fh-term-head-right" });
+    right.createSpan({ cls: "fh-term-clock", text: window.moment().format("DD.MM.YYYY HH:mm") });
+    const action = right.createEl("button", {
+      cls: "fh-term-action",
+      text: this.exit ? "\u2715 \u0412\u042B\u0425\u041E\u0414" : "\u26F6 \u041D\u0410 \u0412\u0415\u0421\u042C \u042D\u041A\u0420\u0410\u041D",
+      attr: { "aria-label": this.exit ? "\u0417\u0430\u043A\u0440\u044B\u0442\u044C (Esc)" : "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043F\u043E\u0432\u0435\u0440\u0445 \u0432\u0441\u0435\u0433\u043E Obsidian" }
+    });
+    action.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (this.exit) this.exit();
+      else this.manager.openFullscreen(this.options);
+    });
     const nav = screen.createDiv({ cls: "fh-term-tabs" });
     const body = screen.createDiv({ cls: "fh-term-body" });
     const show = (tab, flash) => {
@@ -1191,11 +1212,46 @@ var ProfileCard = class extends import_obsidian5.MarkdownRenderChild {
     await leaf.openFile(file, { eState: { line: line2 } });
   }
 };
+var TerminalModal = class extends import_obsidian5.Modal {
+  constructor(manager, options) {
+    super(manager.plugin.app);
+    this.manager = manager;
+    this.options = options;
+    this.card = null;
+    this.monitor = false;
+  }
+  onOpen() {
+    this.modalEl.addClass("fh-term-modal");
+    this.containerEl.addClass("fh-term-modal-container");
+    this.contentEl.empty();
+    this.card = new ProfileCard(this.contentEl.createDiv({ cls: "fh-term-host" }), this.manager, this.options, () => this.close());
+    this.card.load();
+    this.scope.register([], "ArrowRight", () => (this.card?.step(1), false));
+    this.scope.register([], "ArrowLeft", () => (this.card?.step(-1), false));
+    this.scope.register([], "e", () => (this.card?.step(1), false));
+    this.scope.register([], "q", () => (this.card?.step(-1), false));
+    TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), () => (this.card?.go(tab), false)));
+    if (this.manager.plugin.settings.ownerMonitor && import_obsidian5.Platform.isDesktopApp && this.modalEl.requestFullscreen) {
+      this.monitor = true;
+      this.modalEl.requestFullscreen().catch(() => this.monitor = false);
+    }
+  }
+  onClose() {
+    this.card?.unload();
+    this.card = null;
+    this.contentEl.empty();
+    if (this.monitor && document.fullscreenElement) void document.exitFullscreen().catch(() => {
+    });
+    this.monitor = false;
+    if (this.manager.modal === this) this.manager.modal = null;
+  }
+};
 var OwnerProfile = class {
   constructor(plugin) {
     this.plugin = plugin;
     this.cards = /* @__PURE__ */ new Set();
     this.lastTab = "stat";
+    this.modal = null;
     this.timer = null;
   }
   start() {
@@ -1220,6 +1276,12 @@ var OwnerProfile = class {
   }
   refresh() {
     this.cards.forEach((c) => void c.update());
+  }
+  /** Opens the terminal over the whole Obsidian window. */
+  openFullscreen(options = {}) {
+    if (this.modal) return;
+    this.modal = new TerminalModal(this, options);
+    this.modal.open();
   }
   pagePath() {
     const raw = (this.plugin.settings.ownerPage || "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446.md").trim();
@@ -4556,7 +4618,8 @@ var DEFAULT_SETTINGS = {
   ownerPage: "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446.md",
   ownerTheme: "green",
   ownerCrt: true,
-  ownerOpenOnStart: false,
+  ownerStart: "off",
+  ownerMonitor: false,
   fxEnabled: true,
   fxColor: "#e5a50a",
   fxInterval: 4,
@@ -5071,9 +5134,18 @@ var FolderHubSettingTab = class extends import_obsidian9.PluginSettingTab {
         this.plugin.profile.refresh();
       })
     );
-    new import_obsidian9.Setting(containerEl).setName("\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435").setDesc("\u0413\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0430\u043C\u0430, \u043A\u043E\u0433\u0434\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F Obsidian.").addToggle(
-      (t) => t.setValue(s.ownerOpenOnStart).onChange(async (v) => {
-        s.ownerOpenOnStart = v;
+    new import_obsidian9.Setting(containerEl).setName("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D").setDesc(
+      "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E\u0432\u0435\u0440\u0445 \u0432\u0441\u0435\u0433\u043E Obsidian, \u043A\u0430\u043A \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0430\u044F \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u0430: \u0438\u043A\u043E\u043D\u043A\u0430 \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430 \u043D\u0430 \u043B\u0435\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438 \u0438\u043B\u0438 \u043A\u043E\u043C\u0430\u043D\u0434\u0430. \u0412\u044B\u0445\u043E\u0434 \u2014 Esc, \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u041D\u0430\u0437\u0430\u0434\xBB \u0438\u043B\u0438 \xAB\u2715 \u0412\u042B\u0425\u041E\u0414\xBB. \u0412\u043A\u043B\u0430\u0434\u043A\u0438 \u2014 \u2190 \u2192 \u0438\u043B\u0438 \u0446\u0438\u0444\u0440\u044B 1\u20135."
+    ).addButton((b) => b.setButtonText("\u041E\u0442\u043A\u0440\u044B\u0442\u044C").onClick(() => this.plugin.profile.openFullscreen()));
+    new import_obsidian9.Setting(containerEl).setName("\u041D\u0430 \u0432\u0435\u0441\u044C \u043C\u043E\u043D\u0438\u0442\u043E\u0440 (\u041F\u041A)").setDesc("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430, \u0431\u0435\u0437 \u0440\u0430\u043C\u043A\u0438 \u043E\u043A\u043D\u0430 \u0438 \u043F\u0430\u043D\u0435\u043B\u0438 \u0437\u0430\u0434\u0430\u0447.").addToggle(
+      (t) => t.setValue(s.ownerMonitor).onChange(async (v) => {
+        s.ownerMonitor = v;
+        await save();
+      })
+    );
+    new import_obsidian9.Setting(containerEl).setName("\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435").setDesc("\u0427\u0442\u043E \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C, \u043A\u043E\u0433\u0434\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F Obsidian.").addDropdown(
+      (d) => d.addOptions({ off: "\u041D\u0438\u0447\u0435\u0433\u043E", page: "\u0413\u043B\u0430\u0432\u043D\u0443\u044E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443", full: "\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D" }).setValue(s.ownerStart).onChange(async (v) => {
+        s.ownerStart = v;
         await save();
       })
     );
@@ -5325,7 +5397,12 @@ var FolderHubPlugin = class extends import_obsidian11.Plugin {
     this.registerEvent(this.app.metadataCache.on("changed", clearIndex));
     this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
     this.addRibbonIcon("calendar-days", "ObsOrg: \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A \u0441\u043B\u043E\u0432", () => void this.activateCalendar());
-    this.addRibbonIcon("monitor", "ObsOrg: \u0433\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430", () => void this.profile.open());
+    this.addRibbonIcon("monitor", "ObsOrg: \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430 \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D", () => this.profile.openFullscreen());
+    this.addCommand({
+      id: "open-owner-terminal",
+      name: "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446: \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D",
+      callback: () => this.profile.openFullscreen()
+    });
     this.addCommand({
       id: "open-owner-page",
       name: "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446: \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u0443\u044E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443",
@@ -5490,7 +5567,8 @@ var FolderHubPlugin = class extends import_obsidian11.Plugin {
       this.registerEvent(this.app.vault.on("rename", (f, old) => this.onRename(f, old)));
       this.tracker.start();
       this.updateStatusBar();
-      if (this.settings.ownerOpenOnStart) void this.profile.open();
+      if (this.settings.ownerStart === "page") void this.profile.open();
+      else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
       this.graphTree.start();
       this.graphFx.start();
       void this.updateAll(false);
@@ -5518,6 +5596,8 @@ var FolderHubPlugin = class extends import_obsidian11.Plugin {
       this.settings.moduleBubbles = false;
       this.settings.settingsRev = 2;
     }
+    if (settings.ownerStart === void 0 && raw.ownerOpenOnStart) this.settings.ownerStart = "page";
+    delete this.settings.ownerOpenOnStart;
     this.lastCalendarSig = this.calendarSignature();
     this.lastTreeSig = this.treeSignature();
   }

@@ -84,7 +84,12 @@ export default class FolderHubPlugin extends Plugin {
 		// ---- Calendar & daily word counter
 		this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
 		this.addRibbonIcon("calendar-days", "ObsOrg: календарь и счётчик слов", () => void this.activateCalendar());
-		this.addRibbonIcon("monitor", "ObsOrg: главная страница владельца", () => void this.profile.open());
+		this.addRibbonIcon("monitor", "ObsOrg: терминал владельца на весь экран", () => this.profile.openFullscreen());
+		this.addCommand({
+			id: "open-owner-terminal",
+			name: "Владелец: открыть терминал на весь экран",
+			callback: () => this.profile.openFullscreen(),
+		});
 		this.addCommand({
 			id: "open-owner-page",
 			name: "Владелец: открыть главную страницу",
@@ -273,7 +278,8 @@ export default class FolderHubPlugin extends Plugin {
 			this.registerEvent(this.app.vault.on("rename", (f, old) => this.onRename(f, old)));
 			this.tracker.start();
 			this.updateStatusBar();
-			if (this.settings.ownerOpenOnStart) void this.profile.open();
+			if (this.settings.ownerStart === "page") void this.profile.open();
+			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
 			this.graphTree.start();
 			this.graphFx.start();
 			// Catch up with changes made while Obsidian was closed.
@@ -307,6 +313,9 @@ export default class FolderHubPlugin extends Plugin {
 			this.settings.moduleBubbles = false;
 			this.settings.settingsRev = 2;
 		}
+		// 1.13 had an on/off switch for opening the owner page at start-up.
+		if (settings.ownerStart === undefined && (raw as { ownerOpenOnStart?: boolean }).ownerOpenOnStart) this.settings.ownerStart = "page";
+		delete (this.settings as { ownerOpenOnStart?: boolean }).ownerOpenOnStart;
 		this.lastCalendarSig = this.calendarSignature();
 		this.lastTreeSig = this.treeSignature();
 	}

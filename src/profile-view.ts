@@ -1,4 +1,4 @@
-import { MarkdownPostProcessorContext, MarkdownRenderChild, Notice, TFile, TFolder, getAllTags, normalizePath, setIcon } from "obsidian";
+import { MarkdownPostProcessorContext, MarkdownRenderChild, Modal, Notice, Platform, TFile, TFolder, getAllTags, normalizePath, setIcon } from "obsidian";
 import type FolderHubPlugin from "./main";
 import type { BranchStats } from "./branch-levels";
 import { Profile, VaultFacts, computeProfile, formatBytes } from "./profile";
@@ -74,9 +74,21 @@ class ProfileCard extends MarkdownRenderChild {
 		el: HTMLElement,
 		private manager: OwnerProfile,
 		private options: Record<string, string>,
+		/** Set when shown full screen: closes it. */
+		private exit?: () => void,
 	) {
 		super(el);
 		this.tab = manager.lastTab;
+	}
+
+	/** Switches to the next/previous tab (keyboard in full screen). */
+	step(delta: number) {
+		const i = TABS.findIndex(([t]) => t === this.tab);
+		this.go(TABS[(i + delta + TABS.length) % TABS.length][0]);
+	}
+
+	go(tab: Tab) {
+		this.containerEl.querySelector<HTMLElement>(`.fh-term-tab[data-tab="${tab}"]`)?.click();
 	}
 
 	onload() {
@@ -129,13 +141,25 @@ class ProfileCard extends MarkdownRenderChild {
 		const term = first ? el.createDiv({ cls: "fh-term" }) : el.querySelector<HTMLElement>(".fh-term")!;
 		term.className = `fh-term fh-term-${["green", "amber", "blue", "white"].includes(theme) ? theme : "green"}`;
 		term.toggleClass("is-crt", s.ownerCrt);
+		term.toggleClass("is-full", !!this.exit);
 		term.toggleClass("fh-no-anim", !this.animate);
 		term.empty();
 
 		const screen = term.createDiv({ cls: "fh-term-screen" });
 		const head = screen.createDiv({ cls: "fh-term-head" });
 		head.createSpan({ cls: "fh-term-brand", text: "OBSORG-OS · ТЕРМИНАЛ ВЛАДЕЛЬЦА" });
-		head.createSpan({ cls: "fh-term-clock", text: window.moment().format("DD.MM.YYYY HH:mm") });
+		const right = head.createSpan({ cls: "fh-term-head-right" });
+		right.createSpan({ cls: "fh-term-clock", text: window.moment().format("DD.MM.YYYY HH:mm") });
+		const action = right.createEl("button", {
+			cls: "fh-term-action",
+			text: this.exit ? "✕ ВЫХОД" : "⛶ НА ВЕСЬ ЭКРАН",
+			attr: { "aria-label": this.exit ? "Закрыть (Esc)" : "Открыть терминал поверх всего Obsidian" },
+		});
+		action.addEventListener("click", (e) => {
+			e.preventDefault();
+			if (this.exit) this.exit();
+			else this.manager.openFullscreen(this.options);
+		});
 
 		const nav = screen.createDiv({ cls: "fh-term-tabs" });
 		const body = screen.createDiv({ cls: "fh-term-body" });
@@ -369,10 +393,55 @@ class ProfileCard extends MarkdownRenderChild {
 	}
 }
 
+/**
+ * The terminal on top of the whole Obsidian window, like a separate program.
+ * A modal, so Esc and the Android back button close it; on desktop it can
+ * also take the whole monitor.
+ */
+class TerminalModal extends Modal {
+	private card: ProfileCard | null = null;
+	private monitor = false;
+
+	constructor(
+		private manager: OwnerProfile,
+		private options: Record<string, string>,
+	) {
+		super(manager.plugin.app);
+	}
+
+	onOpen() {
+		this.modalEl.addClass("fh-term-modal");
+		this.containerEl.addClass("fh-term-modal-container");
+		this.contentEl.empty();
+		this.card = new ProfileCard(this.contentEl.createDiv({ cls: "fh-term-host" }), this.manager, this.options, () => this.close());
+		this.card.load();
+		// Keyboard: ← → (or Q/E) switch tabs, 1–5 jump to one.
+		this.scope.register([], "ArrowRight", () => (this.card?.step(1), false));
+		this.scope.register([], "ArrowLeft", () => (this.card?.step(-1), false));
+		this.scope.register([], "e", () => (this.card?.step(1), false));
+		this.scope.register([], "q", () => (this.card?.step(-1), false));
+		TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), () => (this.card?.go(tab), false)));
+		if (this.manager.plugin.settings.ownerMonitor && Platform.isDesktopApp && this.modalEl.requestFullscreen) {
+			this.monitor = true;
+			this.modalEl.requestFullscreen().catch(() => (this.monitor = false));
+		}
+	}
+
+	onClose() {
+		this.card?.unload();
+		this.card = null;
+		this.contentEl.empty();
+		if (this.monitor && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+		this.monitor = false;
+		if (this.manager.modal === this) this.manager.modal = null;
+	}
+}
+
 /** Collects the numbers, keeps open pages up to date, creates the page. */
 export class OwnerProfile {
 	cards = new Set<ProfileCard>();
 	lastTab: Tab = "stat";
+	modal: TerminalModal | null = null;
 	private timer: number | null = null;
 
 	constructor(public plugin: FolderHubPlugin) {}
@@ -402,6 +471,13 @@ export class OwnerProfile {
 
 	refresh() {
 		this.cards.forEach((c) => void c.update());
+	}
+
+	/** Opens the terminal over the whole Obsidian window. */
+	openFullscreen(options: Record<string, string> = {}) {
+		if (this.modal) return;
+		this.modal = new TerminalModal(this, options);
+		this.modal.open();
 	}
 
 	pagePath(): string {

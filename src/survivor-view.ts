@@ -53,11 +53,12 @@ export class SurvivorManager {
 			p.registerEvent(
 				p.app.vault.on("create", (f) => {
 					if (!(f instanceof TFile) || f.extension !== "md") return;
+					if (p.sync.isSyncWrite(f.path)) return;
 					// A sync delivering a pile of files is not "new ideas".
 					const now = Date.now();
 					const burst = now - this.lastCreate < 3000;
 					this.lastCreate = now;
-					if (!burst) this.change((s) => S.noteCreated(s, now));
+					if (!burst) this.change((s) => S.noteCreated(s, now), true, true);
 				}),
 			);
 		});
@@ -87,9 +88,11 @@ export class SurvivorManager {
 	}
 
 	/** Applies a change, announces death/hibernation, saves soon, refreshes the panels. */
-	private change(fn: (s: S.SurvivorState) => void, save = true) {
+	private change(fn: (s: S.SurvivorState) => void, save = true, real = false) {
 		const s = this.state;
 		if (!s) return;
+		// Real events make this device's resident the newest for the sync.
+		if (real) this.plugin.sync.touchSurvivor();
 		const dead = !!s.dead;
 		const hib = s.hibernating;
 		fn(s);
@@ -101,11 +104,24 @@ export class SurvivorManager {
 	}
 
 	onWords(delta: number) {
-		if (delta > 0) this.change((s) => S.eat(s, delta, this.plugin.settings.dailyGoal, Date.now()));
+		if (delta > 0) this.change((s) => S.eat(s, delta, this.plugin.settings.dailyGoal, Date.now()), true, true);
 	}
 
 	onGoal() {
-		this.change((s) => S.goalMet(s, Date.now()));
+		this.change((s) => S.goalMet(s, Date.now()), true, true);
+	}
+
+	/** The other device has a newer resident (or moved out there). */
+	adopt(raw: unknown, at: number) {
+		const next = raw === null ? null : S.loadSurvivor(raw);
+		if (raw !== null && !next) return;
+		if (next) S.advance(next, Date.now());
+		this.state = next;
+		this.plugin.sync.st.survivorAt = at;
+		this.plugin.sync.saveSoon();
+		this.saveSoon();
+		this.refresh();
+		this.plugin.profile.refresh();
 	}
 
 	/** Called with every fresh vault scan of the owner terminal. */
@@ -126,6 +142,7 @@ export class SurvivorManager {
 		const d = this.draft;
 		if (S.pointsLeft(d.traits) < 0) return;
 		this.state = S.createSurvivor(d.name, d.traits, d.hardcore, Date.now());
+		this.plugin.sync.touchSurvivor();
 		this.draft = { name: "", traits: [], hardcore: false };
 		void this.save();
 		this.plugin.profile.refresh();
@@ -134,6 +151,7 @@ export class SurvivorManager {
 	/** Moves out (after death, or on request): back to the creation screen. */
 	reset() {
 		this.state = null;
+		this.plugin.sync.touchSurvivor();
 		void this.save();
 		this.plugin.profile.refresh();
 	}

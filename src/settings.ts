@@ -105,6 +105,13 @@ export interface FolderHubSettings {
 	proteinGoal: number;
 	waterGoal: number;
 
+	// Sync PC <-> phone (per-device options live in the sync panel)
+	/** Folders the sync leaves alone, comma or line separated. */
+	syncExclude: string;
+	/** Bigger files are not synced, MB. */
+	syncMaxMB: number;
+	syncStatusBar: boolean;
+
 	// Graph effects
 	fxEnabled: boolean;
 	fxColor: string;
@@ -229,6 +236,10 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	calorieGoal: 0,
 	proteinGoal: 0,
 	waterGoal: 0,
+
+	syncExclude: "",
+	syncMaxMB: 50,
+	syncStatusBar: true,
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -788,6 +799,51 @@ export class FolderHubSettingTab extends PluginSettingTab {
 		goal("Калории в день", "Норма для графика и подсказок (±10 % — в норме).", "calorieGoal", "2200");
 		goal("Белок в день, г", "", "proteinGoal", "120");
 		goal("Вода в день, л", "", "waterGoal", "2");
+
+		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Синхронизация ПК ↔ телефон").setHeading();
+
+		new Setting(containerEl)
+			.setName("Панель синхронизации")
+			.setDesc("Встроенная синхронизация без отдельных приложений: Obsidian на ПК — сервер в домашней сети (или в точке доступа телефона), телефон подключается по коду. Слова, серии и жилец считаются общими. Роль устройства, адрес и код — в панели.")
+			.addButton((b) =>
+				b.setButtonText("Открыть").setCta().onClick(() => void this.plugin.activateSync()),
+			);
+
+		new Setting(containerEl)
+			.setName("Не синхронизировать папки")
+			.setDesc("Через запятую или с новой строки, например: Архив, Видео. Папка настроек .obsidian и скрытые папки не синхронизируются никогда.")
+			.addTextArea((t) =>
+				t.setPlaceholder("Архив, Видео").setValue(s.syncExclude).onChange(async (v) => {
+					s.syncExclude = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Максимальный размер файла, МБ")
+			.setDesc("Файлы крупнее пропускаются (видео, архивы).")
+			.addText((t) => {
+				t.inputEl.type = "number";
+				t.setPlaceholder("50")
+					.setValue(String(s.syncMaxMB))
+					.onChange(async (v) => {
+						const n = parseFloat(v.replace(",", "."));
+						s.syncMaxMB = Number.isFinite(n) && n > 0 ? n : 50;
+						await save();
+					});
+			});
+
+		new Setting(containerEl)
+			.setName("Статус в строке состояния (ПК)")
+			.setDesc("«⇅ на связи», «⇅ 2 мин назад» внизу окна.")
+			.addToggle((t) =>
+				t.setValue(s.syncStatusBar).onChange(async (v) => {
+					s.syncStatusBar = v;
+					await save();
+					this.plugin.sync.refreshViews(false);
+				}),
+			);
 
 		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Граф: дерево прокачки").setHeading();

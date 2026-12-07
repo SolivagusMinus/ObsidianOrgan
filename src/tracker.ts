@@ -66,6 +66,7 @@ export class WordTracker {
 		return this.baselines.get(path);
 	}
 
+	/** Today's words on all devices together. */
 	today(): DayStat {
 		return this.plugin.wordStats[todayKey()] ?? { added: 0, removed: 0 };
 	}
@@ -94,13 +95,17 @@ export class WordTracker {
 		if (n === prev) return;
 		this.plugin.levels.onWordsUpdated(f);
 		if (prev === undefined || !this.plugin.settings.wordCountEnabled) return;
+		// Text that arrived from the other device was counted there.
+		if (this.plugin.sync.isSyncWrite(f.path)) return;
 		if (!this.isOpenInEditor(f) || this.plugin.isIndexNote(f)) return;
 
+		const p = this.plugin;
 		const key = todayKey();
-		const day = (this.plugin.wordStats[key] ??= { added: 0, removed: 0 });
-		const before = day.added;
+		const day = (p.localStats[key] ??= { added: 0, removed: 0 });
+		const before = this.today().added;
 		if (n > prev) day.added += n - prev;
 		else day.removed += prev - n;
-		this.plugin.onWordsChanged(before, day.added);
+		p.recombine(false);
+		p.onWordsChanged(before, this.today().added);
 	}
 }

@@ -939,3 +939,126 @@ test("health: weight and diet statistics", () => {
 	assert.equal(HE.formatDelta(-0.8), "−0,8 кг");
 	for (let s = 0; s < 8; s++) assert.ok(!/undefined|NaN|\{/.test(HE.bodyPhrase(w, d, s)));
 });
+
+// ------------------------------------------------------------------ sync
+import * as SY from "../src/sync";
+
+test("sync: three-way plan", () => {
+	const f = (path: string, mtime: number, size = 10): SY.FileMeta => ({ path, mtime, size });
+	const base: SY.Base = {
+		"same.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"editL.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"editR.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"editBoth.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"delR.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"delL.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"delR-editL.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"gone.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+		"slack.md": { lm: 100, ls: 10, rm: 200, rs: 10 },
+	};
+	const local = [
+		f("same.md", 100), f("editL.md", 9000), f("editR.md", 100), f("editBoth.md", 9000, 12), f("delR.md", 100),
+		f("delR-editL.md", 100, 11), f("newL.md", 50), f("twins.md", 5000), f("diff.md", 5000), f("slack.md", 1500),
+	];
+	const remote = [
+		f("same.md", 200), f("editL.md", 200), f("editR.md", 9000, 20), f("editBoth.md", 9100, 13), f("delL.md", 200),
+		f("newR.md", 70), f("twins.md", 5800), f("diff.md", 5000, 99), f("slack.md", 200),
+	];
+	const plan = SY.planSync(local, remote, base);
+	const by = Object.fromEntries(plan.map((a) => [a.path, a.kind]));
+	assert.equal(by["same.md"], undefined);
+	assert.equal(by["slack.md"], undefined, "1.4 s mtime difference is noise");
+	assert.equal(by["editL.md"], "upload");
+	assert.equal(by["editR.md"], "download");
+	assert.equal(by["editBoth.md"], "both");
+	assert.equal(by["delR.md"], "deleteLocal");
+	assert.equal(by["delL.md"], "deleteRemote");
+	assert.equal(by["delR-editL.md"], "upload", "edited here after the PC deleted it: keep");
+	assert.equal(by["gone.md"], "forget");
+	assert.equal(by["newL.md"], "upload");
+	assert.equal(by["newR.md"], "download");
+	assert.equal(by["twins.md"], "adopt");
+	assert.equal(by["diff.md"], "both");
+	const sum = SY.summarizePlan(plan);
+	assert.deepEqual([sum.up, sum.down, sum.delLocal, sum.delRemote, sum.both], [3, 2, 1, 1, 2]);
+	// A first sync never deletes anything.
+	assert.ok(SY.planSync(local, remote, {}).every((a) => a.kind !== "deleteLocal" && a.kind !== "deleteRemote"));
+});
+
+test("sync: deletion guard, paths, conflict names, merge", () => {
+	const base: SY.Base = {};
+	for (let i = 0; i < 50; i++) base[`n${i}.md`] = { lm: 1, ls: 1, rm: 1, rs: 1 };
+	const remote = Object.keys(base).map((path) => ({ path, mtime: 1, size: 1 }));
+	assert.equal(SY.suspiciousDeletes(SY.planSync([], remote, base), base), 50);
+	assert.equal(SY.suspiciousDeletes(SY.planSync(remote.slice(5), remote, base), base), 0);
+
+	for (const ok of ["a.md", "Папка/Заметка 1.md", "img/фото.png"]) assert.ok(SY.safePath(ok), ok);
+	for (const bad of ["", "../x.md", "a/../b", ".obsidian/app.json", "a/.trash/x", "/etc/passwd", "C:/x", "a\\b", "a//b"]) assert.ok(!SY.safePath(bad), bad);
+	const ex = SY.parseExcludes("Архив, /Видео/\nTmp");
+	assert.deepEqual(ex, ["Архив", "Видео", "Tmp"]);
+	assert.ok(SY.excluded("Архив/2020/x.md", ex) && !SY.excluded("Архивы/x.md", ex));
+
+	const at = new Date(2026, 11, 7, 14, 5);
+	const c = SY.conflictName("Заметки/План.md", "Телефон", at);
+	assert.equal(c, "Заметки/План (конфликт Телефон 2026-12-07 14-05).md");
+	assert.ok(SY.isConflictCopy(c) && !SY.isConflictCopy("Заметки/План.md"));
+	assert.equal(SY.conflictName("README", "ПК", at, (p) => p === "README (конфликт ПК 2026-12-07 14-05)"), "README (конфликт ПК 2026-12-07 14-05 2)");
+
+	const day = "# 7 декабря\n\nПисал главу.\n";
+	const phone = "# 7 декабря\n\nПисал главу.\n\n## Тренировка\n- Отжимания: Заходов 3 по 15\n";
+	const pc = "# 7 декабря\n\nПисал главу.\nЕщё абзац.\n";
+	assert.equal(SY.mergeText(day, phone), phone);
+	assert.equal(SY.mergeText(phone, day), phone);
+	assert.equal(SY.mergeText(phone, pc), null, "both added different lines: two versions");
+	assert.equal(SY.mergeText("a\r\nb", "a\nb\n"), "a\nb\n");
+	const enc = new TextEncoder();
+	assert.ok(SY.bytesEqual(enc.encode("абв").buffer, enc.encode("абв").buffer));
+	assert.ok(!SY.bytesEqual(enc.encode("абв").buffer, enc.encode("абг").buffer));
+});
+
+test("sync: one owner — combined and deduplicated statistics", () => {
+	const pc = { "2026-12-01": { added: 500, removed: 10 }, "2026-12-07": { added: 300, removed: 0 } };
+	const phone = { "2026-12-07": { added: 120, removed: 5 }, "2026-12-06": { added: 40, removed: 0 } };
+	const all = SY.combineStats([pc, phone]);
+	assert.deepEqual(all["2026-12-07"], { added: 420, removed: 5 });
+	assert.equal(all["2026-12-01"].added, 500);
+	assert.equal(all["2026-12-06"].added, 40);
+	assert.equal(pc["2026-12-07"].added, 300, "inputs untouched");
+	// The phone got a copy of the vault with the PC's history inside.
+	const copied = { ...pc, "2026-12-07": { added: 330, removed: 0 } };
+	const { stats, dropped } = SY.dedupStats(copied, pc);
+	assert.equal(dropped, 1);
+	assert.deepEqual(Object.keys(stats), ["2026-12-07"]);
+	assert.ok(SY.isStatsData(pc) && !SY.isStatsData({ x: 1 }) && !SY.isStatsData([]));
+	assert.deepEqual(SY.trimStats({ a: { added: 0, removed: 0 }, b: { added: 1, removed: 0 } }), { b: { added: 1, removed: 0 } });
+
+	const dev = SY.sanitizeDevice({ id: "abcd1234", name: "  Телефон ", platform: "mobile", wordStats: phone, recent: [{ path: "../x", at: 1 }, { path: "a.md", at: 5, kind: "edit" }] }, 9);
+	assert.ok(dev);
+	assert.equal(dev!.name, "Телефон");
+	assert.equal(dev!.recent.length, 1);
+	assert.equal(dev!.seen, 9);
+	assert.equal(SY.sanitizeDevice({ id: "../../" }, 0), null);
+
+	let r: SY.RecentFile[] = [];
+	r = SY.pushRecent(r, { path: "a.md", at: 1, kind: "edit" });
+	r = SY.pushRecent(r, { path: "b.md", at: 2, kind: "new" });
+	r = SY.pushRecent(r, { path: "a.md", at: 3, kind: "edit" });
+	assert.deepEqual(r.map((x) => x.path), ["a.md", "b.md"]);
+	const merged = SY.mergeRecent([
+		{ device: { id: "pc", name: "ПК", platform: "desktop" }, recent: r },
+		{ device: { id: "ph", name: "Телефон", platform: "mobile" }, recent: [{ path: "c.md", at: 2.5, kind: "edit" }] },
+	]);
+	assert.deepEqual(merged.map((x) => `${x.deviceName}:${x.path}`), ["ПК:a.md", "Телефон:c.md", "ПК:b.md"]);
+});
+
+test("sync: addresses", () => {
+	assert.equal(SY.normalizeAddress("192.168.43.17"), "http://192.168.43.17:27184");
+	assert.equal(SY.normalizeAddress(" http://192.168.43.17:8080/ "), "http://192.168.43.17:8080");
+	assert.equal(SY.normalizeAddress(""), null);
+	const hosts = SY.subnetHosts("192.168.43.17");
+	assert.equal(hosts.length, 254);
+	assert.equal(hosts[0], "192.168.43.17");
+	assert.ok(hosts.includes("192.168.43.1") && !hosts.includes("192.168.43.0"));
+	assert.equal(SY.pairingCode().length, 6);
+	assert.match(SY.randomId(), /^[0-9a-f]{16}$/);
+});

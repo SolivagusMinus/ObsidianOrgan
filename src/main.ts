@@ -18,11 +18,13 @@ import { AsciiScenes } from "./ascii-view";
 import { SurvivorManager } from "./survivor-view";
 import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./workout-view";
 import { MealModal, WeightModal } from "./health-view";
+import { SyncManager, SyncView, VIEW_TYPE_SYNC } from "./sync-view";
+import { combineStats } from "./sync";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
 import { LEVEL_FENCE, stripLevelFence } from "./levels";
-import { WordTracker } from "./tracker";
+import { WordTracker, todayKey } from "./tracker";
 import { StatsData, pluralRu } from "./words";
 import {
 	BLOCK_START,
@@ -47,7 +49,10 @@ export const INDEX_KEY = "folder-index";
 
 export default class FolderHubPlugin extends Plugin {
 	settings!: FolderHubSettings;
+	/** Words written on all devices together (the owner is one person). */
 	wordStats: StatsData = {};
+	/** Words written on this device; saved in data.json. */
+	localStats: StatsData = {};
 	tracker = new WordTracker(this);
 	graphTree = new GraphTree(this);
 	graphFx = new GraphFx(this);
@@ -58,6 +63,7 @@ export default class FolderHubPlugin extends Plugin {
 	ascii = new AsciiScenes(this);
 	survivor = new SurvivorManager(this);
 	workouts = new WorkoutTracker(this);
+	sync = new SyncManager(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -70,6 +76,8 @@ export default class FolderHubPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
+		await this.sync.load();
+		this.recombine(false);
 		this.addSettingTab(new FolderHubSettingTab(this.app, this));
 
 		this.styleEl = document.head.createEl("style", { attr: { id: "folder-hub-dynamic" } });
@@ -94,6 +102,20 @@ export default class FolderHubPlugin extends Plugin {
 		this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
 		this.addRibbonIcon("calendar-days", "ObsOrg: календарь и счётчик слов", () => void this.activateCalendar());
 		this.addRibbonIcon("monitor", "ObsOrg: терминал владельца на весь экран", () => this.profile.openFullscreen());
+
+		// ---- Sync PC <-> phone
+		this.registerView(VIEW_TYPE_SYNC, (leaf) => new SyncView(leaf, this));
+		this.addRibbonIcon("refresh-cw", "ObsOrg: синхронизация ПК ↔ телефон", () => void this.activateSync());
+		this.addCommand({
+			id: "sync-now",
+			name: "Синхронизация: синхронизировать сейчас",
+			callback: () => void this.sync.syncNow(true),
+		});
+		this.addCommand({
+			id: "open-sync",
+			name: "Синхронизация: открыть панель",
+			callback: () => void this.activateSync(),
+		});
 
 		// ---- Workouts & statistics
 		this.registerView(VIEW_TYPE_STATS, (leaf) => new StatsView(leaf, this));
@@ -311,6 +333,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.registerEvent(this.app.vault.on("rename", (f, old) => this.onRename(f, old)));
 			this.tracker.start();
 			this.workouts.start();
+			this.sync.start();
 			this.updateStatusBar();
 			if (this.settings.ownerStart === "page") void this.profile.open();
 			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
@@ -323,6 +346,7 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.sync.stop();
 		this.graphTree.stop();
 		if (this.flushTimer !== null) window.clearTimeout(this.flushTimer);
 		if (this.highlightTimer !== null) window.clearTimeout(this.highlightTimer);
@@ -335,7 +359,8 @@ export default class FolderHubPlugin extends Plugin {
 	async loadSettings() {
 		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown };
 		const { wordStats, survivor, ...settings } = raw;
-		this.wordStats = wordStats ?? {};
+		this.localStats = wordStats ?? {};
+		this.wordStats = this.localStats;
 		this.survivor.load(survivor);
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
 		// Copy nested objects so DEFAULT_SETTINGS is never mutated.
@@ -357,7 +382,7 @@ export default class FolderHubPlugin extends Plugin {
 
 	/** Settings and word statistics live together in data.json. */
 	async persist() {
-		await this.saveData({ ...this.settings, wordStats: this.wordStats, survivor: this.survivor.toJSON() });
+		await this.saveData({ ...this.settings, wordStats: this.localStats, survivor: this.survivor.toJSON() });
 	}
 
 	/** True when animations should be off because the OS asks for reduced motion and the user wants that respected. */
@@ -448,6 +473,43 @@ export default class FolderHubPlugin extends Plugin {
 		await workspace.revealLeaf(leaf);
 	}
 
+	async activateSync() {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_SYNC)[0];
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({ type: VIEW_TYPE_SYNC, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+	}
+
+	/**
+	 * Rebuilds the combined word statistics from this device and the others.
+	 * With `announce`, words that arrived from another device update the
+	 * counters and may complete today's goal (the resident is synced itself).
+	 */
+	recombine(announce = true) {
+		const key = todayKey();
+		const before = this.wordStats[key]?.added ?? 0;
+		const parts = this.sync.contributions();
+		this.wordStats = parts.length ? combineStats([this.localStats, ...parts]) : this.localStats;
+		if (!announce) return;
+		const after = this.wordStats[key]?.added ?? 0;
+		if (after === before) return;
+		this.updateStatusBar(true);
+		this.profile.scheduleRefresh();
+		const views = this.calendarViews();
+		views.forEach((v) => v.render());
+		this.ascii.redraw();
+		this.survivor.refresh();
+		const goal = this.settings.dailyGoal;
+		if (goal > 0 && before < goal && after >= goal) {
+			views.forEach((v) => v.celebrate());
+			this.ascii.celebrate();
+			new Notice(`🎉 Цель на сегодня выполнена вместе со всеми устройствами: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
+		}
+	}
+
 	async activateStats() {
 		const { workspace } = this.app;
 		let leaf = workspace.getLeavesOfType(VIEW_TYPE_STATS)[0];
@@ -505,7 +567,8 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	async resetStats() {
-		this.wordStats = {};
+		this.localStats = {};
+		this.recombine(false);
 		await this.persist();
 		this.updateStatusBar();
 		this.calendarViews().forEach((v) => v.render());
@@ -514,7 +577,8 @@ export default class FolderHubPlugin extends Plugin {
 	// ---------------------------------------------------------------- events
 
 	private onCreate(file: TAbstractFile) {
-		if (file instanceof TFolder && this.settings.autoCreate && !this.isExcluded(file)) {
+		// A folder delivered by the sync brings its own index along.
+		if (file instanceof TFolder && this.settings.autoCreate && !this.isExcluded(file) && !this.sync.isSyncWrite(file.path)) {
 			// Small delay: sync tools may deliver the folder's existing index right
 			// after the folder itself, and we don't want a duplicate.
 			window.setTimeout(() => {

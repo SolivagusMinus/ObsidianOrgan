@@ -660,8 +660,8 @@ function fire(st, t) {
   const cx = 14;
   c.put(cx - 5, 7, "==\\\\=-=//==");
   c.put(cx - 5, 8, "==//=-=\\\\==");
-  const lit = st.today > 0 || st.streak > 0;
-  if (!lit) {
+  const lit2 = st.today > 0 || st.streak > 0;
+  if (!lit2) {
     for (let k = 0; k < 4; k++) {
       const y = 6 - k;
       const x = cx + Math.round(Math.sin((t + k * 2) / 2) * 1.5);
@@ -788,6 +788,127 @@ function owlMotivation(st, seed = 0) {
   if (p >= 0.5) return pick([`\u0411\u043E\u043B\u044C\u0448\u0435 \u043F\u043E\u043B\u043E\u0432\u0438\u043D\u044B! \u0415\u0449\u0451 ${w(rem)} \u2014 \u0438 \u0441\u0432\u0438\u0442\u043E\u043A \u0433\u043E\u0442\u043E\u0432.`, `\u0424\u0438\u043D\u0438\u0448\u043D\u0430\u044F \u043F\u0440\u044F\u043C\u0430\u044F, \u043A\u0430\u043A \u0443 \u0432\u043E\u0440\u043E\u0442 \u0421\u0442\u0430\u0440\u043E\u0433\u043E \u043B\u0430\u0433\u0435\u0440\u044F: \u0435\u0449\u0451 ${w(rem)}.`]);
   return pick([`\u0420\u0443\u043D\u0430 \u0437\u0430\u0440\u044F\u0436\u0430\u0435\u0442\u0441\u044F. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${w(rem)}.`, `\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E, \u043F\u043E\u0441\u043B\u0443\u0448\u043D\u0438\u043A. \u0414\u043E \u0446\u0435\u043B\u0438 ${w(rem)}.`, `\u041F\u0438\u0448\u0438 \u0434\u0430\u043B\u044C\u0448\u0435 \u2014 \u0441\u043E\u0432\u0430 \u0441\u043B\u0435\u0434\u0438\u0442. \u0415\u0449\u0451 ${w(rem)}.`]);
 }
+
+// src/shade3d.ts
+var LEN = Math.hypot(-0.42, -0.5, 0.76);
+var L = [-0.42 / LEN, -0.5 / LEN, 0.76 / LEN];
+var HL = Math.hypot(L[0], L[1], L[2] + 1);
+var H2 = [L[0] / HL, L[1] / HL, (L[2] + 1) / HL];
+function band(v) {
+  v = Math.max(0, Math.min(1, v));
+  return Math.round(v * 5) / 5 - 0.02;
+}
+function lit(nx, ny, nz, m) {
+  const d = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+  const amb = m.amb ?? 0.4;
+  let v = m.v * (amb + (1 - amb) * d);
+  if (m.spec) v += Math.pow(Math.max(0, nx * H2[0] + ny * H2[1] + nz * H2[2]), 18) * m.spec;
+  return band(v);
+}
+function ball(r, cx, cy, rx, ry, m, ang = 0, grow = 0) {
+  rx += grow;
+  ry += grow;
+  const R = Math.max(rx, ry);
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  const rim = m.rim ? m.rim / Math.min(rx, ry) : 0;
+  r.shade(cx - R, cy - R, cx + R, cy + R, (x, y) => {
+    const dx = x - cx;
+    const dy = y - cy;
+    const u = (dx * c + dy * s) / rx;
+    const w = (-dx * s + dy * c) / ry;
+    const q = u * u + w * w;
+    if (q > 1) return -1;
+    if (grow) return 0;
+    if (rim && Math.sqrt(q) > 1 - rim) return 0.03;
+    const nz = Math.sqrt(1 - q);
+    const ax = u / rx;
+    const ay = w / ry;
+    let nx = ax * c - ay * s;
+    let ny = ax * s + ay * c;
+    const nzz = nz / Math.min(rx, ry);
+    const n = Math.hypot(nx, ny, nzz) || 1;
+    nx /= n;
+    ny /= n;
+    return lit(nx, ny, nzz / n, m);
+  });
+}
+function tube(r, a, b, ra, rb, m, grow = 0) {
+  ra += grow;
+  rb += grow;
+  const R = Math.max(ra, rb);
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy || 1e-9;
+  const rimK = m.rim ?? 0;
+  r.shade(Math.min(a[0], b[0]) - R, Math.min(a[1], b[1]) - R, Math.max(a[0], b[0]) + R, Math.max(a[1], b[1]) + R, (x, y) => {
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2));
+    const rad2 = ra + (rb - ra) * t;
+    const ox = x - (a[0] + dx * t);
+    const oy = y - (a[1] + dy * t);
+    const d = Math.hypot(ox, oy);
+    if (d > rad2) return -1;
+    if (grow) return 0;
+    if (rimK && d > rad2 - rimK) return 0.03;
+    const nx = ox / rad2;
+    const ny = oy / rad2;
+    return lit(nx, ny, Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)), m);
+  });
+}
+function limb(r, pts, radii, m) {
+  for (let i = 1; i < pts.length; i++) tube(r, pts[i - 1], pts[i], radii[i - 1], radii[i], m);
+}
+function panel(r, pts, n, m, ripple) {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const len = Math.hypot(n[0], n[1], n[2]) || 1;
+  const base = lit(n[0] / len, n[1] / len, n[2] / len, m);
+  r.shade(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    if (!inside) return -1;
+    return ripple ? band(base * (0.55 + 0.45 * ripple(x, y))) : base;
+  });
+}
+function shadow(r, cx, cy, rx, ry) {
+  r.ellipse(cx, cy, rx, ry, 0);
+  r.ellipse(cx - rx * 0.15, cy, rx * 0.7, ry * 0.6, 0);
+}
+var Figure = class {
+  constructor(r, outline = 0.5) {
+    this.r = r;
+    this.outline = outline;
+    this.parts = [];
+  }
+  ball(cx, cy, rx, ry, m, ang = 0) {
+    this.parts.push((g) => ball(this.r, cx, cy, rx, ry, m, ang, g));
+    return this;
+  }
+  tube(a, b, ra, rb, m) {
+    this.parts.push((g) => tube(this.r, a, b, ra, rb, m, g));
+    return this;
+  }
+  limb(pts, radii, m) {
+    for (let i = 1; i < pts.length; i++) this.tube(pts[i - 1], pts[i], radii[i - 1], radii[i], m);
+    return this;
+  }
+  /** Anything else drawn in the lit pass only (creases, eyes). */
+  then(fn) {
+    this.parts.push((g) => {
+      if (!g) fn();
+    });
+    return this;
+  }
+  draw() {
+    if (this.outline) for (const p of this.parts) p(this.outline);
+    for (const p of this.parts) p(0);
+    this.parts = [];
+  }
+};
 
 // src/companions.ts
 var COMPANIONS = {
@@ -964,59 +1085,83 @@ var wolf = (r, { st, t, mood, p }) => {
 };
 var raven = (r, { st, t, mood, p }) => {
   stars(r, st, t, (x, y) => y < 16 && !(x > 36 && x < 58));
-  moon(r, 47, 12, 8, p, 0.42);
-  for (let k = 0; k < 3; k++) {
-    const y = 33 + k * 3.2;
-    const dx = (t * 0.25 + k * 20) % 90 - 20;
-    r.capsule([dx, y], [dx + 22, y], 0.8, 0.1);
-  }
-  r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.16);
-  r.poly([[3, 44], [4.5, 22], [6.5, 22], [8.5, 44]], 0.34);
-  r.line([[5.5, 26], [1, 20], [-1, 18]], 0.6, 0.34);
-  r.line([[5.5, 24], [10, 17], [13, 15.5]], 0.6, 0.34);
-  r.line([[10, 17], [9.5, 13]], 0.35, 0.34);
-  r.line([[6, 30], [12, 27.5]], 0.45, 0.34);
+  moon(r, 48, 11, 7.5, p, 0.42);
+  r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.12);
+  tube(r, [5.5, 44], [5.5, 22], 1.8, 0.9, { v: 0.5 });
+  limb(r, [[5.5, 26], [1, 20], [-1, 18]], [0.7, 0.45, 0.3], { v: 0.5 });
+  limb(r, [[5.5, 24], [10, 17], [13, 15.5]], [0.7, 0.45, 0.3], { v: 0.5 });
+  tube(r, [10, 17], [9.5, 13], 0.4, 0.2, { v: 0.5 });
+  tube(r, [6, 30], [12, 27.5], 0.5, 0.25, { v: 0.5 });
   for (const [x, y, s] of [[17, 36.5, 0.8], [55, 35.5, 1], [61.5, 37.5, 0.7]]) {
-    r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.4);
-    r.rect(x - 2.2 * s, y - 4.6 * s, x + 2.2 * s, y - 3.7 * s, 0.4);
+    panel(r, [[x + 0.5 * s, y - 6 * s], [x + 1.1 * s, y - 6.4 * s], [x + 1.1 * s, y + 0.6], [x + 0.5 * s, y + 1]], [1, 0, 0.4], { v: 0.5 });
+    r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.42);
+    r.rect(x - 2.2 * s, y - 4.6 * s, x + 2.2 * s, y - 3.7 * s, 0.42);
   }
-  r.rect(10.5, 37, 14.5, 41, 0.3);
-  r.disk(12.5, 37, 2, 0.3);
-  r.rect(45, 37.5, 49, 41.5, 0.28);
-  r.disk(47, 37.5, 2, 0.28);
-  r.rect(25.5, 33, 38.5, 42.5, 0.3);
-  r.disk(32, 33, 6.5, 0.3);
-  r.frame(26.8, 34, 37.2, 41.6, 0.3, 0.5);
-  r.rect(24, 42, 40, 43.4, 0.42);
+  for (const [x, y] of [[12.5, 37], [47, 37.5]]) {
+    panel(r, [[x + 2, y], [x + 3, y - 0.6], [x + 3, y + 3.4], [x + 2, y + 4]], [1, 0, 0.3], { v: 0.4 });
+    r.rect(x - 2, y, x + 2, y + 4, 0.3);
+    r.disk(x, y, 2, 0.3);
+  }
+  for (let k = 0; k < 3; k++) {
+    const y = 34 + k * 3.4;
+    const dx = (t * 0.25 + k * 23) % 92 - 22;
+    r.capsule([dx, y], [dx + 20, y], 0.7, 0.08);
+  }
+  const front = 0.36;
+  panel(r, [[38.5, 33], [41, 31.4], [41, 41.2], [38.5, 42.5]], [1, 0.1, 0.35], { v: 0.55 });
+  r.rect(25.5, 33, 38.5, 42.5, front);
+  r.disk(32, 33, 6.5, front);
+  r.ellipse(30, 31, 3.6, 2.8, front + 0.06);
+  r.frame(26.8, 34, 37.2, 41.6, 0.3, 0.55);
+  r.poly([[24, 42], [40, 42], [42.6, 40.8], [42.6, 42.2], [40, 43.6], [24, 43.6]], 0.45);
+  shadow(r, 34, 26.8, 4.6, 0.5);
   const sign = [32, 38];
-  const cx = 32;
-  const by = 19.6;
-  r.scaleAround(1.75, cx, 26.6);
-  if (mood === "happy") {
-    const up = t % 4 < 2 ? -3 : 1.5;
-    for (const side of [-1, 1]) {
-      r.poly([[cx + side * 2, by - 1], [cx + side * 13, by - 6 + up], [cx + side * 16, by - 2 + up], [cx + side * 11, by + 1 + up * 0.3], [cx + side * 3, by + 2.5]], 0.84);
-      for (let k = 0; k < 4; k++) r.line([[cx + side * (9 + k * 1.8), by - 3 + up], [cx + side * (10.2 + k * 1.8), by + 0.8 + up * 0.5]], 0.15, 0.4);
-    }
+  const cx = 33;
+  const by = 21.4;
+  r.scaleAround(1.85, cx, 26.8);
+  const feather = { v: 0.95, spec: 0.3 };
+  const dark = { v: 0.62, amb: 0.5 };
+  const crease = (pts) => r.line(pts, 0.11, 0.1);
+  const flap = Math.sin(t * 0.9);
+  const sh = [cx + 0.6, by - 2.4];
+  if (mood === "happy") wing(r, [sh[0] + 1, sh[1] - 0.3], 1, 0.72, flap, dark);
+  tube(r, [cx + 2.6, by + 2], [cx + 6.6, by + 8.4], 1.5, 1.1, feather);
+  crease([[cx + 3.8, by + 4], [cx + 7.2, by + 8.8]]);
+  crease([[cx + 4.6, by + 3.4], [cx + 7.7, by + 8]]);
+  for (const [lx, m] of [[cx + 0.8, dark], [cx - 1.2, feather]]) {
+    tube(r, [lx, by + 2.4], [lx - 0.1, by + 5.9], 0.34, 0.26, m);
+    limb(r, [[lx - 1.5, by + 6.2], [lx - 0.1, by + 5.9], [lx + 1, by + 6.2]], [0.18, 0.24, 0.18], m);
   }
-  r.poly([[cx + 3, by + 1.5], [cx + 9.5, by + 5.5], [cx + 8.5, by + 6.8], [cx + 2, by + 3.6]], 0.86);
-  r.ellipse(cx, by, 5, 3.6, 0.88);
-  if (mood !== "happy") r.line([[cx - 2.5, by - 1.5], [cx + 3, by - 1], [cx + 6, by + 2.5]], 0.2, 0.45);
-  for (const lx of [cx - 0.8, cx + 1.4]) {
-    r.capsule([lx, by + 3], [lx - 0.3, by + 6.6], 0.25, 0.9);
-    r.line([[lx - 1.4, by + 7], [lx - 0.2, by + 6.7], [lx + 0.9, by + 7]], 0.2, 0.9);
+  ball(r, cx, by, 5, 3.5, feather, 0.62);
+  ball(r, cx - 2.2, by - 2.4, 2.8, 3.2, feather, 0.15);
+  if (mood !== "happy") {
+    ball(r, cx + 1.3, by - 0.4, 4.6, 2.4, { v: 0.86, spec: 0.25 }, 0.62);
+    crease([[cx - 2.4, by - 1.6], [cx - 0.6, by + 1.2], [cx + 2.4, by + 2.8], [cx + 4.6, by + 3.2]]);
+    crease([[cx + 1.6, by + 0.3], [cx + 4.6, by + 2.2]]);
+  } else {
+    wing(r, sh, -1, 1.1, flap, feather);
   }
-  const tilt = mood === "watch" ? Math.floor(t / 6) % 2 ? 0.35 : -0.2 : mood === "sleep" ? 0.5 : 0;
-  const hx = cx - 4.2;
-  const hy = mood === "sleep" ? by - 1.2 : by - 3.6;
-  r.disk(hx, hy, 2.5, 0.9);
-  r.poly(rot([[hx - 1.6, hy - 0.4], [hx - 6.6, hy + 0.7], [hx - 1.6, hy + 1.4]], tilt, hx, hy), 0.75);
-  r.line(rot([[hx - 6.2, hy + 0.7], [hx - 2, hy + 0.6]], tilt, hx, hy), 0.08, 0.2);
-  const [ex, ey] = rp(hx - 0.6, hy - 0.6, tilt, hx, hy);
+  const tilt = mood === "watch" ? Math.sin(t * 0.35) * 0.35 : mood === "sleep" ? 0.55 : 0;
+  const hx = cx - 3.4;
+  const hy = mood === "sleep" ? by - 3.4 : by - 6.2;
+  ball(r, hx, hy, 2.75, 2.5, feather);
+  crease([[hx + 1.6, hy + 2], [hx + 2.6, hy + 0.4]]);
+  const B = (x, y) => rp(x, y, tilt, hx, hy);
+  tube(r, B(hx - 1.7, hy + 0.3), B(hx - 6.4, hy + 1.4), 1, 0.14, { v: 0.8, amb: 0.35, spec: 0.7 });
+  r.line([B(hx - 6, hy + 1.3), B(hx - 2.1, hy + 0.9)], 0.09, 0.1);
+  const [ex, ey] = B(hx - 0.6, hy - 0.6);
   eye(r, ex, ey, 0.7, mood, blinkAt(t, mood, 3), mood === "watch" ? -1 : 0);
   if (mood === "sleep") zzz(r, hx + 1, hy - 3, t);
   return sign;
 };
+function wing(r, sh, side, k, flap, m) {
+  const a = side * (0.45 - flap * 0.3);
+  const shape = [[0, 0], [3, -3.6], [7, -7], [13.5, -8.6], [11.8, -6.6], [12.6, -5.5], [10.4, -4.4], [11, -3.2], [8.6, -2.5], [9, -1.3], [5.8, -0.6], [3, 1.4]];
+  const pts = rot(shape.map(([x, y]) => [sh[0] + side * x * k, sh[1] + y * k]), a, sh[0], sh[1]);
+  panel(r, pts, [side * 0.35, -0.3, 1], m, (x, y) => 0.55 + 0.45 * Math.cos(Math.atan2(y - sh[1], (x - sh[0]) * side) * 16));
+  const [w0, w1, w2] = [pts[1], pts[2], pts[3]];
+  limb(r, [sh, w0, w1, w2], [1.1 * k, 0.95 * k, 0.7 * k, 0.25 * k], { ...m, v: Math.min(1, m.v + 0.08) });
+}
 var harpy = (r, { st, t, mood, p }) => {
   stars(r, st, t, (x, y) => y < 14 && (x < 20 || x > 44), 10);
   moon(r, 8, 7, 3.6, p, 0.5);
@@ -1087,140 +1232,213 @@ var harpy = (r, { st, t, mood, p }) => {
   if (mood === "sleep") zzz(r, hx + 3.5, hy - 3, t);
   return sign;
 };
+function batWing(r, root, side, k, lift, bone, skin) {
+  const P = (x, y) => [root[0] + side * x * k, root[1] + (y - lift) * k];
+  const elbow = P(7, -8);
+  const wrist = P(13, -11);
+  const tips = [P(18.5, -3.5), P(16.5, 4), P(10.5, 8.5)];
+  const base = [root[0] + side * 2 * k, root[1] + 7 * k];
+  const sag = (a, b) => [(a[0] + b[0]) / 2 * 0.72 + wrist[0] * 0.28, (a[1] + b[1]) / 2 * 0.72 + wrist[1] * 0.28];
+  const outline = [root, elbow, wrist, tips[0], sag(tips[0], tips[1]), tips[1], sag(tips[1], tips[2]), tips[2], sag(tips[2], base), base];
+  panel(r, outline, [side * 0.5, -0.2, 1], skin);
+  limb(r, [root, elbow, wrist], [1.1 * k, 0.8 * k, 0.55 * k], bone);
+  for (const tip of tips) tube(r, wrist, tip, 0.45 * k, 0.12 * k, bone);
+  tube(r, wrist, P(14.5, -13.4), 0.42 * k, 0.1 * k, bone);
+}
 var demon = (r, { st, t, mood, p }) => {
   void st;
-  r.poly([[-1, -1], [-1, HH + 1], [6, HH + 1], [9, 30], [6, 18], [9, 8], [5, -1]], 0.17);
-  r.poly([[65, -1], [65, HH + 1], [58, HH + 1], [55, 28], [58, 16], [55, 6], [59, -1]], 0.17);
+  const wall = (pts) => {
+    r.poly(pts, 0.05);
+    r.line(pts.slice(1, -1), 0.3, 0.3);
+    for (let k = 0; k < 5; k++) r.line([[pts[2][0] - 2 - k % 2, 6 + k * 7], [pts[2][0] - 4 + k % 3, 9 + k * 7]], 0.15, 0.32);
+  };
+  wall([[-1, -1], [-1, HH + 1], [6, HH + 1], [9, 30], [6, 18], [9, 8], [5, -1]]);
+  wall([[65, -1], [65, HH + 1], [58, HH + 1], [55, 28], [58, 16], [55, 6], [59, -1]]);
   for (let i = 0; i < 9; i++) {
     const x = 8 + i * 6 + noise(i, 3, 3) * 2;
     const h = 2 + noise(i, 4, 7) * 4;
-    r.poly([[x - 1.6, -1], [x, h], [x + 1.6, -1]], 0.2);
+    tube(r, [x, -1], [x, h], 1.3, 0.15, { v: 0.4 });
   }
   for (let i = 0; i < 4; i++) {
-    const lit = i < Math.round(p * 4);
-    const [x, y] = [[4, 14], [60, 12], [3.5, 26], [60.5, 24]][i];
-    r.text(i % 2 ? "*" : "+", x, y, 0.6, lit ? 0.95 : 0.3);
+    const on = i < Math.round(p * 4);
+    const [x, y] = [[3.2, 14], [59.6, 12], [2.8, 26], [59.8, 24]][i];
+    r.text(i % 2 ? "*" : "+", x, y, 0.6, on ? 0.98 : 0.35);
   }
   const ccx = 32;
   const ccy = 39.5;
   const RX = 21;
   const RY = 3.9;
   const glow = 0.5 + 0.2 * Math.sin(t / 2);
-  r.ellipse(ccx, ccy, RX + 1, RY + 0.6, 0.22);
+  r.ellipse(ccx, ccy, RX + 1, RY + 0.6, 0.24);
   r.ellipse(ccx, ccy, RX, RY, 0);
-  r.ellipse(ccx, ccy, RX - 1.4, RY - 0.5, 0.12);
+  r.ellipse(ccx, ccy, RX - 1.4, RY - 0.5, 0.1);
   const star = [];
   for (let k = 0; k < 5; k++) {
     const a = -Math.PI / 2 + k * 2 % 5 * (Math.PI * 2 / 5);
     star.push([ccx + Math.cos(a) * (RX - 2), ccy + Math.sin(a) * (RY - 0.7)]);
   }
   r.line([...star, star[0]], 0.18, glow);
-  for (let k = 0; k < 5; k++) {
+  const sign = [ccx, ccy];
+  const candle = (k, front) => {
     const a = -Math.PI / 2 + k * (Math.PI * 2 / 5) + 0.3;
     const x = ccx + Math.cos(a) * RX;
     const y = ccy + Math.sin(a) * RY;
-    r.rect(x - 0.45, y - 2.2, x + 0.45, y, 0.7);
+    if (y > ccy !== front) return;
+    tube(r, [x, y], [x, y - 2.2], 0.55, 0.5, { v: 0.85 });
     const fl = noise(k, t, 5);
-    if (mood !== "sleep" || fl > 0.5) r.ellipse(x + (fl - 0.5) * 0.3, y - 3 - fl * 0.3, 0.45, 0.9 + fl * 0.4, 0.95);
-  }
-  const sign = [ccx, ccy];
-  const cx = 32;
+    if (mood !== "sleep" || fl > 0.5) ball(r, x + (fl - 0.5) * 0.3, y - 3.1 - fl * 0.3, 0.5, 0.95 + fl * 0.4, { v: 1, amb: 0.9 });
+  };
+  for (let k = 0; k < 5; k++) candle(k, false);
   const kneel = mood === "sleep";
-  const breathe = Math.sin(t / 2.5) * 0.35;
-  const hip = kneel ? 31 : 29;
-  const spread = mood === "happy" ? 1.3 : 1;
-  for (const s of [-1, 1]) {
-    const root = [cx + s * 4, 17];
-    const top2 = [cx + s * 14 * spread, 6 - (mood === "happy" ? 3 : 0) + breathe];
-    const tipA = [cx + s * 19 * spread, 13 + breathe];
-    const tipB = [cx + s * 17 * spread, 22];
-    const tipC = [cx + s * 11 * spread, 27];
-    r.poly([root, top2, tipA, tipB, tipC, [cx + s * 5, 24]], 0.3);
-    r.line([root, top2, tipA], 0.4, 0.72);
-    for (const f of [tipB, tipC]) r.line([top2, f], 0.2, 0.6);
-  }
-  const tw = Math.sin(t / 3) * 1.5;
-  r.line([[cx + 2, hip], [cx + 8, hip + 4], [cx + 12, hip + 3 + tw], [cx + 14, hip - 1 + tw]], 0.45, 0.78);
-  r.poly([[cx + 14, hip - 3 + tw], [cx + 15.5, hip - 0.4 + tw], [cx + 12.5, hip + 0.2 + tw]], 0.9);
-  for (const s of [-1, 1]) {
+  const happy = mood === "happy";
+  const cx = 31.5;
+  const br = Math.sin(t / 2.5) * 0.3;
+  const near = { v: 0.95, amb: 0.58, spec: 0.25 };
+  const far = { v: 0.68, amb: 0.62 };
+  const crease = (pts, w = 0.13) => r.line(pts, w, 0.08);
+  const Y = (y) => y + (kneel ? 3.6 : 0);
+  shadow(r, cx + 1, 39.2, 7.5, 1.1);
+  r.scaleAround(1.12, cx, 39);
+  const lift = happy ? 2.4 + Math.sin(t * 0.8) * 1.2 : br * 2;
+  batWing(r, [cx + 3, Y(18.5)], 1, happy ? 0.9 : 0.72, lift, { v: 0.62, amb: 0.5 }, { v: 0.2, amb: 1 });
+  batWing(r, [cx - 3.5, Y(18.5)], -1, happy ? 0.96 : 0.78, lift, { v: 0.75, amb: 0.5 }, { v: 0.26, amb: 1 });
+  const tw = Math.sin(t / 3) * 1.4;
+  limb(r, [[cx + 2, Y(27.5)], [cx + 8, Y(31.5)], [cx + 13, Y(30.5) + tw], [cx + 15, Y(26) + tw]], [0.95, 0.7, 0.5, 0.3], far);
+  panel(r, [[cx + 15, Y(23.2) + tw], [cx + 16.9, Y(26.2) + tw], [cx + 15, Y(27.2) + tw], [cx + 13.3, Y(26) + tw]], [0.3, -0.4, 1], { v: 0.8 });
+  const leg = (f, s, m) => {
+    const hip = [cx + s * 2.8, Y(27.6)];
     if (kneel) {
-      r.capsule([cx + s * 2.6, hip], [cx + s * 4.5, hip + 4.5], 1.2, 0.84);
-      r.capsule([cx + s * 4.5, hip + 4.5], [cx + s * 1.5, 37.8], 0.9, 0.84);
-    } else {
-      r.capsule([cx + s * 2.4, hip], [cx + s * 4, hip + 4.5], 1.3, 0.84);
-      r.capsule([cx + s * 4, hip + 4.5], [cx + s * 3, hip + 7.8], 0.8, 0.84);
-      r.capsule([cx + s * 3, hip + 7.8], [cx + s * 3.6, 38.4], 0.65, 0.84);
-      r.rect(cx + s * 3.6 - 1, 38.3, cx + s * 3.6 + 1, 39.3, 1);
+      const knee2 = [cx + s * 3.4 - 2.6, 38];
+      f.limb([hip, knee2], [2.6, 1.7], m).limb([knee2, [knee2[0] + 6.2, 38.5], [knee2[0] + 8.2, 37.7]], [1.5, 0.95, 0.65], m);
+      return;
     }
-  }
-  const top = kneel ? 19 : 16.5;
-  r.poly([[cx - 6.5, top + breathe * 0.3], [cx + 6.5, top + breathe * 0.3], [cx + 3.5, hip + 0.5], [cx - 3.5, hip + 0.5]], 0.86);
-  r.line([[cx, top + 2], [cx, hip - 2]], 0.15, 0.45);
-  for (const s of [-1, 1]) r.line([[cx + s * 0.6, top + 3.6], [cx + s * 4.5, top + 3], [cx + s * 4.6, top + 5.4]], 0.15, 0.45);
-  for (let k = 0; k < 3; k++) r.line([[cx - 2.2, top + 7.4 + k * 1.6], [cx + 2.2, top + 7.4 + k * 1.6]], 0.12, 0.5);
-  for (const s of [-1, 1]) {
-    const sx = cx + s * 6.6;
-    if (mood === "happy") {
-      r.capsule([sx, top + 1], [sx + s * 3.5, top - 4], 1, 0.86);
-      r.capsule([sx + s * 3.5, top - 4], [sx + s * 3, top - 9], 0.8, 0.86);
-      for (let k = -1; k <= 1; k++) r.capsule([sx + s * 3, top - 9], [sx + s * (3 + k * 0.7), top - 10.6], 0.2, 1);
+    const knee = [cx + s * 3.3 - 1.3, 31.6];
+    const hock = [cx + s * 3.6 + 1.7, 35.4];
+    const hoof = [cx + s * 3.2, 38.3];
+    f.ball(hip[0], hip[1] + 1, 2.6, 2.9, m).limb([[hip[0], hip[1] + 1.4], knee, hock, hoof], [2.6, 1.7, 1.15, 0.85], m).ball(hoof[0] - 0.3, hoof[1] + 0.3, 1.6, 0.9, { v: 0.6, amb: 0.5, spec: 0.6 });
+  };
+  const shoulder = (s) => [cx + (s < 0 ? -6.6 : 5.4), Y(17.8) + br];
+  const arm = (f, s, m) => {
+    const sh = shoulder(s);
+    let elbow;
+    let hand;
+    if (happy) {
+      elbow = [sh[0] + s * 4.2, sh[1] - 4.4];
+      hand = [sh[0] + s * 4.8, sh[1] - 10];
+    } else if (kneel) {
+      elbow = [sh[0] + s * 1.2, sh[1] + 5.4];
+      hand = [cx + s * 2.4 - 1.6, 34.4];
     } else {
-      r.capsule([sx, top + 1], [sx + s * 1.5, top + 6.5], 1, 0.86);
-      r.capsule([sx + s * 1.5, top + 6.5], [cx - s * 2.5, top + 5.2], 0.85, 0.9);
+      const sway = Math.sin(t / 2.5 + s) * 0.3;
+      elbow = [sh[0] + s * 2.2, sh[1] + 5.8];
+      hand = [sh[0] + s * 2.6 + sway, sh[1] + 11];
     }
-  }
-  const hx = cx;
-  const hy = top - 3.6 + (kneel ? 1.2 : 0);
-  r.ellipse(hx, hy, 2.9, 3.2, 0.88);
-  r.poly([[hx - 2, hy + 1.6], [hx + 2, hy + 1.6], [hx, hy + 4.2]], 0.88);
-  for (const s of [-1, 1]) {
-    r.line([[hx + s * 1.8, hy - 2.2], [hx + s * 4.6, hy - 4.6], [hx + s * 5, hy - 8.2], [hx + s * 4, hy - 10]], 0.55, 0.9);
-    if (kneel) r.line([[hx + s * 0.6, hy - 0.2], [hx + s * 1.8, hy]], 0.12, 0.2);
-    else r.poly([[hx + s * 0.4, hy - 0.8], [hx + s * 2, hy - 1.2], [hx + s * 1.8, hy - 0.1]], 0);
-  }
-  r.line([[hx - 1, hy + 1.7], [hx + 1, hy + 1.7]], 0.12, mood === "happy" ? 0 : 0.3);
-  if (mood === "happy") {
+    f.ball(sh[0], sh[1], 2.6, 2.3, m).limb([sh, elbow], [1.9, 1.4], m).limb([elbow, hand], [1.5, 1], m).ball(hand[0], hand[1], 1.3, 1.15, m);
+    const dir = happy ? -1 : 1;
+    for (let c = -1; c <= 1; c++) f.tube([hand[0] + c * 0.55, hand[1] + dir * 0.7], [hand[0] + c * 0.9 - s * 0.4, hand[1] + dir * 2.2], 0.24, 0.06, { v: 1 });
+  };
+  const back = new Figure(r, 0.45);
+  leg(back, 1, far);
+  arm(back, 1, far);
+  back.draw();
+  const top = Y(17.6) + br;
+  const body = new Figure(r, 0.5);
+  body.ball(cx - 0.4, Y(26.8), 4.6, 2.6, near).ball(cx - 0.8, Y(23.6) + br * 0.5, 3.5, 3.6, near).ball(cx - 0.6, top + 2.6, 7.6, 4.3, near).ball(cx + 2.4, top + 1.8, 3, 2.3, far).ball(cx - 3.3, top + 1.8, 3.6, 2.5, near).tube([cx - 0.8, top], [cx - 1.2, top - 3], 2, 1.7, near).then(() => {
+    crease([[cx - 0.8, Y(21.4)], [cx - 0.9, Y(26)]]);
+    for (let k = 0; k < 2; k++) crease([[cx - 3.2, Y(22.6 + k * 1.8)], [cx + 1.6, Y(22.6 + k * 1.8)]], 0.11);
+    crease([[cx - 6.6, top + 3.6], [cx - 3.2, top + 4.4], [cx - 0.5, top + 3.6]]);
+  });
+  leg(body, -1, near);
+  body.draw();
+  const arms = new Figure(r, 0.45);
+  arm(arms, -1, near);
+  arms.draw();
+  const look = mood === "watch" ? Math.sin(t * 0.3) * 0.8 : 0;
+  const hx = cx - 1.4 + look;
+  const hy = top - 5 + (kneel ? 1.4 : 0);
+  const head = new Figure(r, 0.45);
+  head.limb([[hx + 1.2, hy - 2], [hx + 4, hy - 4.4], [hx + 5.2, hy - 8.2], [hx + 3.8, hy - 10.6]], [1.05, 0.75, 0.48, 0.12], far).ball(hx, hy, 3.1, 3.3, near).ball(hx - 0.4, hy + 2.4, 2.3, 1.6, near).limb([[hx - 2.2, hy - 2], [hx - 5.2, hy - 4.2], [hx - 6.6, hy - 8.2], [hx - 5, hy - 11]], [1.15, 0.85, 0.52, 0.12], { v: 0.95, spec: 0.5 }).then(() => {
+    crease([[hx - 2.6, hy - 1], [hx - 0.3, hy - 0.2], [hx + 2, hy - 1]], 0.17);
+    if (kneel) {
+      for (const sx of [-1, 1]) crease([[hx + sx * 1.6 - 0.4, hy + 0.5], [hx + sx * 0.4 - 0.4, hy + 0.6]], 0.11);
+    } else {
+      r.ellipse(hx - 1.3 + look * 0.3, hy + 0.5, 0.85, 0.42, 0);
+      r.ellipse(hx - 1.3 + look * 0.3, hy + 0.5, 0.55, 0.3, 1);
+      r.ellipse(hx + 1.1 + look * 0.3, hy + 0.5, 0.7, 0.38, 0);
+      r.ellipse(hx + 1.1 + look * 0.3, hy + 0.5, 0.42, 0.26, 0.9);
+    }
+    crease([[hx - 1.7, hy + 2.8], [hx + 0.9, hy + 2.8]], happy ? 0.26 : 0.11);
+    if (happy) for (const fx of [hx - 1.1, hx + 0.4]) tube(r, [fx, hy + 2.6], [fx, hy + 3.4], 0.18, 0.05, { v: 1 });
+  }).draw();
+  r.resetTransform();
+  r.scaleAround(OWL_COLS / STAGE, 0, 0);
+  for (let k = 0; k < 5; k++) candle(k, true);
+  if (happy) {
     for (let k = 0; k < 7; k++) {
       const x = ccx - RX + 3 + k * ((2 * RX - 6) / 6);
+      if (Math.abs(x - cx) < 6) continue;
       const h = 3 + noise(k, t, 11) * 4;
-      r.poly([[x - 1.2, ccy], [x + (noise(k, t, 3) - 0.5), ccy - h], [x + 1.2, ccy]], 0.7);
+      tube(r, [x, ccy], [x + (noise(k, t, 3) - 0.5) * 1.5, ccy - h], 1.1, 0.1, { v: 1, amb: 0.7 });
     }
   }
   if (kneel) zzz(r, hx + 4, hy - 5, t);
   return sign;
 };
-function scavenger(r, x, y, k, face, t, mood, phase) {
+function scavenger(r, x, y, k, face, t, mood, phase, dim = 1) {
   const sit = mood === "sleep";
   const hop = mood === "happy" ? Math.abs(Math.sin(t * 0.9 + phase)) * 2.2 : 0;
-  const by = y - (sit ? 3.2 : 6.5) * k - hop;
+  const by = y - (sit ? 3.4 : 7.4) * k - hop;
   const cyc = (t + phase * 7) % 16;
   const peck = mood === "wait" && cyc < 4 ? Math.sin(cyc / 4 * Math.PI) : 0;
   const look = mood === "watch";
+  const near = { v: 0.95 * dim, amb: 0.5, spec: 0.2 };
+  const far = { v: 0.66 * dim, amb: 0.6 };
+  const X = (dx) => x + face * dx * k;
+  const Yb = (dy) => by + dy * k;
+  shadow(r, X(0.6), y + 0.2, 5.6 * k, 0.8 * k);
+  const leg = (f, m, off) => {
+    const hip = [X(off), Yb(1.8)];
+    const knee = [X(off + 1.5), Yb(4.6)];
+    const hock = [X(off - 0.8), y - 2.2 * k - hop];
+    const toe = [X(off + 1.8), y - hop];
+    f.ball(hip[0], hip[1] + 1 * k, 1.9 * k, 2.2 * k, m).limb([[hip[0], hip[1] + 1.4 * k], knee, hock, toe], [1.5 * k, 1 * k, 0.5 * k, 0.32 * k], m).tube(hock, [X(off - 2), y - hop], 0.4 * k, 0.2 * k, m);
+  };
   if (!sit) {
-    for (const s of [-1, 1]) {
-      const lx = x + s * 1.2 * k;
-      r.capsule([lx, by + 1.5 * k], [lx + face * 0.6 * k, by + 4 * k], 0.8 * k, 0.8);
-      r.capsule([lx + face * 0.6 * k, by + 4 * k], [lx, y - 0.6 - hop], 0.45 * k, 0.86);
-      r.line([[lx - 1.2 * k, y - hop], [lx, y - 0.6 - hop], [lx + face * 1.4 * k, y - hop]], 0.2 * k, 0.9);
-    }
+    const back = new Figure(r, 0.4);
+    leg(back, far, 1.2);
+    back.draw();
   }
-  r.ellipse(x, by, 4.4 * k, 3.3 * k, 0.84);
-  r.poly([[x - face * 3.6 * k, by - 0.8 * k], [x - face * 7 * k, by - 2.6 * k], [x - face * 6.4 * k, by + 0.4 * k], [x - face * 3.8 * k, by + 1.6 * k]], 0.8);
-  const flap = mood === "happy" ? Math.sin(t * 1.8 + phase) * 1.2 : 0;
-  r.ellipse(x - face * 0.6 * k, by - 0.4 * k - flap * k, 2.2 * k, 1.3 * k, 0.5);
+  const body = new Figure(r, 0.45);
+  for (let i = 0; i < 3; i++) body.tube([X(-3.6), Yb(-0.6)], [X(-7.8 + i * 0.4), Yb(-3.8 + i * 1.7)], 1.05 * k, 0.4 * k, i === 1 ? near : far);
+  body.ball(x, by, 5.3 * k, 3.8 * k, near, -face * 0.18).ball(X(1.8), Yb(1.2), 3.4 * k, 2.6 * k, near);
+  const flap = mood === "happy" ? Math.sin(t * 1.8 + phase) * 1.4 : 0;
+  body.ball(X(-0.8), Yb(-0.8 - flap), 2.8 * k, 1.5 * k, { ...near, v: near.v * 0.85 }, face * (0.25 - flap * 0.2));
+  body.then(() => r.line([[X(-3.2), Yb(0.1 - flap)], [X(-0.6), Yb(0.7 - flap)], [X(1.6), Yb(0.2 - flap)]], 0.12 * k, 0.08));
+  if (!sit) leg(body, near, -0.4);
+  body.draw();
+  let hx;
+  let hy;
+  const neck = new Figure(r, 0.4);
   if (sit) {
-    r.disk(x + face * 2.6 * k, by - 2.2 * k, 1.5 * k, 0.88);
-    r.line([[x + face * 2 * k, by - 2 * k], [x + face * 0.6 * k, by - 1.4 * k]], 0.14 * k, 0.3);
-    return;
+    hx = X(-0.6);
+    hy = Yb(-3.6);
+    neck.tube([X(2.6), Yb(-1.4)], [hx, hy + 0.6 * k], 1.3 * k, 1 * k, near);
+  } else {
+    hx = X(5.2 + peck * 2.6);
+    hy = Yb(-8.6 + peck * 13);
+    const mid = [X(4.8 + peck * 1.4), Yb(-4.4 + peck * 5)];
+    neck.limb([[X(3.2), Yb(-1.2)], mid, [hx - face * 0.6 * k, hy + 1.4 * k]], [1.7 * k, 1.15 * k, 0.95 * k], near);
   }
-  const hx = x + face * (4.6 + peck * 1.2) * k;
-  const hy = by - (6.2 - peck * 9.4) * k;
-  r.line([[x + face * 2.6 * k, by - 1.4 * k], [x + face * (4.2 + peck) * k, by - (3.6 - peck * 3) * k], [hx, hy + 1 * k]], 0.75 * k, 0.82);
-  r.disk(hx, hy, 1.5 * k, 0.88);
-  const ba = peck * 1.1 + (look ? -0.15 : 0);
-  r.poly(rot([[hx + face * 1.1 * k, hy - 0.5 * k], [hx + face * 4.4 * k, hy + 0.4 * k], [hx + face * 1.1 * k, hy + 0.8 * k]], face * ba, hx, hy), 0.7);
-  eye(r, hx + face * 0.2 * k, hy - 0.4 * k, 0.5 * k, mood, blinkAt(t, mood, Math.round(phase * 5)), look ? face : 0);
-  r.line([[hx - face * 0.6 * k, hy - 1.2 * k], [hx - face * 1.8 * k, hy - 2.6 * k]], 0.2 * k, 0.7);
+  neck.ball(hx, hy, 1.8 * k, 1.65 * k, near);
+  const ba = sit ? 0.5 : peck * 1 + (look ? Math.sin(t * 0.4 + phase) * 0.25 : 0);
+  const tipPts = rot([[hx + face * 1.2 * k, hy + 0.2 * k], [hx + face * 5 * k, hy + 0.9 * k], [hx + face * 5.3 * k, hy + 1.9 * k]], face * ba, hx, hy);
+  neck.tube(tipPts[0], tipPts[1], 0.95 * k, 0.22 * k, { v: 0.9 * dim, amb: 0.45, spec: 0.6 }).tube(tipPts[1], tipPts[2], 0.24 * k, 0.08 * k, { v: dim, amb: 0.5 });
+  for (let i = 0; i < 3; i++) neck.tube([hx - face * 0.6 * k, hy - 1.1 * k], [hx - face * (1.6 + i * 0.5) * k, hy - (2.6 - i * 0.5) * k], 0.3 * k, 0.08 * k, far);
+  neck.then(() => {
+    r.line([rp(hx + face * 1.4 * k, hy + 0.6 * k, face * ba, hx, hy), rp(hx + face * 4.4 * k, hy + 1 * k, face * ba, hx, hy)], 0.09 * k, 0.08);
+    if (!sit) eye(r, hx + face * 0.3 * k, hy - 0.3 * k, 0.55 * k, mood, blinkAt(t, mood, Math.round(phase * 5)), look ? face : 0);
+  });
+  neck.draw();
 }
 var scavengers = (r, { st, t, mood, p }) => {
   stars(r, st, t, (x, y) => y < 12, 8, 12);
@@ -1229,21 +1447,22 @@ var scavengers = (r, { st, t, mood, p }) => {
   for (let i = 0; i < 16; i++) {
     const x = 20 + i * 1.6;
     const h = 4 + noise(i, 1, 1) * 0.8;
-    r.poly([[x - 0.6, 30.6], [x - 0.6, 30.6 - h], [x, 29.6 - h], [x + 0.6, 30.6 - h], [x + 0.6, 30.6]], 0.26);
+    tube(r, [x, 30.6], [x, 30.6 - h], 0.62, 0.5, { v: 0.4, amb: 0.5 });
   }
-  r.rect(43.5, 22, 46.5, 30.6, 0.26);
-  r.poly([[42.6, 22.2], [45, 19], [47.4, 22.2]], 0.3);
+  panel(r, [[46.5, 22], [47.6, 21.4], [47.6, 30.2], [46.5, 30.6]], [1, 0, 0.3], { v: 0.4 });
+  r.rect(43.5, 22, 46.5, 30.6, 0.3);
+  r.poly([[42.6, 22.2], [45, 19], [47.4, 22.2], [48.4, 21.6], [45.6, 18.6]], 0.36);
   r.poly([[-1, HH + 1], [-1, 39], [20, 38], [40, 39.2], [65, 38.2], [65, HH + 1]], 0.1);
+  const sign = board(r, 51, 33.5, 11, 4, 3.6);
+  scavenger(r, 41.5, 37.4, 0.78, -1, t, mood, 1.4, 0.72);
+  scavenger(r, 10.5, 40, 0.98, 1, t, mood, 0.3, 0.86);
   for (let i = 0; i < 18; i++) {
     const gx = 1 + i * 3.6 + noise(i, 2, 2) * 1.5;
     const sw = Math.sin(t / 3 + i * 0.7) * 0.7;
     r.line([[gx, 44.5], [gx + sw * 0.6, 42.4], [gx + sw, 40.6 + noise(i, 3, 3)]], 0.17, 0.42);
   }
-  const sign = board(r, 51, 33.5, 11, 4, 3.6);
-  scavenger(r, 10, 41.4, 1.08, 1, t, mood, 0.3);
-  scavenger(r, 41, 41.8, 0.96, -1, t, mood, 1.4);
-  scavenger(r, 26, 43.6, 1.38, 1, t, mood, 0.9);
-  if (mood === "sleep") zzz(r, 31, 33, t);
+  scavenger(r, 27, 44, 1.3, 1, t, mood, 0.9, 1);
+  if (mood === "sleep") zzz(r, 33, 30, t);
   return sign;
 };
 var crawler = (r, { st, t, mood, p }) => {
@@ -2327,8 +2546,8 @@ function stones(r, s, level, back) {
     const a = i / 12 * Math.PI * 2 + 0.2;
     const y = GROUND + 0.4 + Math.sin(a) * 1.5;
     if (Math.sin(a) < 0 !== back) continue;
-    const lit = level > 0 && back ? 0.05 * Math.sin(s * 5 + i) : 0;
-    r.ellipse(FX + Math.cos(a) * 7.8, y, 1.1, 0.75, 0.62 + lit);
+    const lit2 = level > 0 && back ? 0.05 * Math.sin(s * 5 + i) : 0;
+    r.ellipse(FX + Math.cos(a) * 7.8, y, 1.1, 0.75, 0.62 + lit2);
   }
 }
 function logs(r, s, level) {
@@ -2345,10 +2564,10 @@ function logs(r, s, level) {
   }
 }
 function flame(r, s, level) {
-  const H2 = 3.4 + level * 2.2;
+  const H3 = 3.4 + level * 2.2;
   const W2 = 3 + level * 0.7;
-  r.shade(FX - W2 - 4, FB - H2 * 1.35, FX + W2 + 4, FB + 0.6, (x, y) => {
-    const h = (FB - y) / H2;
+  r.shade(FX - W2 - 4, FB - H3 * 1.35, FX + W2 + 4, FB + 0.6, (x, y) => {
+    const h = (FB - y) / H3;
     if (h < -0.05) return -1;
     const sway = (Math.sin(s * 2.3 + h * 3.1) * 1.1 + Math.sin(s * 5.1 + h * 6) * 0.35) * h;
     const dx = x - FX - sway;
@@ -2361,13 +2580,13 @@ function flame(r, s, level) {
 }
 function embers(r, s, level) {
   if (level === 0) return;
-  const H2 = 3.4 + level * 2.2;
+  const H3 = 3.4 + level * 2.2;
   const n = 4 + level * 3;
   for (let i = 0; i < n; i++) {
     const life = 2.2 + noise(i, 7, 63) * 1.6;
     const ph = (s + noise(i, 8, 67) * life) / life % 1;
     const x = FX + (noise(i, 9, 71) - 0.5) * 6 + Math.sin(s * 1.7 + i * 2) * ph * 2.4 + ph * 3;
-    const y = FB - H2 * 0.5 - ph * (H2 + 10);
+    const y = FB - H3 * 0.5 - ph * (H3 + 10);
     if (y < 8) continue;
     r.disk(x, y, ph < 0.6 ? 0.34 : 0.26, ph < 0.6 ? 0.95 : 0.55);
   }
@@ -2391,7 +2610,7 @@ function drillOf(st) {
 }
 function trainee(r, st, s, level) {
   const V = 0.86;
-  const limb = (a, b, w = 0.62) => r.capsule(a, b, w, V);
+  const limb2 = (a, b, w = 0.62) => r.capsule(a, b, w, V);
   const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len];
   if (st.trainedToday) {
     const drill = drillOf(st);
@@ -2402,36 +2621,36 @@ function trainee(r, st, s, level) {
       const hip = [TX, GROUND - 6 - lift];
       const neck = [TX, hip[1] - 5.2];
       for (const k of [-1, 1]) {
-        limb(hip, at(hip, 6, k * (0.1 + 0.32 * a)));
+        limb2(hip, at(hip, 6, k * (0.1 + 0.32 * a)));
         const sh = [TX + k * 0.5, neck[1] + 0.6];
         const ang = k * (0.25 + 2.65 * a);
         const el = at(sh, 2.6, ang);
-        limb(sh, el, 0.55);
-        limb(el, at(el, 2.5, ang + k * 0.2 * (1 - a)), 0.5);
+        limb2(sh, el, 0.55);
+        limb2(el, at(el, 2.5, ang + k * 0.2 * (1 - a)), 0.5);
       }
-      limb(hip, neck, 0.95);
+      limb2(hip, neck, 0.95);
       r.disk(TX, neck[1] - 1.9, 1.55, V);
     } else if (drill === 1) {
       const d = (1 - Math.cos(ph * 0.8)) / 2;
       const hip = [TX + 1.4 * d, GROUND - 6 + d * 2.8];
       const knee = [TX - 1.6 * d, GROUND - 3.1 + d * 0.2];
       for (const k of [-0.5, 0.5]) {
-        limb([hip[0] + k, hip[1]], [knee[0] + k, knee[1]]);
-        limb([knee[0] + k, knee[1]], [TX + k * 1.4 - 0.4, GROUND - 0.3]);
+        limb2([hip[0] + k, hip[1]], [knee[0] + k, knee[1]]);
+        limb2([knee[0] + k, knee[1]], [TX + k * 1.4 - 0.4, GROUND - 0.3]);
       }
       const neck = [hip[0] - 1.8 * d, hip[1] - 5];
-      limb(hip, neck, 0.95);
-      limb([neck[0], neck[1] + 0.7], [neck[0] - 4.6, neck[1] + 0.9 + d * 0.4], 0.55);
+      limb2(hip, neck, 0.95);
+      limb2([neck[0], neck[1] + 0.7], [neck[0] - 4.6, neck[1] + 0.9 + d * 0.4], 0.55);
       r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
     } else {
       const d = (1 - Math.cos(ph * 0.9)) / 2;
       const feet = [TX + 5, GROUND - 0.4];
       const sh = [TX - 4.4, GROUND - 3.6 + d * 2];
-      limb(feet, sh, 0.85);
+      limb2(feet, sh, 0.85);
       const hand = [TX - 4.6, GROUND - 0.3];
       const el = [sh[0] + 0.8 + d * 1.2, (sh[1] + hand[1]) / 2 - d * 0.3];
-      limb(sh, el, 0.55);
-      limb(el, hand, 0.5);
+      limb2(sh, el, 0.55);
+      limb2(el, hand, 0.5);
       r.disk(sh[0] - 1.9, sh[1] - 0.6 + d * 0.2, 1.5, V);
     }
     r.disk(TX + 7.6, GROUND - 1, 1.15, 0.72);
@@ -2441,11 +2660,11 @@ function trainee(r, st, s, level) {
     r.rect(TX - 1.8, GROUND - 2.4, TX + 2, GROUND, 0.42);
     const hip = [TX, GROUND - 2.8];
     const neck = [TX - 0.6, hip[1] - 5 + b];
-    limb([hip[0] - 0.2, hip[1]], [TX - 3.3, GROUND - 3]);
-    limb([TX - 3.3, GROUND - 3], [TX - 3.6, GROUND - 0.3]);
-    limb(hip, neck, 0.95);
+    limb2([hip[0] - 0.2, hip[1]], [TX - 3.3, GROUND - 3]);
+    limb2([TX - 3.3, GROUND - 3], [TX - 3.6, GROUND - 0.3]);
+    limb2(hip, neck, 0.95);
     const reach = Math.sin(s * 0.7) * 0.4;
-    limb([neck[0], neck[1] + 0.8], [neck[0] - 4.8 - reach, neck[1] + 2.2], 0.55);
+    limb2([neck[0], neck[1] + 0.8], [neck[0] - 4.8 - reach, neck[1] + 2.2], 0.55);
     r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
   } else {
     const b = Math.sin(s * 1.1) * 0.18;
@@ -2591,7 +2810,7 @@ function weightChart(el, w, days, anim) {
     return;
   }
   const W2 = 320;
-  const H2 = 140;
+  const H3 = 140;
   const pad3 = { l: 34, r: 8, t: 10, b: 20 };
   const t0 = (0, import_obsidian4.moment)(pts[0].date, KEY).valueOf();
   const t1 = Math.max(t0 + 864e5, (0, import_obsidian4.moment)(pts[pts.length - 1].date, KEY).valueOf());
@@ -2607,8 +2826,8 @@ function weightChart(el, w, days, anim) {
   lo -= m;
   hi += m;
   const X = (date) => pad3.l + ((0, import_obsidian4.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad3.l - pad3.r);
-  const Y = (v) => pad3.t + (1 - (v - lo) / (hi - lo)) * (H2 - pad3.t - pad3.b);
-  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
+  const Y = (v) => pad3.t + (1 - (v - lo) / (hi - lo)) * (H3 - pad3.t - pad3.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H3}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
   for (let k = 0; k <= 3; k++) {
     const v = lo + (hi - lo) * k / 3;
     s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(v), y2: Y(v), class: "fh-wchart-grid" }));
@@ -2617,7 +2836,7 @@ function weightChart(el, w, days, anim) {
     s.appendChild(tx);
   }
   for (const [date, anchor] of [[pts[0].date, "start"], [pts[pts.length - 1].date, "end"]]) {
-    const tx = svg("text", { x: X(date), y: H2 - 5, class: "fh-wchart-label", "text-anchor": anchor });
+    const tx = svg("text", { x: X(date), y: H3 - 5, class: "fh-wchart-label", "text-anchor": anchor });
     tx.textContent = (0, import_obsidian4.moment)(date, KEY).format("D MMM");
     s.appendChild(tx);
   }
@@ -2720,18 +2939,18 @@ function renderDiet(root, p, anim) {
 }
 function kcalChart(el, days, goal, open) {
   const W2 = 320;
-  const H2 = 120;
+  const H3 = 120;
   const pad3 = { l: 4, r: 4, t: 8, b: 18 };
   const max = Math.max(goal * 1.25, ...days.map((d) => d.kcal ?? 0), 1);
   const bw = (W2 - pad3.l - pad3.r) / days.length;
-  const Y = (v) => pad3.t + (1 - v / max) * (H2 - pad3.t - pad3.b);
-  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-kchart" });
+  const Y = (v) => pad3.t + (1 - v / max) * (H3 - pad3.t - pad3.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H3}`, class: "fh-kchart" });
   days.forEach((d, i) => {
     const x = pad3.l + i * bw + bw * 0.15;
     const v = d.kcal ?? 0;
     const cls = !d.kcal ? "is-empty" : goal > 0 ? v > goal * 1.1 ? "is-over" : v >= goal * 0.9 ? "is-ok" : "is-under" : "is-ok";
-    const h = d.kcal ? Math.max(2, H2 - pad3.b - Y(v)) : 2;
-    const r = svg("rect", { x, y: H2 - pad3.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
+    const h = d.kcal ? Math.max(2, H3 - pad3.b - Y(v)) : 2;
+    const r = svg("rect", { x, y: H3 - pad3.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
     r.style.setProperty("--i", String(i));
     const t = svg("title", {});
     t.textContent = `${(0, import_obsidian4.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
@@ -2739,7 +2958,7 @@ function kcalChart(el, days, goal, open) {
     r.addEventListener("click", () => open(d.date));
     s.appendChild(r);
     if (i % 2 === days.length % 2 || i === days.length - 1) {
-      const tx = svg("text", { x: x + bw * 0.35, y: H2 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
+      const tx = svg("text", { x: x + bw * 0.35, y: H3 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
       tx.textContent = (0, import_obsidian4.moment)(d.date, KEY).format("D");
       s.appendChild(tx);
     }
@@ -5002,9 +5221,9 @@ function roomFrame(s, now, tick, w) {
   const hour = date.getHours();
   const night = hour < 7 || hour >= 21;
   const inBed = pose === "sleep" || pose === "hibernate";
-  const H2 = r.height;
-  r.frame(0, 0, RW, H2, 0.7, INK.soft);
-  r.rect(0.7, 96, RW - 0.7, H2 - 0.7, 0.07);
+  const H3 = r.height;
+  r.frame(0, 0, RW, H3, 0.7, INK.soft);
+  r.rect(0.7, 96, RW - 0.7, H3 - 0.7, 0.07);
   r.rect(0.7, 95, RW - 0.7, 97, INK.soft);
   for (const y of [104, 112]) r.rect(0.7, y, RW - 0.7, y + 0.5, INK.faint);
   r.rect(12, 12, 52, 50, INK.glass);
@@ -5182,11 +5401,11 @@ function roomFrame(s, now, tick, w) {
   return r.toString();
 }
 function graveScene(r, s, t) {
-  const H2 = r.height;
+  const H3 = r.height;
   for (let i = 0; i < 70; i++) if (noise(i, Math.floor(t / 3), 2) > 0.35) r.disk(noise(i, 1, 1) * RW, noise(i, 2, 1) * 60, 0.45, 0.7);
   r.disk(150, 20, 7, 0.95);
   r.disk(153.5, 18, 6.5, 0);
-  r.rect(0, 90, RW, H2, 0.14);
+  r.rect(0, 90, RW, H3, 0.14);
   for (let x = 1; x < RW; x += 1.7) {
     const hgt = 2 + noise(Math.round(x * 3), 4, 4) * 3.5;
     const sway = Math.sin(t * 0.4 + x) * 0.6;
@@ -6253,12 +6472,12 @@ var PROTOCOL = 1;
 var MTIME_SLACK = 2e3;
 var changed = (m, mtime, size) => m.size !== size || Math.abs(m.mtime - mtime) > MTIME_SLACK;
 function planSync(local, remote, base) {
-  const L = new Map(local.map((f) => [f.path, f]));
+  const L2 = new Map(local.map((f) => [f.path, f]));
   const R = new Map(remote.map((f) => [f.path, f]));
-  const paths = /* @__PURE__ */ new Set([...L.keys(), ...R.keys(), ...Object.keys(base)]);
+  const paths = /* @__PURE__ */ new Set([...L2.keys(), ...R.keys(), ...Object.keys(base)]);
   const out = [];
   for (const path of [...paths].sort()) {
-    const l = L.get(path);
+    const l = L2.get(path);
     const r = R.get(path);
     const b = base[path];
     if (l && r) {

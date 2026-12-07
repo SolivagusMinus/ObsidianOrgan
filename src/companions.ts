@@ -8,6 +8,7 @@
 
 import { OWL_COLS, OWL_ROWS, WriteState, noise, owlFrame, owlMood, owlMotivation, progressOf } from "./ascii";
 import { ASPECT, Pt, Raster } from "./raster";
+import { Figure, Mat, ball, limb, panel, shadow, tube } from "./shade3d";
 import { pluralRu } from "./words";
 
 export type Companion = "owl" | "wolf" | "raven" | "harpy" | "demon" | "scavenger" | "crawler";
@@ -232,66 +233,96 @@ const wolf: Draw = (r, { st, t, mood, p }) => {
 const raven: Draw = (r, { st, t, mood, p }) => {
 	// Old graveyard: a big low moon, mist, crosses, a dead tree; the raven on a tombstone.
 	stars(r, st, t, (x, y) => y < 16 && !(x > 36 && x < 58));
-	moon(r, 47, 12, 8, p, 0.42);
-	for (let k = 0; k < 3; k++) {
-		const y = 33 + k * 3.2;
-		const dx = ((t * 0.25 + k * 20) % 90) - 20;
-		r.capsule([dx, y], [dx + 22, y], 0.8, 0.1);
-	}
-	r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.16);
-	// Dead tree on the left.
-	r.poly([[3, 44], [4.5, 22], [6.5, 22], [8.5, 44]], 0.34);
-	r.line([[5.5, 26], [1, 20], [-1, 18]], 0.6, 0.34);
-	r.line([[5.5, 24], [10, 17], [13, 15.5]], 0.6, 0.34);
-	r.line([[10, 17], [9.5, 13]], 0.35, 0.34);
-	r.line([[6, 30], [12, 27.5]], 0.45, 0.34);
-	// Crosses and stones.
+	moon(r, 48, 11, 7.5, p, 0.42);
+	r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.12);
+	// Dead tree on the left, lit from the left.
+	tube(r, [5.5, 44], [5.5, 22], 1.8, 0.9, { v: 0.5 });
+	limb(r, [[5.5, 26], [1, 20], [-1, 18]], [0.7, 0.45, 0.3], { v: 0.5 });
+	limb(r, [[5.5, 24], [10, 17], [13, 15.5]], [0.7, 0.45, 0.3], { v: 0.5 });
+	tube(r, [10, 17], [9.5, 13], 0.4, 0.2, { v: 0.5 });
+	tube(r, [6, 30], [12, 27.5], 0.5, 0.25, { v: 0.5 });
+	// Crosses and small stones with a lit face and a dark side.
 	for (const [x, y, s] of [[17, 36.5, 0.8], [55, 35.5, 1], [61.5, 37.5, 0.7]] as const) {
-		r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.4);
-		r.rect(x - 2.2 * s, y - 4.6 * s, x + 2.2 * s, y - 3.7 * s, 0.4);
+		panel(r, [[x + 0.5 * s, y - 6 * s], [x + 1.1 * s, y - 6.4 * s], [x + 1.1 * s, y + 0.6], [x + 0.5 * s, y + 1]], [1, 0, 0.4], { v: 0.5 });
+		r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.42);
+		r.rect(x - 2.2 * s, y - 4.6 * s, x + 2.2 * s, y - 3.7 * s, 0.42);
 	}
-	r.rect(10.5, 37, 14.5, 41, 0.3);
-	r.disk(12.5, 37, 2, 0.3);
-	r.rect(45, 37.5, 49, 41.5, 0.28);
-	r.disk(47, 37.5, 2, 0.28);
-	// The big tombstone (the progress is carved into it).
-	r.rect(25.5, 33, 38.5, 42.5, 0.3);
-	r.disk(32, 33, 6.5, 0.3);
-	r.frame(26.8, 34, 37.2, 41.6, 0.3, 0.5);
-	r.rect(24, 42, 40, 43.4, 0.42);
+	for (const [x, y] of [[12.5, 37], [47, 37.5]] as const) {
+		panel(r, [[x + 2, y], [x + 3, y - 0.6], [x + 3, y + 3.4], [x + 2, y + 4]], [1, 0, 0.3], { v: 0.4 });
+		r.rect(x - 2, y, x + 2, y + 4, 0.3);
+		r.disk(x, y, 2, 0.3);
+	}
+	// Ground mist drifting in front of the stones.
+	for (let k = 0; k < 3; k++) {
+		const y = 34 + k * 3.4;
+		const dx = ((t * 0.25 + k * 23) % 92) - 22;
+		r.capsule([dx, y], [dx + 20, y], 0.7, 0.08);
+	}
+
+	// The big tombstone, a block: front face, right side in shadow, rounded top.
+	const front = 0.36;
+	panel(r, [[38.5, 33], [41, 31.4], [41, 41.2], [38.5, 42.5]], [1, 0.1, 0.35], { v: 0.55 });
+	r.rect(25.5, 33, 38.5, 42.5, front);
+	r.disk(32, 33, 6.5, front);
+	r.ellipse(30, 31, 3.6, 2.8, front + 0.06); // the lit upper left of the face
+	r.frame(26.8, 34, 37.2, 41.6, 0.3, 0.55);
+	r.poly([[24, 42], [40, 42], [42.6, 40.8], [42.6, 42.2], [40, 43.6], [24, 43.6]], 0.45);
+	shadow(r, 34, 26.8, 4.6, 0.5);
 	const sign: Pt = [32, 38];
 
-	const cx = 32;
-	const by = 19.6;
-	r.scaleAround(1.75, cx, 26.6);
-	if (mood === "happy") {
-		// Wings spread, flapping.
-		const up = t % 4 < 2 ? -3 : 1.5;
-		for (const side of [-1, 1]) {
-			r.poly([[cx + side * 2, by - 1], [cx + side * 13, by - 6 + up], [cx + side * 16, by - 2 + up], [cx + side * 11, by + 1 + up * 0.3], [cx + side * 3, by + 2.5]], 0.84);
-			for (let k = 0; k < 4; k++) r.line([[cx + side * (9 + k * 1.8), by - 3 + up], [cx + side * (10.2 + k * 1.8), by + 0.8 + up * 0.5]], 0.15, 0.4);
-		}
+	// The raven, three-quarter view facing left, sitting upright: chest high, tail hanging down.
+	const cx = 33;
+	const by = 21.4;
+	r.scaleAround(1.85, cx, 26.8);
+	const feather: Mat = { v: 0.95, spec: 0.3 };
+	const dark: Mat = { v: 0.62, amb: 0.5 };
+	const crease = (pts: Pt[]) => r.line(pts, 0.11, 0.1);
+	const flap = Math.sin(t * 0.9);
+	const sh: Pt = [cx + 0.6, by - 2.4];
+	if (mood === "happy") wing(r, [sh[0] + 1, sh[1] - 0.3], 1, 0.72, flap, dark);
+	// Tail: a wedge of feathers over the edge of the stone, two creases.
+	tube(r, [cx + 2.6, by + 2], [cx + 6.6, by + 8.4], 1.5, 1.1, feather);
+	crease([[cx + 3.8, by + 4], [cx + 7.2, by + 8.8]]);
+	crease([[cx + 4.6, by + 3.4], [cx + 7.7, by + 8]]);
+	// Legs grip the stone.
+	for (const [lx, m] of [[cx + 0.8, dark], [cx - 1.2, feather]] as const) {
+		tube(r, [lx, by + 2.4], [lx - 0.1, by + 5.9], 0.34, 0.26, m);
+		limb(r, [[lx - 1.5, by + 6.2], [lx - 0.1, by + 5.9], [lx + 1, by + 6.2]], [0.18, 0.24, 0.18], m);
 	}
-	// Tail, body, wing, legs.
-	r.poly([[cx + 3, by + 1.5], [cx + 9.5, by + 5.5], [cx + 8.5, by + 6.8], [cx + 2, by + 3.6]], 0.86);
-	r.ellipse(cx, by, 5, 3.6, 0.88);
-	if (mood !== "happy") r.line([[cx - 2.5, by - 1.5], [cx + 3, by - 1], [cx + 6, by + 2.5]], 0.2, 0.45);
-	for (const lx of [cx - 0.8, cx + 1.4]) {
-		r.capsule([lx, by + 3], [lx - 0.3, by + 6.6], 0.25, 0.9);
-		r.line([[lx - 1.4, by + 7], [lx - 0.2, by + 6.7], [lx + 0.9, by + 7]], 0.2, 0.9);
+	ball(r, cx, by, 5, 3.5, feather, 0.62);
+	ball(r, cx - 2.2, by - 2.4, 2.8, 3.2, feather, 0.15); // chest
+	if (mood !== "happy") {
+		// Folded near wing along the back; creases at its lower edge and between the primaries.
+		ball(r, cx + 1.3, by - 0.4, 4.6, 2.4, { v: 0.86, spec: 0.25 }, 0.62);
+		crease([[cx - 2.4, by - 1.6], [cx - 0.6, by + 1.2], [cx + 2.4, by + 2.8], [cx + 4.6, by + 3.2]]);
+		crease([[cx + 1.6, by + 0.3], [cx + 4.6, by + 2.2]]);
+	} else {
+		wing(r, sh, -1, 1.1, flap, feather);
 	}
 	// Head: tilts while watching, tucked when asleep.
-	const tilt = mood === "watch" ? (Math.floor(t / 6) % 2 ? 0.35 : -0.2) : mood === "sleep" ? 0.5 : 0;
-	const hx = cx - 4.2;
-	const hy = mood === "sleep" ? by - 1.2 : by - 3.6;
-	r.disk(hx, hy, 2.5, 0.9);
-	r.poly(rot([[hx - 1.6, hy - 0.4], [hx - 6.6, hy + 0.7], [hx - 1.6, hy + 1.4]], tilt, hx, hy), 0.75); // beak
-	r.line(rot([[hx - 6.2, hy + 0.7], [hx - 2, hy + 0.6]], tilt, hx, hy), 0.08, 0.2);
-	const [ex, ey] = rp(hx - 0.6, hy - 0.6, tilt, hx, hy);
+	const tilt = mood === "watch" ? Math.sin(t * 0.35) * 0.35 : mood === "sleep" ? 0.55 : 0;
+	const hx = cx - 3.4;
+	const hy = mood === "sleep" ? by - 3.4 : by - 6.2;
+	ball(r, hx, hy, 2.75, 2.5, feather);
+	crease([[hx + 1.6, hy + 2], [hx + 2.6, hy + 0.4]]); // where the head meets the back
+	const B = (x: number, y: number) => rp(x, y, tilt, hx, hy);
+	tube(r, B(hx - 1.7, hy + 0.3), B(hx - 6.4, hy + 1.4), 1, 0.14, { v: 0.8, amb: 0.35, spec: 0.7 }); // beak
+	r.line([B(hx - 6, hy + 1.3), B(hx - 2.1, hy + 0.9)], 0.09, 0.1);
+	const [ex, ey] = B(hx - 0.6, hy - 0.6);
 	eye(r, ex, ey, 0.7, mood, blinkAt(t, mood, 3), mood === "watch" ? -1 : 0);
 	if (mood === "sleep") zzz(r, hx + 1, hy - 3, t);
 	return sign;
 };
+
+/** An open raven wing raised from the shoulder: a feathered panel with a strong leading edge. `side` -1 = left. */
+function wing(r: Raster, sh: Pt, side: number, k: number, flap: number, m: Mat) {
+	const a = side * (0.45 - flap * 0.3);
+	const shape: Pt[] = [[0, 0], [3, -3.6], [7, -7], [13.5, -8.6], [11.8, -6.6], [12.6, -5.5], [10.4, -4.4], [11, -3.2], [8.6, -2.5], [9, -1.3], [5.8, -0.6], [3, 1.4]];
+	const pts = rot(shape.map(([x, y]) => [sh[0] + side * x * k, sh[1] + y * k] as Pt), a, sh[0], sh[1]);
+	panel(r, pts, [side * 0.35, -0.3, 1], m, (x, y) => 0.55 + 0.45 * Math.cos(Math.atan2(y - sh[1], (x - sh[0]) * side) * 16));
+	const [w0, w1, w2] = [pts[1], pts[2], pts[3]];
+	limb(r, [sh, w0, w1, w2], [1.1 * k, 0.95 * k, 0.7 * k, 0.25 * k], { ...m, v: Math.min(1, m.v + 0.08) });
+}
 
 // ----------------------------------------------------------------- harpy
 
@@ -375,188 +406,292 @@ const harpy: Draw = (r, { st, t, mood, p }) => {
 
 // ----------------------------------------------------------------- demon
 
+/** A bat wing from the shoulder blade: bones and a scalloped membrane between them. */
+function batWing(r: Raster, root: Pt, side: number, k: number, lift: number, bone: Mat, skin: Mat) {
+	const P = (x: number, y: number): Pt => [root[0] + side * x * k, root[1] + (y - lift) * k];
+	const elbow = P(7, -8);
+	const wrist = P(13, -11);
+	const tips = [P(18.5, -3.5), P(16.5, 4), P(10.5, 8.5)];
+	const base = [root[0] + side * 2 * k, root[1] + 7 * k] as Pt;
+	// Scallops: each edge between two finger tips sags towards the wrist.
+	const sag = (a: Pt, b: Pt): Pt => [((a[0] + b[0]) / 2) * 0.72 + wrist[0] * 0.28, ((a[1] + b[1]) / 2) * 0.72 + wrist[1] * 0.28];
+	const outline: Pt[] = [root, elbow, wrist, tips[0], sag(tips[0], tips[1]), tips[1], sag(tips[1], tips[2]), tips[2], sag(tips[2], base), base];
+	panel(r, outline, [side * 0.5, -0.2, 1], skin);
+	limb(r, [root, elbow, wrist], [1.1 * k, 0.8 * k, 0.55 * k], bone);
+	for (const tip of tips) tube(r, wrist, tip, 0.45 * k, 0.12 * k, bone);
+	tube(r, wrist, P(14.5, -13.4), 0.42 * k, 0.1 * k, bone); // the thumb claw
+}
+
 const demon: Draw = (r, { st, t, mood, p }) => {
 	// A cave; on the floor a summoning circle with candles. The demon serves.
 	void st;
-	r.poly([[-1, -1], [-1, HH + 1], [6, HH + 1], [9, 30], [6, 18], [9, 8], [5, -1]], 0.17);
-	r.poly([[65, -1], [65, HH + 1], [58, HH + 1], [55, 28], [58, 16], [55, 6], [59, -1]], 0.17);
+	const wall = (pts: Pt[]) => {
+		r.poly(pts, 0.05);
+		r.line(pts.slice(1, -1), 0.3, 0.3);
+		for (let k = 0; k < 5; k++) r.line([[pts[2][0] - 2 - (k % 2), 6 + k * 7], [pts[2][0] - 4 + (k % 3), 9 + k * 7]], 0.15, 0.32);
+	};
+	wall([[-1, -1], [-1, HH + 1], [6, HH + 1], [9, 30], [6, 18], [9, 8], [5, -1]]);
+	wall([[65, -1], [65, HH + 1], [58, HH + 1], [55, 28], [58, 16], [55, 6], [59, -1]]);
 	for (let i = 0; i < 9; i++) {
 		const x = 8 + i * 6 + noise(i, 3, 3) * 2;
 		const h = 2 + noise(i, 4, 7) * 4;
-		r.poly([[x - 1.6, -1], [x, h], [x + 1.6, -1]], 0.2);
+		tube(r, [x, -1], [x, h], 1.3, 0.15, { v: 0.4 });
 	}
 	// Runes on the walls glow with progress.
 	for (let i = 0; i < 4; i++) {
-		const lit = i < Math.round(p * 4);
-		const [x, y] = [[4, 14], [60, 12], [3.5, 26], [60.5, 24]][i];
-		r.text(i % 2 ? "*" : "+", x, y, 0.6, lit ? 0.95 : 0.3);
+		const on = i < Math.round(p * 4);
+		const [x, y] = [[3.2, 14], [59.6, 12], [2.8, 26], [59.8, 24]][i];
+		r.text(i % 2 ? "*" : "+", x, y, 0.6, on ? 0.98 : 0.35);
 	}
-	// The circle.
+	// The circle on the floor, seen at an angle.
 	const ccx = 32;
 	const ccy = 39.5;
 	const RX = 21;
 	const RY = 3.9;
 	const glow = 0.5 + 0.2 * Math.sin(t / 2);
-	r.ellipse(ccx, ccy, RX + 1, RY + 0.6, 0.22);
+	r.ellipse(ccx, ccy, RX + 1, RY + 0.6, 0.24);
 	r.ellipse(ccx, ccy, RX, RY, 0);
-	r.ellipse(ccx, ccy, RX - 1.4, RY - 0.5, 0.12);
+	r.ellipse(ccx, ccy, RX - 1.4, RY - 0.5, 0.1);
 	const star: Pt[] = [];
 	for (let k = 0; k < 5; k++) {
 		const a = -Math.PI / 2 + ((k * 2) % 5) * ((Math.PI * 2) / 5);
 		star.push([ccx + Math.cos(a) * (RX - 2), ccy + Math.sin(a) * (RY - 0.7)]);
 	}
 	r.line([...star, star[0]], 0.18, glow);
-	// Candles on the circle.
-	for (let k = 0; k < 5; k++) {
+	const sign: Pt = [ccx, ccy];
+	const candle = (k: number, front: boolean) => {
 		const a = -Math.PI / 2 + k * ((Math.PI * 2) / 5) + 0.3;
 		const x = ccx + Math.cos(a) * RX;
 		const y = ccy + Math.sin(a) * RY;
-		r.rect(x - 0.45, y - 2.2, x + 0.45, y, 0.7);
+		if (y > ccy !== front) return;
+		tube(r, [x, y], [x, y - 2.2], 0.55, 0.5, { v: 0.85 });
 		const fl = noise(k, t, 5);
-		if (mood !== "sleep" || fl > 0.5) r.ellipse(x + (fl - 0.5) * 0.3, y - 3 - fl * 0.3, 0.45, 0.9 + fl * 0.4, 0.95);
-	}
-	const sign: Pt = [ccx, ccy];
+		if (mood !== "sleep" || fl > 0.5) ball(r, x + (fl - 0.5) * 0.3, y - 3.1 - fl * 0.3, 0.5, 0.95 + fl * 0.4, { v: 1, amb: 0.9 });
+	};
+	for (let k = 0; k < 5; k++) candle(k, false);
 
-	const cx = 32;
 	const kneel = mood === "sleep";
-	const breathe = Math.sin(t / 2.5) * 0.35;
-	const hip = kneel ? 31 : 29;
-	// Wings behind.
-	const spread = mood === "happy" ? 1.3 : 1;
-	for (const s of [-1, 1]) {
-		const root: Pt = [cx + s * 4, 17];
-		const top: Pt = [cx + s * 14 * spread, 6 - (mood === "happy" ? 3 : 0) + breathe];
-		const tipA: Pt = [cx + s * 19 * spread, 13 + breathe];
-		const tipB: Pt = [cx + s * 17 * spread, 22];
-		const tipC: Pt = [cx + s * 11 * spread, 27];
-		r.poly([root, top, tipA, tipB, tipC, [cx + s * 5, 24]], 0.3);
-		r.line([root, top, tipA], 0.4, 0.72);
-		for (const f of [tipB, tipC]) r.line([top, f], 0.2, 0.6);
-	}
-	// Tail with an arrow tip.
-	const tw = Math.sin(t / 3) * 1.5;
-	r.line([[cx + 2, hip], [cx + 8, hip + 4], [cx + 12, hip + 3 + tw], [cx + 14, hip - 1 + tw]], 0.45, 0.78);
-	r.poly([[cx + 14, hip - 3 + tw], [cx + 15.5, hip - 0.4 + tw], [cx + 12.5, hip + 0.2 + tw]], 0.9);
-	// Legs: goat legs with hooves, or kneeling.
-	for (const s of [-1, 1]) {
+	const happy = mood === "happy";
+	const cx = 31.5;
+	const br = Math.sin(t / 2.5) * 0.3; // breathing
+	const near: Mat = { v: 0.95, amb: 0.58, spec: 0.25 };
+	const far: Mat = { v: 0.68, amb: 0.62 };
+	const crease = (pts: Pt[], w = 0.13) => r.line(pts, w, 0.08);
+	const Y = (y: number) => y + (kneel ? 3.6 : 0); // the upper body sinks when kneeling
+
+	shadow(r, cx + 1, 39.2, 7.5, 1.1);
+	r.scaleAround(1.12, cx, 39); // the demon fills the cave
+	// Wings behind, darker than the body.
+	const lift = happy ? 2.4 + Math.sin(t * 0.8) * 1.2 : br * 2;
+	batWing(r, [cx + 3, Y(18.5)], 1, happy ? 0.9 : 0.72, lift, { v: 0.62, amb: 0.5 }, { v: 0.2, amb: 1 });
+	batWing(r, [cx - 3.5, Y(18.5)], -1, happy ? 0.96 : 0.78, lift, { v: 0.75, amb: 0.5 }, { v: 0.26, amb: 1 });
+	// Tail behind the legs, ending in a spade.
+	const tw = Math.sin(t / 3) * 1.4;
+	limb(r, [[cx + 2, Y(27.5)], [cx + 8, Y(31.5)], [cx + 13, Y(30.5) + tw], [cx + 15, Y(26) + tw]], [0.95, 0.7, 0.5, 0.3], far);
+	panel(r, [[cx + 15, Y(23.2) + tw], [cx + 16.9, Y(26.2) + tw], [cx + 15, Y(27.2) + tw], [cx + 13.3, Y(26) + tw]], [0.3, -0.4, 1], { v: 0.8 });
+
+	const leg = (f: Figure, s: number, m: Mat) => {
+		const hip: Pt = [cx + s * 2.8, Y(27.6)];
 		if (kneel) {
-			r.capsule([cx + s * 2.6, hip], [cx + s * 4.5, hip + 4.5], 1.2, 0.84);
-			r.capsule([cx + s * 4.5, hip + 4.5], [cx + s * 1.5, 37.8], 0.9, 0.84);
-		} else {
-			r.capsule([cx + s * 2.4, hip], [cx + s * 4, hip + 4.5], 1.3, 0.84);
-			r.capsule([cx + s * 4, hip + 4.5], [cx + s * 3, hip + 7.8], 0.8, 0.84);
-			r.capsule([cx + s * 3, hip + 7.8], [cx + s * 3.6, 38.4], 0.65, 0.84);
-			r.rect(cx + s * 3.6 - 1, 38.3, cx + s * 3.6 + 1, 39.3, 1);
+			const knee: Pt = [cx + s * 3.4 - 2.6, 38];
+			f.limb([hip, knee], [2.6, 1.7], m).limb([knee, [knee[0] + 6.2, 38.5], [knee[0] + 8.2, 37.7]], [1.5, 0.95, 0.65], m);
+			return;
 		}
-	}
-	// Torso: broad chest, narrow waist.
-	const top = kneel ? 19 : 16.5;
-	r.poly([[cx - 6.5, top + breathe * 0.3], [cx + 6.5, top + breathe * 0.3], [cx + 3.5, hip + 0.5], [cx - 3.5, hip + 0.5]], 0.86);
-	r.line([[cx, top + 2], [cx, hip - 2]], 0.15, 0.45);
-	for (const s of [-1, 1]) r.line([[cx + s * 0.6, top + 3.6], [cx + s * 4.5, top + 3], [cx + s * 4.6, top + 5.4]], 0.15, 0.45);
-	for (let k = 0; k < 3; k++) r.line([[cx - 2.2, top + 7.4 + k * 1.6], [cx + 2.2, top + 7.4 + k * 1.6]], 0.12, 0.5);
-	// Arms: crossed over the chest while waiting, raised in triumph.
-	for (const s of [-1, 1]) {
-		const sx = cx + s * 6.6;
-		if (mood === "happy") {
-			r.capsule([sx, top + 1], [sx + s * 3.5, top - 4], 1, 0.86);
-			r.capsule([sx + s * 3.5, top - 4], [sx + s * 3, top - 9], 0.8, 0.86);
-			for (let k = -1; k <= 1; k++) r.capsule([sx + s * 3, top - 9], [sx + s * (3 + k * 0.7), top - 10.6], 0.2, 1);
+		const knee: Pt = [cx + s * 3.3 - 1.3, 31.6];
+		const hock: Pt = [cx + s * 3.6 + 1.7, 35.4];
+		const hoof: Pt = [cx + s * 3.2, 38.3];
+		f.ball(hip[0], hip[1] + 1, 2.6, 2.9, m) // haunch
+			.limb([[hip[0], hip[1] + 1.4], knee, hock, hoof], [2.6, 1.7, 1.15, 0.85], m)
+			.ball(hoof[0] - 0.3, hoof[1] + 0.3, 1.6, 0.9, { v: 0.6, amb: 0.5, spec: 0.6 });
+	};
+	const shoulder = (s: number): Pt => [cx + (s < 0 ? -6.6 : 5.4), Y(17.8) + br];
+	const arm = (f: Figure, s: number, m: Mat) => {
+		const sh = shoulder(s);
+		let elbow: Pt;
+		let hand: Pt;
+		if (happy) {
+			elbow = [sh[0] + s * 4.2, sh[1] - 4.4];
+			hand = [sh[0] + s * 4.8, sh[1] - 10];
+		} else if (kneel) {
+			elbow = [sh[0] + s * 1.2, sh[1] + 5.4];
+			hand = [cx + s * 2.4 - 1.6, 34.4];
 		} else {
-			r.capsule([sx, top + 1], [sx + s * 1.5, top + 6.5], 1, 0.86);
-			r.capsule([sx + s * 1.5, top + 6.5], [cx - s * 2.5, top + 5.2], 0.85, 0.9);
+			// Hanging at the sides, a little away from the body, claws ready.
+			const sway = Math.sin(t / 2.5 + s) * 0.3;
+			elbow = [sh[0] + s * 2.2, sh[1] + 5.8];
+			hand = [sh[0] + s * 2.6 + sway, sh[1] + 11];
 		}
-	}
-	// Head with horns; eyes glow (hollow slits).
-	const hx = cx;
-	const hy = top - 3.6 + (kneel ? 1.2 : 0);
-	r.ellipse(hx, hy, 2.9, 3.2, 0.88);
-	r.poly([[hx - 2, hy + 1.6], [hx + 2, hy + 1.6], [hx, hy + 4.2]], 0.88); // jaw / beard
-	for (const s of [-1, 1]) {
-		r.line([[hx + s * 1.8, hy - 2.2], [hx + s * 4.6, hy - 4.6], [hx + s * 5, hy - 8.2], [hx + s * 4, hy - 10]], 0.55, 0.9);
-		if (kneel) r.line([[hx + s * 0.6, hy - 0.2], [hx + s * 1.8, hy]], 0.12, 0.2);
-		else r.poly([[hx + s * 0.4, hy - 0.8], [hx + s * 2, hy - 1.2], [hx + s * 1.8, hy - 0.1]], 0);
-	}
-	r.line([[hx - 1, hy + 1.7], [hx + 1, hy + 1.7]], 0.12, mood === "happy" ? 0 : 0.3);
-	if (mood === "happy") {
-		// Flames rise from the circle.
+		f.ball(sh[0], sh[1], 2.6, 2.3, m) // deltoid
+			.limb([sh, elbow], [1.9, 1.4], m)
+			.limb([elbow, hand], [1.5, 1], m)
+			.ball(hand[0], hand[1], 1.3, 1.15, m);
+		const dir = happy ? -1 : 1;
+		for (let c = -1; c <= 1; c++) f.tube([hand[0] + c * 0.55, hand[1] + dir * 0.7], [hand[0] + c * 0.9 - s * 0.4, hand[1] + dir * 2.2], 0.24, 0.06, { v: 1 });
+	};
+
+	// Far leg and far arm, then the body over them, then the near limbs, then the head.
+	const back = new Figure(r, 0.45);
+	leg(back, 1, far);
+	arm(back, 1, far);
+	back.draw();
+
+	const top = Y(17.6) + br;
+	const body = new Figure(r, 0.5);
+	body.ball(cx - 0.4, Y(26.8), 4.6, 2.6, near) // pelvis
+		.ball(cx - 0.8, Y(23.6) + br * 0.5, 3.5, 3.6, near) // belly
+		.ball(cx - 0.6, top + 2.6, 7.6, 4.3, near) // ribcage
+		.ball(cx + 2.4, top + 1.8, 3, 2.3, far) // far pec
+		.ball(cx - 3.3, top + 1.8, 3.6, 2.5, near) // near pec
+		.tube([cx - 0.8, top], [cx - 1.2, top - 3], 2, 1.7, near) // neck
+		.then(() => {
+			crease([[cx - 0.8, Y(21.4)], [cx - 0.9, Y(26)]]);
+			for (let k = 0; k < 2; k++) crease([[cx - 3.2, Y(22.6 + k * 1.8)], [cx + 1.6, Y(22.6 + k * 1.8)]], 0.11);
+			crease([[cx - 6.6, top + 3.6], [cx - 3.2, top + 4.4], [cx - 0.5, top + 3.6]]);
+		});
+	leg(body, -1, near);
+	body.draw();
+	const arms = new Figure(r, 0.45);
+	arm(arms, -1, near);
+	arms.draw();
+
+	// Head: skull, heavy jaw, brow, glowing eyes, horns curling back.
+	const look = mood === "watch" ? Math.sin(t * 0.3) * 0.8 : 0;
+	const hx = cx - 1.4 + look;
+	const hy = top - 5 + (kneel ? 1.4 : 0);
+	const head = new Figure(r, 0.45);
+	head.limb([[hx + 1.2, hy - 2], [hx + 4, hy - 4.4], [hx + 5.2, hy - 8.2], [hx + 3.8, hy - 10.6]], [1.05, 0.75, 0.48, 0.12], far)
+		.ball(hx, hy, 3.1, 3.3, near)
+		.ball(hx - 0.4, hy + 2.4, 2.3, 1.6, near) // jaw
+		.limb([[hx - 2.2, hy - 2], [hx - 5.2, hy - 4.2], [hx - 6.6, hy - 8.2], [hx - 5, hy - 11]], [1.15, 0.85, 0.52, 0.12], { v: 0.95, spec: 0.5 })
+		.then(() => {
+			crease([[hx - 2.6, hy - 1], [hx - 0.3, hy - 0.2], [hx + 2, hy - 1]], 0.17); // brow
+			if (kneel) {
+				for (const sx of [-1, 1]) crease([[hx + sx * 1.6 - 0.4, hy + 0.5], [hx + sx * 0.4 - 0.4, hy + 0.6]], 0.11);
+			} else {
+				r.ellipse(hx - 1.3 + look * 0.3, hy + 0.5, 0.85, 0.42, 0);
+				r.ellipse(hx - 1.3 + look * 0.3, hy + 0.5, 0.55, 0.3, 1);
+				r.ellipse(hx + 1.1 + look * 0.3, hy + 0.5, 0.7, 0.38, 0);
+				r.ellipse(hx + 1.1 + look * 0.3, hy + 0.5, 0.42, 0.26, 0.9);
+			}
+			crease([[hx - 1.7, hy + 2.8], [hx + 0.9, hy + 2.8]], happy ? 0.26 : 0.11);
+			if (happy) for (const fx of [hx - 1.1, hx + 0.4]) tube(r, [fx, hy + 2.6], [fx, hy + 3.4], 0.18, 0.05, { v: 1 });
+		})
+		.draw();
+
+	r.resetTransform();
+	r.scaleAround(OWL_COLS / STAGE, 0, 0);
+	for (let k = 0; k < 5; k++) candle(k, true);
+	if (happy) {
 		for (let k = 0; k < 7; k++) {
 			const x = ccx - RX + 3 + k * ((2 * RX - 6) / 6);
+			if (Math.abs(x - cx) < 6) continue;
 			const h = 3 + noise(k, t, 11) * 4;
-			r.poly([[x - 1.2, ccy], [x + (noise(k, t, 3) - 0.5), ccy - h], [x + 1.2, ccy]], 0.7);
+			tube(r, [x, ccy], [x + (noise(k, t, 3) - 0.5) * 1.5, ccy - h], 1.1, 0.1, { v: 1, amb: 0.7 });
 		}
 	}
 	if (kneel) zzz(r, hx + 4, hy - 5, t);
 	return sign;
 };
 
+/** Rough rock texture in [0, 1]. */
+function vnoiseRock(x: number, y: number): number {
+	return 0.5 + 0.5 * Math.sin(x * 1.3 + Math.sin(y * 0.7) * 2) * Math.cos(y * 0.9 - x * 0.4);
+}
+
 // ------------------------------------------------------------- scavengers
 
-/** One scavenger: a big flightless bird on thick legs, long neck, sharp beak. */
-function scavenger(r: Raster, x: number, y: number, k: number, face: number, t: number, mood: Mood, phase: number) {
+/**
+ * One scavenger, three-quarter view: a heavy flightless bird on strong legs,
+ * long neck, big hooked beak. `face` 1 = looks right; `dim` < 1 sets it back in the haze.
+ */
+function scavenger(r: Raster, x: number, y: number, k: number, face: number, t: number, mood: Mood, phase: number, dim = 1) {
 	const sit = mood === "sleep";
 	const hop = mood === "happy" ? Math.abs(Math.sin(t * 0.9 + phase)) * 2.2 : 0;
-	const by = y - (sit ? 3.2 : 6.5) * k - hop;
-	// Peck cycle: the head dips to the ground now and then.
+	const by = y - (sit ? 3.4 : 7.4) * k - hop;
 	const cyc = (t + phase * 7) % 16;
 	const peck = mood === "wait" && cyc < 4 ? Math.sin((cyc / 4) * Math.PI) : 0;
 	const look = mood === "watch";
-	// legs
+	const near: Mat = { v: 0.95 * dim, amb: 0.5, spec: 0.2 };
+	const far: Mat = { v: 0.66 * dim, amb: 0.6 };
+	const X = (dx: number) => x + face * dx * k;
+	const Yb = (dy: number) => by + dy * k;
+	shadow(r, X(0.6), y + 0.2, 5.6 * k, 0.8 * k);
+
+	const leg = (f: Figure, m: Mat, off: number) => {
+		const hip: Pt = [X(off), Yb(1.8)];
+		const knee: Pt = [X(off + 1.5), Yb(4.6)];
+		const hock: Pt = [X(off - 0.8), y - 2.2 * k - hop];
+		const toe: Pt = [X(off + 1.8), y - hop];
+		f.ball(hip[0], hip[1] + 1 * k, 1.9 * k, 2.2 * k, m) // drumstick
+			.limb([[hip[0], hip[1] + 1.4 * k], knee, hock, toe], [1.5 * k, 1 * k, 0.5 * k, 0.32 * k], m)
+			.tube(hock, [X(off - 2), y - hop], 0.4 * k, 0.2 * k, m); // back toe
+	};
 	if (!sit) {
-		for (const s of [-1, 1]) {
-			const lx = x + s * 1.2 * k;
-			r.capsule([lx, by + 1.5 * k], [lx + face * 0.6 * k, by + 4 * k], 0.8 * k, 0.8);
-			r.capsule([lx + face * 0.6 * k, by + 4 * k], [lx, y - 0.6 - hop], 0.45 * k, 0.86);
-			r.line([[lx - 1.2 * k, y - hop], [lx, y - 0.6 - hop], [lx + face * 1.4 * k, y - hop]], 0.2 * k, 0.9);
-		}
+		const back = new Figure(r, 0.4);
+		leg(back, far, 1.2);
+		back.draw();
 	}
-	// body, tail feathers, little wing
-	r.ellipse(x, by, 4.4 * k, 3.3 * k, 0.84);
-	r.poly([[x - face * 3.6 * k, by - 0.8 * k], [x - face * 7 * k, by - 2.6 * k], [x - face * 6.4 * k, by + 0.4 * k], [x - face * 3.8 * k, by + 1.6 * k]], 0.8);
-	const flap = mood === "happy" ? Math.sin(t * 1.8 + phase) * 1.2 : 0;
-	r.ellipse(x - face * 0.6 * k, by - 0.4 * k - flap * k, 2.2 * k, 1.3 * k, 0.5);
-	// neck and head
+	const body = new Figure(r, 0.45);
+	for (let i = 0; i < 3; i++) body.tube([X(-3.6), Yb(-0.6)], [X(-7.8 + i * 0.4), Yb(-3.8 + i * 1.7)], 1.05 * k, 0.4 * k, i === 1 ? near : far); // tail plume
+	body.ball(x, by, 5.3 * k, 3.8 * k, near, -face * 0.18).ball(X(1.8), Yb(1.2), 3.4 * k, 2.6 * k, near); // body, breast
+	const flap = mood === "happy" ? Math.sin(t * 1.8 + phase) * 1.4 : 0;
+	body.ball(X(-0.8), Yb(-0.8 - flap), 2.8 * k, 1.5 * k, { ...near, v: near.v * 0.85 }, face * (0.25 - flap * 0.2)); // little wing
+	body.then(() => r.line([[X(-3.2), Yb(0.1 - flap)], [X(-0.6), Yb(0.7 - flap)], [X(1.6), Yb(0.2 - flap)]], 0.12 * k, 0.08));
+	if (!sit) leg(body, near, -0.4);
+	body.draw();
+
+	// Neck and head; asleep it rests the head on its back.
+	let hx: number;
+	let hy: number;
+	const neck = new Figure(r, 0.4);
 	if (sit) {
-		r.disk(x + face * 2.6 * k, by - 2.2 * k, 1.5 * k, 0.88);
-		r.line([[x + face * 2 * k, by - 2 * k], [x + face * 0.6 * k, by - 1.4 * k]], 0.14 * k, 0.3);
-		return;
+		hx = X(-0.6);
+		hy = Yb(-3.6);
+		neck.tube([X(2.6), Yb(-1.4)], [hx, hy + 0.6 * k], 1.3 * k, 1 * k, near);
+	} else {
+		hx = X(5.2 + peck * 2.6);
+		hy = Yb(-8.6 + peck * 13);
+		const mid: Pt = [X(4.8 + peck * 1.4), Yb(-4.4 + peck * 5)];
+		neck.limb([[X(3.2), Yb(-1.2)], mid, [hx - face * 0.6 * k, hy + 1.4 * k]], [1.7 * k, 1.15 * k, 0.95 * k], near);
 	}
-	const hx = x + face * (4.6 + peck * 1.2) * k;
-	const hy = by - (6.2 - peck * 9.4) * k;
-	r.line([[x + face * 2.6 * k, by - 1.4 * k], [x + face * (4.2 + peck) * k, by - (3.6 - peck * 3) * k], [hx, hy + 1 * k]], 0.75 * k, 0.82);
-	r.disk(hx, hy, 1.5 * k, 0.88);
-	const ba = peck * 1.1 + (look ? -0.15 : 0);
-	r.poly(rot([[hx + face * 1.1 * k, hy - 0.5 * k], [hx + face * 4.4 * k, hy + 0.4 * k], [hx + face * 1.1 * k, hy + 0.8 * k]], face * ba, hx, hy), 0.7);
-	eye(r, hx + face * 0.2 * k, hy - 0.4 * k, 0.5 * k, mood, blinkAt(t, mood, Math.round(phase * 5)), look ? face : 0);
-	// a crest
-	r.line([[hx - face * 0.6 * k, hy - 1.2 * k], [hx - face * 1.8 * k, hy - 2.6 * k]], 0.2 * k, 0.7);
+	neck.ball(hx, hy, 1.8 * k, 1.65 * k, near);
+	const ba = sit ? 0.5 : peck * 1 + (look ? Math.sin(t * 0.4 + phase) * 0.25 : 0);
+	const tipPts = rot([[hx + face * 1.2 * k, hy + 0.2 * k], [hx + face * 5 * k, hy + 0.9 * k], [hx + face * 5.3 * k, hy + 1.9 * k]], face * ba, hx, hy);
+	neck.tube(tipPts[0], tipPts[1], 0.95 * k, 0.22 * k, { v: 0.9 * dim, amb: 0.45, spec: 0.6 }).tube(tipPts[1], tipPts[2], 0.24 * k, 0.08 * k, { v: dim, amb: 0.5 });
+	for (let i = 0; i < 3; i++) neck.tube([hx - face * 0.6 * k, hy - 1.1 * k], [hx - face * (1.6 + i * 0.5) * k, hy - (2.6 - i * 0.5) * k], 0.3 * k, 0.08 * k, far); // crest
+	neck.then(() => {
+		r.line([rp(hx + face * 1.4 * k, hy + 0.6 * k, face * ba, hx, hy), rp(hx + face * 4.4 * k, hy + 1 * k, face * ba, hx, hy)], 0.09 * k, 0.08);
+		if (!sit) eye(r, hx + face * 0.3 * k, hy - 0.3 * k, 0.55 * k, mood, blinkAt(t, mood, Math.round(phase * 5)), look ? face : 0);
+	});
+	neck.draw();
 }
 
 const scavengers: Draw = (r, { st, t, mood, p }) => {
-	// Evening meadow by a camp palisade; three scavengers forage.
+	// Evening meadow by a camp palisade; three scavengers forage, the far one in the haze.
 	stars(r, st, t, (x, y) => y < 12, 8, 12);
 	moon(r, 52, 6.5, 4, p, 0.5);
 	r.poly([[-1, HH + 1], [-1, 30], [10, 27.5], [22, 29.5], [36, 27], [50, 29], [65, 27.6], [65, HH + 1]], 0.07);
-	// Palisade of the camp in the distance, a watchtower.
+	// Palisade of the camp in the distance, a watchtower: lit stakes with a shaded side.
 	for (let i = 0; i < 16; i++) {
 		const x = 20 + i * 1.6;
 		const h = 4 + noise(i, 1, 1) * 0.8;
-		r.poly([[x - 0.6, 30.6], [x - 0.6, 30.6 - h], [x, 29.6 - h], [x + 0.6, 30.6 - h], [x + 0.6, 30.6]], 0.26);
+		tube(r, [x, 30.6], [x, 30.6 - h], 0.62, 0.5, { v: 0.4, amb: 0.5 });
 	}
-	r.rect(43.5, 22, 46.5, 30.6, 0.26);
-	r.poly([[42.6, 22.2], [45, 19], [47.4, 22.2]], 0.3);
+	panel(r, [[46.5, 22], [47.6, 21.4], [47.6, 30.2], [46.5, 30.6]], [1, 0, 0.3], { v: 0.4 });
+	r.rect(43.5, 22, 46.5, 30.6, 0.3);
+	r.poly([[42.6, 22.2], [45, 19], [47.4, 22.2], [48.4, 21.6], [45.6, 18.6]], 0.36);
 	r.poly([[-1, HH + 1], [-1, 39], [20, 38], [40, 39.2], [65, 38.2], [65, HH + 1]], 0.1);
-	// Swaying grass in front.
+	const sign = board(r, 51, 33.5, 11, 4, 3.6);
+	scavenger(r, 41.5, 37.4, 0.78, -1, t, mood, 1.4, 0.72);
+	scavenger(r, 10.5, 40, 0.98, 1, t, mood, 0.3, 0.86);
+	// Swaying grass between the rows.
 	for (let i = 0; i < 18; i++) {
 		const gx = 1 + i * 3.6 + noise(i, 2, 2) * 1.5;
 		const sw = Math.sin(t / 3 + i * 0.7) * 0.7;
 		r.line([[gx, 44.5], [gx + sw * 0.6, 42.4], [gx + sw, 40.6 + noise(i, 3, 3)]], 0.17, 0.42);
 	}
-	const sign = board(r, 51, 33.5, 11, 4, 3.6);
-	scavenger(r, 10, 41.4, 1.08, 1, t, mood, 0.3);
-	scavenger(r, 41, 41.8, 0.96, -1, t, mood, 1.4);
-	scavenger(r, 26, 43.6, 1.38, 1, t, mood, 0.9);
-	if (mood === "sleep") zzz(r, 31, 33, t);
+	scavenger(r, 27, 44, 1.3, 1, t, mood, 0.9, 1);
+	if (mood === "sleep") zzz(r, 33, 30, t);
 	return sign;
 };
 

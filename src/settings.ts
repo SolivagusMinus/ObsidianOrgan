@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { ProfileTheme } from "./profile-view";
 import type { SceneSetting } from "./ascii";
 import { COMPANIONS, Companion } from "./companions";
@@ -286,18 +286,133 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	moduleGap: 20,
 };
 
+type SettingTabId = "general" | "folders" | "writing" | "health" | "graph" | "owner" | "sync";
+
+/** Settings are split into tabs, roughly in the order people set things up. */
+const SETTING_TABS: { id: SettingTabId; label: string; icon: string }[] = [
+	{ id: "general", label: "Общее", icon: "settings" },
+	{ id: "folders", label: "Папки", icon: "folder-tree" },
+	{ id: "writing", label: "Письмо", icon: "pen-line" },
+	{ id: "health", label: "Здоровье", icon: "dumbbell" },
+	{ id: "graph", label: "Граф", icon: "git-fork" },
+	{ id: "owner", label: "Терминал", icon: "terminal" },
+	{ id: "sync", label: "Синхронизация", icon: "refresh-cw" },
+];
+const TAB_KEY = "obsorg-settings-tab";
+
 export class FolderHubSettingTab extends PluginSettingTab {
+	/** The open tab; remembered between openings. */
+	private tab: SettingTabId = "folders";
+
 	constructor(app: App, private plugin: FolderHubPlugin) {
 		super(app, plugin);
+		const saved = app.loadLocalStorage(TAB_KEY) as unknown;
+		if (SETTING_TABS.some((t) => t.id === saved)) this.tab = saved as SettingTabId;
 	}
 
 	display(): void {
 		const { containerEl } = this;
+		containerEl.empty();
+		containerEl.addClass("fh-settings");
+		const bar = containerEl.createDiv({ cls: "fh-set-tabs", attr: { role: "tablist" } });
+		const pane = containerEl.createDiv({ cls: "fh-set-pane", attr: { role: "tabpanel" } });
+		for (const t of SETTING_TABS) {
+			const active = t.id === this.tab;
+			const btn = bar.createEl("button", { cls: "fh-set-tab" + (active ? " is-active" : ""), attr: { role: "tab", "aria-selected": String(active), type: "button" } });
+			setIcon(btn.createSpan({ cls: "fh-set-tab-icon" }), t.icon);
+			btn.createSpan({ text: t.label });
+			btn.onclick = () => {
+				if (this.tab === t.id) return;
+				this.tab = t.id;
+				this.app.saveLocalStorage(TAB_KEY, t.id);
+				this.display();
+				containerEl.scrollTop = 0;
+			};
+		}
+		const draw: Record<SettingTabId, (el: HTMLElement) => void> = {
+			general: (el) => this.tabGeneral(el),
+			folders: (el) => this.tabFolders(el),
+			writing: (el) => this.tabWriting(el),
+			health: (el) => this.tabHealth(el),
+			graph: (el) => this.tabGraph(el),
+			owner: (el) => this.tabOwner(el),
+			sync: (el) => this.tabSync(el),
+		};
+		draw[this.tab](pane);
+	}
+
+	/** Общее: анимации и заметки дня. */
+	private tabGeneral(containerEl: HTMLElement) {
 		const s = this.plugin.settings;
 		const save = () => this.plugin.saveSettings();
-		containerEl.empty();
 
-		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Анимации").setHeading();
+
+		new Setting(containerEl)
+			.setName("Анимации")
+			.setDesc("Кольцо прогресса, конфетти, перелистывание месяцев. Если в системе включено «уменьшить движение», анимации отключаются сами.")
+			.addToggle((t) =>
+				t.setValue(s.animations).onChange(async (v) => {
+					s.animations = v;
+					await save();
+				}),
+			);
+
+		const osReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		new Setting(containerEl)
+			.setName("Учитывать системное «Уменьшить движение»")
+			.setDesc(
+				(osReduced
+					? "⚠ Сейчас в системе включено «уменьшить движение» (в Windows — выключены «Эффекты анимации»). "
+					: "") + "Включено — анимации плагина выключаются, когда система просит меньше движения. Выключено — работают всегда, пока включены здесь.",
+			)
+			.addToggle((t) =>
+				t.setValue(s.respectReducedMotion).onChange(async (v) => {
+					s.respectReducedMotion = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl).setName("Заметки дня").setHeading();
+
+		containerEl.createEl("p", { cls: "setting-item-description", text: "Откуда брать заметки дня: из них считаются тренировки, вес и питание, их же открывает календарь." });
+
+		new Setting(containerEl)
+			.setName("Папка заметок дня")
+			.setDesc("Пусто — взять из встроенного плагина «Ежедневные заметки».")
+			.addText((t) =>
+				t.setPlaceholder("Дневник").setValue(s.dailyFolder).onChange(async (v) => {
+					s.dailyFolder = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Формат имени заметки дня")
+			.setDesc("Формат moment.js, например YYYY-MM-DD или YYYY/MM/YYYY-MM-DD. Пусто — из «Ежедневных заметок» или YYYY-MM-DD.")
+			.addText((t) =>
+				t.setPlaceholder("YYYY-MM-DD").setValue(s.dailyFormat).onChange(async (v) => {
+					s.dailyFormat = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Шаблон заметки дня")
+			.setDesc("Путь к файлу-шаблону. Поддерживаются {{date}}, {{date:DD.MM}}, {{time}}, {{title}}.")
+			.addText((t) =>
+				t.setPlaceholder("Шаблоны/День").setValue(s.dailyTemplate).onChange(async (v) => {
+					s.dailyTemplate = v;
+					await save();
+				}),
+			);
+	}
+
+	/** Папки: главные файлы. */
+	private tabFolders(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
+
 		new Setting(containerEl).setName("Создание главного файла").setHeading();
 
 		new Setting(containerEl)
@@ -594,6 +709,30 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			);
 
 		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Действия").setHeading();
+
+		new Setting(containerEl)
+			.setName("Создать главные файлы во всех существующих папках")
+			.addButton((b) => b.setButtonText("Создать").onClick(() => this.plugin.createAll()));
+
+		new Setting(containerEl)
+			.setName("Перестроить все главные файлы")
+			.setDesc("Применить новую раскладку/сортировку ко всем. Ручные правки внутри списка будут сброшены (текст вне списка не трогается).")
+			.addButton((b) =>
+				b
+					.setButtonText("Перестроить")
+					.setWarning()
+					.onClick(async () => {
+						await this.plugin.updateAll(true);
+					}),
+			);
+	}
+
+	/** Письмо: счётчик слов и сценка. */
+	private tabWriting(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
+
 		new Setting(containerEl).setName("Счётчик слов и календарь").setHeading();
 
 		new Setting(containerEl)
@@ -632,15 +771,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				}),
 			);
 
-		new Setting(containerEl)
-			.setName("Анимации")
-			.setDesc("Кольцо прогресса, конфетти, перелистывание месяцев. Если в системе включено «уменьшить движение», анимации отключаются сами.")
-			.addToggle((t) =>
-				t.setValue(s.animations).onChange(async (v) => {
-					s.animations = v;
-					await save();
-				}),
-			);
+		new Setting(containerEl).setName("Сценка в календаре").setHeading();
 
 		new Setting(containerEl)
 			.setName("ASCII-сценка в календаре")
@@ -681,35 +812,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					}),
 			);
 
-		new Setting(containerEl)
-			.setName("Папка заметок дня")
-			.setDesc("Пусто — взять из встроенного плагина «Ежедневные заметки».")
-			.addText((t) =>
-				t.setPlaceholder("Дневник").setValue(s.dailyFolder).onChange(async (v) => {
-					s.dailyFolder = v;
-					await save();
-				}),
-			);
-
-		new Setting(containerEl)
-			.setName("Формат имени заметки дня")
-			.setDesc("Формат moment.js, например YYYY-MM-DD или YYYY/MM/YYYY-MM-DD. Пусто — из «Ежедневных заметок» или YYYY-MM-DD.")
-			.addText((t) =>
-				t.setPlaceholder("YYYY-MM-DD").setValue(s.dailyFormat).onChange(async (v) => {
-					s.dailyFormat = v;
-					await save();
-				}),
-			);
-
-		new Setting(containerEl)
-			.setName("Шаблон заметки дня")
-			.setDesc("Путь к файлу-шаблону. Поддерживаются {{date}}, {{date:DD.MM}}, {{time}}, {{title}}.")
-			.addText((t) =>
-				t.setPlaceholder("Шаблоны/День").setValue(s.dailyTemplate).onChange(async (v) => {
-					s.dailyTemplate = v;
-					await save();
-				}),
-			);
+		new Setting(containerEl).setName("Статистика").setHeading();
 
 		let armed = false;
 		new Setting(containerEl)
@@ -731,8 +834,13 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					b.setButtonText("Сброшено ✓").buttonEl.removeClass("mod-warning");
 				}),
 			);
+	}
 
-		// ------------------------------------------------------------------
+	/** Здоровье: тренировки, вес, питание. */
+	private tabHealth(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
+
 		new Setting(containerEl).setName("Тренировки").setHeading();
 
 		new Setting(containerEl)
@@ -835,53 +943,13 @@ export class FolderHubSettingTab extends PluginSettingTab {
 		goal("Калории в день", "Норма для графика и подсказок (±10 % — в норме).", "calorieGoal", "2200");
 		goal("Белок в день, г", "", "proteinGoal", "120");
 		goal("Вода в день, л", "", "waterGoal", "2");
+	}
 
-		// ------------------------------------------------------------------
-		new Setting(containerEl).setName("Синхронизация ПК ↔ телефон").setHeading();
+	/** Граф: дерево, модули, эффекты, уровни. */
+	private tabGraph(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
 
-		new Setting(containerEl)
-			.setName("Панель синхронизации")
-			.setDesc("Встроенная синхронизация без отдельных приложений: Obsidian на ПК — сервер в домашней сети (или в точке доступа телефона), телефон подключается по коду. Слова, серии и жилец считаются общими. Роль устройства, адрес и код — в панели.")
-			.addButton((b) =>
-				b.setButtonText("Открыть").setCta().onClick(() => void this.plugin.activateSync()),
-			);
-
-		new Setting(containerEl)
-			.setName("Не синхронизировать папки")
-			.setDesc("Через запятую или с новой строки, например: Архив, Видео. Папка настроек .obsidian и скрытые папки не синхронизируются никогда.")
-			.addTextArea((t) =>
-				t.setPlaceholder("Архив, Видео").setValue(s.syncExclude).onChange(async (v) => {
-					s.syncExclude = v;
-					await save();
-				}),
-			);
-
-		new Setting(containerEl)
-			.setName("Максимальный размер файла, МБ")
-			.setDesc("Файлы крупнее пропускаются (видео, архивы).")
-			.addText((t) => {
-				t.inputEl.type = "number";
-				t.setPlaceholder("50")
-					.setValue(String(s.syncMaxMB))
-					.onChange(async (v) => {
-						const n = parseFloat(v.replace(",", "."));
-						s.syncMaxMB = Number.isFinite(n) && n > 0 ? n : 50;
-						await save();
-					});
-			});
-
-		new Setting(containerEl)
-			.setName("Статус в строке состояния (ПК)")
-			.setDesc("«⇅ на связи», «⇅ 2 мин назад» внизу окна.")
-			.addToggle((t) =>
-				t.setValue(s.syncStatusBar).onChange(async (v) => {
-					s.syncStatusBar = v;
-					await save();
-					this.plugin.sync.refreshViews(false);
-				}),
-			);
-
-		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Граф: дерево прокачки").setHeading();
 
 		containerEl.createEl("p", {
@@ -1018,6 +1086,8 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				);
 			}
 		}
+
+		this.displayModules(containerEl);
 
 		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Граф: эффекты").setHeading();
@@ -1173,21 +1243,6 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				}),
 			);
 
-		const osReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-		new Setting(containerEl)
-			.setName("Учитывать системное «Уменьшить движение»")
-			.setDesc(
-				(osReduced
-					? "⚠ Сейчас в системе включено «уменьшить движение» (в Windows — выключены «Эффекты анимации»). "
-					: "") + "Включено — анимации плагина выключаются, когда система просит меньше движения. Выключено — работают всегда, пока включены здесь.",
-			)
-			.addToggle((t) =>
-				t.setValue(s.respectReducedMotion).onChange(async (v) => {
-					s.respectReducedMotion = v;
-					await save();
-				}),
-			);
-
 		new Setting(containerEl)
 			.setName("Показывать FPS")
 			.setDesc(
@@ -1211,8 +1266,6 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				}),
 			);
 
-		this.displayModules(containerEl);
-
 		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Уровни веток").setHeading();
 
@@ -1229,8 +1282,13 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					await this.plugin.updateAll(false);
 				}),
 			);
+	}
 
-		// ------------------------------------------------------------------
+	/** Терминал владельца. */
+	private tabOwner(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
+
 		new Setting(containerEl).setName("Главная страница владельца").setHeading();
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
@@ -1305,24 +1363,55 @@ export class FolderHubSettingTab extends PluginSettingTab {
 						await save();
 					}),
 			);
+	}
 
-		// ------------------------------------------------------------------
-		new Setting(containerEl).setName("Действия").setHeading();
+	/** Синхронизация. */
+	private tabSync(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = () => this.plugin.saveSettings();
+
+		new Setting(containerEl).setName("Синхронизация ПК ↔ телефон").setHeading();
 
 		new Setting(containerEl)
-			.setName("Создать главные файлы во всех существующих папках")
-			.addButton((b) => b.setButtonText("Создать").onClick(() => this.plugin.createAll()));
-
-		new Setting(containerEl)
-			.setName("Перестроить все главные файлы")
-			.setDesc("Применить новую раскладку/сортировку ко всем. Ручные правки внутри списка будут сброшены (текст вне списка не трогается).")
+			.setName("Панель синхронизации")
+			.setDesc("Встроенная синхронизация без отдельных приложений: Obsidian на ПК — сервер в домашней сети (или в точке доступа телефона), телефон подключается по коду. Слова, серии и жилец считаются общими. Роль устройства, адрес и код — в панели.")
 			.addButton((b) =>
-				b
-					.setButtonText("Перестроить")
-					.setWarning()
-					.onClick(async () => {
-						await this.plugin.updateAll(true);
-					}),
+				b.setButtonText("Открыть").setCta().onClick(() => void this.plugin.activateSync()),
+			);
+
+		new Setting(containerEl)
+			.setName("Не синхронизировать папки")
+			.setDesc("Через запятую или с новой строки, например: Архив, Видео. Папка настроек .obsidian и скрытые папки не синхронизируются никогда.")
+			.addTextArea((t) =>
+				t.setPlaceholder("Архив, Видео").setValue(s.syncExclude).onChange(async (v) => {
+					s.syncExclude = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Максимальный размер файла, МБ")
+			.setDesc("Файлы крупнее пропускаются (видео, архивы).")
+			.addText((t) => {
+				t.inputEl.type = "number";
+				t.setPlaceholder("50")
+					.setValue(String(s.syncMaxMB))
+					.onChange(async (v) => {
+						const n = parseFloat(v.replace(",", "."));
+						s.syncMaxMB = Number.isFinite(n) && n > 0 ? n : 50;
+						await save();
+					});
+			});
+
+		new Setting(containerEl)
+			.setName("Статус в строке состояния (ПК)")
+			.setDesc("«⇅ на связи», «⇅ 2 мин назад» внизу окна.")
+			.addToggle((t) =>
+				t.setValue(s.syncStatusBar).onChange(async (v) => {
+					s.syncStatusBar = v;
+					await save();
+					this.plugin.sync.refreshViews(false);
+				}),
 			);
 	}
 

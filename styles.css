@@ -1326,3 +1326,39 @@
 	.fh-sync-label { min-width: 0; width: 100%; }
 	.fh-sync-ip.is-main { font-size: 1.3em; }
 }
+
+/* ------------------------------------------------------------ settings tabs */
+.fh-set-tabs {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0 0 14px;
+	padding: 6px 0 8px;
+	background: var(--background-primary);
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.fh-set-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 11px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+	box-shadow: none;
+	height: auto;
+}
+.fh-set-tab:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.fh-set-tab.is-active { background: var(--interactive-accent); border-color: var(--interactive-accent); color: var(--text-on-accent); }
+.fh-set-tab-icon { display: inline-flex; }
+.fh-set-tab-icon svg { width: 14px; height: 14px; }
+.fh-set-pane > .setting-item-heading:first-child { padding-top: 0; }
+@media (max-width: 520px) {
+	.fh-set-tab { padding: 4px 9px; gap: 4px; }
+}

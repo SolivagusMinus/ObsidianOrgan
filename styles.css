@@ -835,13 +835,13 @@
 	border: 0;
 	color: var(--t);
 	font-family: inherit;
-	/* 72 columns fit the width; on a phone the font stops at 8px and the room scrolls sideways. */
-	font-size: max(8px, min(1.05em, 2.3cqi));
-	max-width: 100%;
-	overflow-x: auto;
-	line-height: 1.12;
+	/* 180 tiny columns: 180 × 0.6em = 108em fill the width. Line height 1 keeps circles round. */
+	font-size: min(9px, 0.92cqi);
+	line-height: 1;
+	letter-spacing: 0;
 	white-space: pre;
-	text-shadow: 0 0 6px rgba(var(--t-rgb), 0.45);
+	overflow: hidden;
+	text-shadow: 0 0 2px rgba(var(--t-rgb), 0.5);
 }
 .fh-life-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
 .fh-life-name { font-weight: 700; letter-spacing: 0.14em; }
@@ -938,3 +938,6 @@
 .fh-life-legend-what { font-weight: 700; }
 /* Coding fonts turn "|=", "->" etc. into ligatures — wrong for ASCII art. */
 .fh-life-room, .fh-ascii-scene, .fh-life-preview { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+.fh-life-thought { font-size: 1.05em; font-style: italic; text-align: center; min-height: 1.4em; }
+.fh-life-thought.is-empty { visibility: hidden; }

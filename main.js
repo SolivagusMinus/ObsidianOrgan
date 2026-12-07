@@ -1284,20 +1284,20 @@ function computeProfile(f) {
   const health = notes ? clamp(Math.round(100 - orphanShare * 70 - danglingShare * 30), 0, 100) : 100;
   const energy = f.goal > 0 ? clamp(Math.round(f.today / f.goal * 100), 0, 100) : f.today > 0 ? 100 : 0;
   const traits = [];
-  const add = (on, t) => on && traits.push(t);
-  add(f.words >= 5e4, { name: "\u041F\u0438\u0441\u0430\u0442\u0435\u043B\u044C", positive: true, icon: "feather", desc: "\u0411\u043E\u043B\u044C\u0448\u0435 50 000 \u0441\u043B\u043E\u0432 \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435." });
-  add(f.streak >= 7, { name: "\u041C\u0430\u0440\u0430\u0444\u043E\u043D\u0435\u0446", positive: true, icon: "flame", desc: "\u041F\u0438\u0448\u0435\u0442 \u043D\u0435\u0434\u0435\u043B\u044E \u043F\u043E\u0434\u0440\u044F\u0434 \u0438 \u0434\u043E\u043B\u044C\u0448\u0435." });
-  add(f.activeDays30 >= 20, { name: "\u0422\u0440\u0443\u0434\u044F\u0433\u0430", positive: true, icon: "hammer", desc: "20+ \u0434\u043D\u0435\u0439 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446." });
-  add(notes >= 10 && linkAvg >= 3, { name: "\u041F\u0430\u0443\u0442\u0438\u043D\u0449\u0438\u043A", positive: true, icon: "network", desc: "\u0412 \u0441\u0440\u0435\u0434\u043D\u0435\u043C 3+ \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0437\u0430\u043C\u0435\u0442\u043A\u0443." });
-  add(notes >= 10 && order >= 0.8, { name: "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u043E\u0432\u0430\u043D\u043D\u044B\u0439", positive: true, icon: "folder-tree", desc: "80 % \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B \u043F\u043E \u0432\u0435\u0442\u043A\u0430\u043C." });
-  add(f.tags >= 30, { name: "\u041A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u043E\u043D\u0435\u0440", positive: true, icon: "tags", desc: "30+ \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0435\u0433\u043E\u0432." });
-  add(f.tasksDone >= 30 && f.tasksDone >= f.tasksOpen * 2, { name: "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439", positive: true, icon: "check-check", desc: "\u0417\u0430\u043A\u0440\u044B\u0442\u043E \u0432\u0434\u0432\u043E\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 \u0437\u0430\u0434\u0430\u0447, \u0447\u0435\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u043E." });
-  add(notes < 20, { name: "\u041D\u043E\u0432\u0438\u0447\u043E\u043A", positive: true, icon: "sprout", desc: "\u0425\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u2014 \u0432\u0441\u0451 \u0432\u043F\u0435\u0440\u0435\u0434\u0438." });
-  add(notes >= 10 && orphanShare >= 0.3, { name: "\u0411\u0435\u0441\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u043D\u044B\u0439", positive: false, icon: "shuffle", desc: "30 %+ \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0431\u0435\u0437 \u0435\u0434\u0438\u043D\u043E\u0439 \u0441\u0441\u044B\u043B\u043A\u0438." });
-  add(f.unresolved >= 30, { name: "\u041C\u0435\u0447\u0442\u0430\u0442\u0435\u043B\u044C", positive: false, icon: "cloud", desc: "30+ \u0441\u0441\u044B\u043B\u043E\u043A \u043D\u0430 \u0435\u0449\u0451 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u043D\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438." });
-  add(f.tasksOpen >= 20 && f.tasksOpen > f.tasksDone * 2, { name: "\u041F\u0440\u043E\u043A\u0440\u0430\u0441\u0442\u0438\u043D\u0430\u0442\u043E\u0440", positive: false, icon: "hourglass", desc: "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0437\u0430\u0434\u0430\u0447 \u0432\u0434\u0432\u043E\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 \u0437\u0430\u043A\u0440\u044B\u0442\u044B\u0445." });
-  add(f.idleDays >= 7 && f.idleDays !== Infinity, { name: "\u0417\u0430\u0431\u044B\u0432\u0447\u0438\u0432\u044B\u0439", positive: false, icon: "ghost", desc: "\u041D\u0435\u0434\u0435\u043B\u044E \u0438 \u0434\u043E\u043B\u044C\u0448\u0435 \u0431\u0435\u0437 \u0437\u0430\u043F\u0438\u0441\u0435\u0439." });
-  add(notes >= 10 && f.attachments > notes, { name: "\u0411\u0430\u0440\u0430\u0445\u043E\u043B\u044C\u0449\u0438\u043A", positive: false, icon: "package", desc: "\u0412\u043B\u043E\u0436\u0435\u043D\u0438\u0439 \u0431\u043E\u043B\u044C\u0448\u0435, \u0447\u0435\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A." });
+  const add2 = (on, t) => on && traits.push(t);
+  add2(f.words >= 5e4, { name: "\u041F\u0438\u0441\u0430\u0442\u0435\u043B\u044C", positive: true, icon: "feather", desc: "\u0411\u043E\u043B\u044C\u0448\u0435 50 000 \u0441\u043B\u043E\u0432 \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435." });
+  add2(f.streak >= 7, { name: "\u041C\u0430\u0440\u0430\u0444\u043E\u043D\u0435\u0446", positive: true, icon: "flame", desc: "\u041F\u0438\u0448\u0435\u0442 \u043D\u0435\u0434\u0435\u043B\u044E \u043F\u043E\u0434\u0440\u044F\u0434 \u0438 \u0434\u043E\u043B\u044C\u0448\u0435." });
+  add2(f.activeDays30 >= 20, { name: "\u0422\u0440\u0443\u0434\u044F\u0433\u0430", positive: true, icon: "hammer", desc: "20+ \u0434\u043D\u0435\u0439 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446." });
+  add2(notes >= 10 && linkAvg >= 3, { name: "\u041F\u0430\u0443\u0442\u0438\u043D\u0449\u0438\u043A", positive: true, icon: "network", desc: "\u0412 \u0441\u0440\u0435\u0434\u043D\u0435\u043C 3+ \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0437\u0430\u043C\u0435\u0442\u043A\u0443." });
+  add2(notes >= 10 && order >= 0.8, { name: "\u041E\u0440\u0433\u0430\u043D\u0438\u0437\u043E\u0432\u0430\u043D\u043D\u044B\u0439", positive: true, icon: "folder-tree", desc: "80 % \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B \u043F\u043E \u0432\u0435\u0442\u043A\u0430\u043C." });
+  add2(f.tags >= 30, { name: "\u041A\u043E\u043B\u043B\u0435\u043A\u0446\u0438\u043E\u043D\u0435\u0440", positive: true, icon: "tags", desc: "30+ \u0440\u0430\u0437\u043D\u044B\u0445 \u0442\u0435\u0433\u043E\u0432." });
+  add2(f.tasksDone >= 30 && f.tasksDone >= f.tasksOpen * 2, { name: "\u0418\u0441\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439", positive: true, icon: "check-check", desc: "\u0417\u0430\u043A\u0440\u044B\u0442\u043E \u0432\u0434\u0432\u043E\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 \u0437\u0430\u0434\u0430\u0447, \u0447\u0435\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u043E." });
+  add2(notes < 20, { name: "\u041D\u043E\u0432\u0438\u0447\u043E\u043A", positive: true, icon: "sprout", desc: "\u0425\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u2014 \u0432\u0441\u0451 \u0432\u043F\u0435\u0440\u0435\u0434\u0438." });
+  add2(notes >= 10 && orphanShare >= 0.3, { name: "\u0411\u0435\u0441\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u043D\u044B\u0439", positive: false, icon: "shuffle", desc: "30 %+ \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0431\u0435\u0437 \u0435\u0434\u0438\u043D\u043E\u0439 \u0441\u0441\u044B\u043B\u043A\u0438." });
+  add2(f.unresolved >= 30, { name: "\u041C\u0435\u0447\u0442\u0430\u0442\u0435\u043B\u044C", positive: false, icon: "cloud", desc: "30+ \u0441\u0441\u044B\u043B\u043E\u043A \u043D\u0430 \u0435\u0449\u0451 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u043D\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438." });
+  add2(f.tasksOpen >= 20 && f.tasksOpen > f.tasksDone * 2, { name: "\u041F\u0440\u043E\u043A\u0440\u0430\u0441\u0442\u0438\u043D\u0430\u0442\u043E\u0440", positive: false, icon: "hourglass", desc: "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0437\u0430\u0434\u0430\u0447 \u0432\u0434\u0432\u043E\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 \u0437\u0430\u043A\u0440\u044B\u0442\u044B\u0445." });
+  add2(f.idleDays >= 7 && f.idleDays !== Infinity, { name: "\u0417\u0430\u0431\u044B\u0432\u0447\u0438\u0432\u044B\u0439", positive: false, icon: "ghost", desc: "\u041D\u0435\u0434\u0435\u043B\u044E \u0438 \u0434\u043E\u043B\u044C\u0448\u0435 \u0431\u0435\u0437 \u0437\u0430\u043F\u0438\u0441\u0435\u0439." });
+  add2(notes >= 10 && f.attachments > notes, { name: "\u0411\u0430\u0440\u0430\u0445\u043E\u043B\u044C\u0449\u0438\u043A", positive: false, icon: "package", desc: "\u0412\u043B\u043E\u0436\u0435\u043D\u0438\u0439 \u0431\u043E\u043B\u044C\u0448\u0435, \u0447\u0435\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A." });
   const moods = [];
   const mood = (on, m) => on && moods.push(m);
   mood(f.goal > 0 && f.today >= f.goal, { name: "\u0412 \u0443\u0434\u0430\u0440\u0435", tone: "good", icon: "zap", desc: `\u0426\u0435\u043B\u044C \u0434\u043D\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430: ${fmt(f.today)} \u0441\u043B\u043E\u0432.` });
@@ -1323,6 +1323,152 @@ function formatBytes(b) {
 
 // src/survivor-view.ts
 var import_obsidian6 = require("obsidian");
+
+// src/raster.ts
+var ASPECT = 1 / 0.6;
+var RAMP = " .:-=+*#%@";
+var Raster = class {
+  constructor(cols, rows) {
+    this.cols = cols;
+    this.rows = rows;
+    this.sx = 2;
+    this.sy = 3;
+    this.clipBox = null;
+    this.w = cols * this.sx;
+    this.h = rows * this.sy;
+    this.buf = new Float32Array(this.w * this.h);
+  }
+  /** World height. */
+  get height() {
+    return this.rows * ASPECT;
+  }
+  /** Restricts drawing to a world rectangle (null = whole canvas). */
+  clip(box) {
+    this.clipBox = box;
+  }
+  /** Visits every sample inside the world bbox; `inside(x, y)` decides, `v` is written. */
+  fill(x0, y0, x1, y1, v, inside) {
+    if (this.clipBox) {
+      x0 = Math.max(x0, this.clipBox[0]);
+      y0 = Math.max(y0, this.clipBox[1]);
+      x1 = Math.min(x1, this.clipBox[2]);
+      y1 = Math.min(y1, this.clipBox[3]);
+    }
+    const i0 = Math.max(0, Math.floor(x0 * this.sx));
+    const i1 = Math.min(this.w - 1, Math.ceil(x1 * this.sx));
+    const ky = this.sy / ASPECT;
+    const j0 = Math.max(0, Math.floor(y0 * ky));
+    const j1 = Math.min(this.h - 1, Math.ceil(y1 * ky));
+    for (let j = j0; j <= j1; j++) {
+      const y = (j + 0.5) / ky;
+      if (y < y0 || y > y1) continue;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) / this.sx;
+        if (x < x0 || x > x1) continue;
+        if (inside(x, y)) this.buf[j * this.w + i] = v;
+      }
+    }
+  }
+  rect(x0, y0, x1, y1, v) {
+    this.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), v, () => true);
+  }
+  /** Rectangle outline of thickness t (inside the box). */
+  frame(x0, y0, x1, y1, t, v) {
+    this.rect(x0, y0, x1, y0 + t, v);
+    this.rect(x0, y1 - t, x1, y1, v);
+    this.rect(x0, y0, x0 + t, y1, v);
+    this.rect(x1 - t, y0, x1, y1, v);
+  }
+  ellipse(cx, cy, rx, ry, v) {
+    this.fill(cx - rx, cy - ry, cx + rx, cy + ry, v, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+  }
+  disk(cx, cy, r, v) {
+    this.ellipse(cx, cy, r, r, v);
+  }
+  /** A thick line with round ends. */
+  capsule(a, b, r, v) {
+    const [ax, ay] = a;
+    const [bx, by] = b;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1e-9;
+    this.fill(Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r, v, (x, y) => {
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+      const px = ax + t * dx - x;
+      const py = ay + t * dy - y;
+      return px * px + py * py <= r * r;
+    });
+  }
+  /** A path of capsules. */
+  line(points, r, v) {
+    for (let i = 1; i < points.length; i++) this.capsule(points[i - 1], points[i], r, v);
+  }
+  /** Filled polygon (even-odd rule). */
+  poly(pts, v) {
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    this.fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), v, (x, y) => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i];
+        const [xj, yj] = pts[j];
+        if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    });
+  }
+  /** Text in a 3×5 pixel font (digits, ":", ".", "R", "I", "P", "Z"); px = pixel size in world units. */
+  text(s, x, y, px, v) {
+    let cx = x;
+    for (const ch of s) {
+      const g = GLYPHS[ch];
+      if (g) {
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === "1") this.rect(cx + c * px, y + r * px, cx + (c + 1) * px, y + (r + 1) * px, v);
+      }
+      cx += 4 * px;
+    }
+  }
+  /** Width of text() output in world units. */
+  static textWidth(s, px) {
+    return Math.max(0, s.length * 4 - 1) * px;
+  }
+  toString() {
+    const out = [];
+    const n = this.sx * this.sy;
+    for (let row = 0; row < this.rows; row++) {
+      let line2 = "";
+      for (let col = 0; col < this.cols; col++) {
+        let sum = 0;
+        for (let j = 0; j < this.sy; j++) {
+          const base = (row * this.sy + j) * this.w + col * this.sx;
+          for (let i = 0; i < this.sx; i++) sum += this.buf[base + i];
+        }
+        const v = sum / n;
+        line2 += RAMP[Math.min(RAMP.length - 1, Math.floor(v * RAMP.length))];
+      }
+      out.push(line2);
+    }
+    return out.join("\n");
+  }
+};
+var GLYPHS = {
+  "0": ["111", "101", "101", "101", "111"],
+  "1": ["010", "110", "010", "010", "111"],
+  "2": ["111", "001", "111", "100", "111"],
+  "3": ["111", "001", "111", "001", "111"],
+  "4": ["101", "101", "111", "001", "001"],
+  "5": ["111", "100", "111", "001", "111"],
+  "6": ["111", "100", "111", "101", "111"],
+  "7": ["111", "001", "010", "010", "010"],
+  "8": ["111", "101", "111", "101", "111"],
+  "9": ["111", "101", "111", "001", "111"],
+  ":": ["000", "010", "000", "010", "000"],
+  ".": ["000", "000", "000", "000", "010"],
+  R: ["110", "101", "110", "101", "101"],
+  I: ["111", "010", "010", "010", "111"],
+  P: ["110", "101", "110", "100", "100"],
+  Z: ["111", "001", "010", "100", "111"]
+};
 
 // src/survivor.ts
 var HOUR = 36e5;
@@ -1464,41 +1610,41 @@ function inspired(s, t) {
 }
 function moodles(s, now, w) {
   const out = [];
-  const add = (id, level, names, good, desc) => {
+  const add2 = (id, level, names, good, desc) => {
     if (level > 0) out.push({ id, name: names[level - 1], level, good, desc });
   };
   if (s.dead) return out;
   const n = s.needs;
   const [sa, sb] = sleepHours(s);
-  add(
+  add2(
     "hunger",
     lv(n.hunger, NEED_TH),
     ["\u041F\u0440\u043E\u0433\u043E\u043B\u043E\u0434\u0430\u043B\u0441\u044F", "\u0413\u043E\u043B\u043E\u0434\u0435\u043D", "\u041E\u0447\u0435\u043D\u044C \u0433\u043E\u043B\u043E\u0434\u0435\u043D", "\u0418\u0441\u0442\u043E\u0449\u0451\u043D \u0433\u043E\u043B\u043E\u0434\u043E\u043C"],
     false,
     "\u0421\u043B\u043E\u0432\u0430 \u2014 \u0435\u0433\u043E \u0435\u0434\u0430: \u043F\u0438\u0448\u0438\u0442\u0435. \u0414\u043D\u0435\u0432\u043D\u0430\u044F \u0446\u0435\u043B\u044C \u043D\u0430\u0441\u044B\u0449\u0430\u0435\u0442 \u043F\u043E\u0447\u0442\u0438 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E."
   );
-  add(
+  add2(
     "fatigue",
     lv(n.fatigue, NEED_TH),
     ["\u0423\u0441\u0442\u0430\u043B", "\u041E\u0447\u0435\u043D\u044C \u0443\u0441\u0442\u0430\u043B", "\u0412\u0430\u043B\u0438\u0442\u0441\u044F \u0441 \u043D\u043E\u0433", "\u0418\u0437\u043D\u0443\u0440\u0451\u043D"],
     false,
     `\u0421\u043F\u0438\u0442 \u0441 ${sa} \u0434\u043E ${sb}, \u0435\u0441\u043B\u0438 \u0432 \u044D\u0442\u043E \u0432\u0440\u0435\u043C\u044F \u043D\u0435 \u043F\u0438\u0441\u0430\u0442\u044C. \u041D\u043E\u0447\u043D\u043E\u0435 \u043F\u0438\u0441\u044C\u043C\u043E \u0443\u0442\u043E\u043C\u043B\u044F\u0435\u0442.`
   );
-  add(
+  add2(
     "boredom",
     lv(n.boredom, NEED_TH),
     ["\u0421\u043A\u0443\u0447\u0430\u0435\u0442", "\u0421\u043A\u0443\u043A\u0430", "\u0421\u0438\u043B\u044C\u043D\u0430\u044F \u0441\u043A\u0443\u043A\u0430", "\u0421\u043C\u0435\u0440\u0442\u043D\u0430\u044F \u0441\u043A\u0443\u043A\u0430"],
     false,
     "\u0420\u0430\u0437\u0432\u043B\u0435\u043A\u0430\u044E\u0442 \u043D\u043E\u0432\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438, \u043D\u043E\u0432\u044B\u0435 \u0442\u0435\u043C\u044B \u0438 \u043B\u044E\u0431\u043E\u0435 \u043F\u0438\u0441\u044C\u043C\u043E."
   );
-  add(
+  add2(
     "unhappy",
     lv(n.unhappy, NEED_TH),
     ["\u0413\u0440\u0443\u0441\u0442\u0438\u0442", "\u041D\u0435\u0441\u0447\u0430\u0441\u0442\u0435\u043D", "\u041F\u043E\u0434\u0430\u0432\u043B\u0435\u043D", "\u0414\u0435\u043F\u0440\u0435\u0441\u0441\u0438\u044F"],
     false,
     "\u0413\u0440\u0443\u0441\u0442\u044C \u043A\u043E\u043F\u0438\u0442\u0441\u044F \u043E\u0442 \u0441\u043A\u0443\u043A\u0438, \u0433\u043E\u043B\u043E\u0434\u0430 \u0438 \u0431\u0435\u0441\u043F\u043E\u0440\u044F\u0434\u043A\u0430. \u0412\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043D\u0430\u044F \u0446\u0435\u043B\u044C \u0434\u043D\u044F \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u0438\u0435."
   );
-  add(
+  add2(
     "health",
     lv(100 - n.health, NEED_TH),
     ["\u0421\u043B\u0430\u0431\u043E\u0441\u0442\u044C", "\u0411\u043E\u043B\u0435\u043D", "\u0422\u044F\u0436\u0435\u043B\u043E \u0431\u043E\u043B\u0435\u043D", "\u041F\u0440\u0438 \u0441\u043C\u0435\u0440\u0442\u0438"],
@@ -1506,28 +1652,28 @@ function moodles(s, now, w) {
     s.hardcore ? "\u0417\u0434\u043E\u0440\u043E\u0432\u044C\u0435 \u0442\u0430\u0435\u0442 \u043E\u0442 \u0441\u0438\u043B\u044C\u043D\u043E\u0433\u043E \u0433\u043E\u043B\u043E\u0434\u0430 \u0438 \u0434\u0435\u043F\u0440\u0435\u0441\u0441\u0438\u0438. \u041D\u0430 \u043D\u0443\u043B\u0435 \u2014 \u0441\u043C\u0435\u0440\u0442\u044C." : "\u0417\u0434\u043E\u0440\u043E\u0432\u044C\u0435 \u0442\u0430\u0435\u0442 \u043E\u0442 \u0441\u0438\u043B\u044C\u043D\u043E\u0433\u043E \u0433\u043E\u043B\u043E\u0434\u0430 \u0438 \u0434\u0435\u043F\u0440\u0435\u0441\u0441\u0438\u0438. \u041D\u0430 \u043D\u0443\u043B\u0435 \u2014 \u0441\u043F\u044F\u0447\u043A\u0430."
   );
   const e = envLevels(s);
-  add(
+  add2(
     "grime",
     e.grime,
     ["\u041F\u044B\u043B\u044C\u043D\u043E", "\u0413\u0440\u044F\u0437\u043D\u043E", "\u0417\u0430\u0445\u043B\u0430\u043C\u043B\u0435\u043D\u043E", "\u0421\u0432\u0430\u043B\u043A\u0430"],
     false,
     `${s.env.rootNotes} ${pluralRu(s.env.rootNotes, ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430 \u043B\u0435\u0436\u0438\u0442", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043B\u0435\u0436\u0430\u0442", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A \u043B\u0435\u0436\u0430\u0442"])} \u0432 \u043A\u043E\u0440\u043D\u0435 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430. \u0420\u0430\u0437\u043B\u043E\u0436\u0438\u0442\u0435 \u043F\u043E \u043F\u0430\u043F\u043A\u0430\u043C.`
   );
-  add(
+  add2(
     "nausea",
     e.nausea,
     ["\u041F\u043E\u0434\u0442\u0430\u0448\u043D\u0438\u0432\u0430\u0435\u0442", "\u0422\u043E\u0448\u043D\u043E\u0442\u0430", "\u0421\u0438\u043B\u044C\u043D\u0430\u044F \u0442\u043E\u0448\u043D\u043E\u0442\u0430", "\u041E\u0442\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435"],
     false,
     `${s.env.unresolved} ${pluralRu(s.env.unresolved, ["\u0441\u0441\u044B\u043B\u043A\u0430 \u0432\u0435\u0434\u0451\u0442", "\u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u0435\u0434\u0443\u0442", "\u0441\u0441\u044B\u043B\u043E\u043A \u0432\u0435\u0434\u0443\u0442"])} \u0432 \u043D\u0438\u043A\u0443\u0434\u0430. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u044D\u0442\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0438\u043B\u0438 \u0443\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0441\u044B\u043B\u043A\u0438.`
   );
-  add(
+  add2(
     "stress",
     e.stress,
     ["\u0411\u0435\u0441\u043F\u043E\u043A\u043E\u0439\u0441\u0442\u0432\u043E", "\u0421\u0442\u0440\u0435\u0441\u0441", "\u0421\u0438\u043B\u044C\u043D\u044B\u0439 \u0441\u0442\u0440\u0435\u0441\u0441", "\u0417\u0430\u0432\u0430\u043B"],
     false,
     `${s.env.tasksOpen} \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0437\u0430\u0434\u0430\u0447. \u0417\u0430\u043A\u0440\u044B\u0432\u0430\u0439\u0442\u0435 \u2014 [x].`
   );
-  add(
+  add2(
     "lonely",
     e.lonely,
     ["\u041E\u0434\u0438\u043D\u043E\u043A\u043E", "\u041E\u0434\u0438\u043D\u043E\u0447\u0435\u0441\u0442\u0432\u043E", "\u0422\u043E\u0441\u043A\u0430 \u043F\u043E \u0441\u0432\u044F\u0437\u044F\u043C", "\u0418\u0437\u043E\u043B\u044F\u0446\u0438\u044F"],
@@ -1536,7 +1682,7 @@ function moodles(s, now, w) {
   );
   const hour = new Date(now).getHours();
   if (w.streak > 0 && w.today === 0 && hour >= 19) {
-    add(
+    add2(
       "anxiety",
       hour >= 23 ? 4 : hour >= 22 ? 3 : hour >= 21 ? 2 : 1,
       ["\u0422\u0440\u0435\u0432\u043E\u0436\u043D\u043E", "\u0422\u0440\u0435\u0432\u043E\u0433\u0430", "\u0421\u0438\u043B\u044C\u043D\u0430\u044F \u0442\u0440\u0435\u0432\u043E\u0433\u0430", "\u041F\u0430\u043D\u0438\u043A\u0430"],
@@ -1545,14 +1691,14 @@ function moodles(s, now, w) {
     );
   }
   const wd = withdrawal(s, now);
-  if (wd > 0) add(
+  if (wd > 0) add2(
     "coffee",
     wd < 2 ? 1 : wd < 4 ? 2 : wd < 7 ? 3 : 4,
     ["\u0425\u043E\u0447\u0435\u0442 \u043A\u043E\u0444\u0435", "\u041B\u043E\u043C\u043A\u0430", "\u0421\u0438\u043B\u044C\u043D\u0430\u044F \u043B\u043E\u043C\u043A\u0430", "\u041D\u0435\u0432\u044B\u043D\u043E\u0441\u0438\u043C\u0430\u044F \u043B\u043E\u043C\u043A\u0430"],
     false,
     "\u041A\u043E\u0444\u0435\u043C\u0430\u043D\u0443 \u0441 \u0443\u0442\u0440\u0430 \u043D\u0443\u0436\u043D\u0430 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0430. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C."
   );
-  add(
+  add2(
     "stuffed",
     lv(n.stuffed, [10, 35, 65, 90]),
     ["\u0421\u044B\u0442", "\u041D\u0430\u0435\u043B\u0441\u044F", "\u041E\u0431\u044A\u0435\u043B\u0441\u044F", "\u041F\u0438\u0440 \u0433\u043E\u0440\u043E\u0439"],
@@ -1560,9 +1706,9 @@ function moodles(s, now, w) {
     "\u0421\u043B\u043E\u0432\u0430 \u0441\u0432\u0435\u0440\u0445 \u043D\u043E\u0440\u043C\u044B: \u043F\u043E\u043A\u0430 \u0441\u044B\u0442\u043E\u0441\u0442\u044C \u043D\u0435 \u043F\u0440\u043E\u0439\u0434\u0451\u0442, \u0433\u043E\u043B\u043E\u0434 \u043F\u043E\u0447\u0442\u0438 \u043D\u0435 \u0440\u0430\u0441\u0442\u0451\u0442."
   );
   const insp = inspired(s, now);
-  if (insp) add("inspired", insp, ["\u0412\u0434\u043E\u0445\u043D\u043E\u0432\u043B\u0451\u043D", "\u041E\u0447\u0435\u043D\u044C \u0432\u0434\u043E\u0445\u043D\u043E\u0432\u043B\u0451\u043D", "", ""], true, "\u0426\u0435\u043B\u044C \u0434\u043D\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u043E 3+ \u0437\u0430\u043C\u0435\u0442\u043A\u0438: \u043E\u043F\u044B\u0442 +20 %.");
-  if (s.asleep && !s.hibernating) add("sleep", 1, ["\u0421\u043F\u0438\u0442"], true, "\u0421\u043E\u043D \u0441\u043D\u0438\u043C\u0430\u0435\u0442 \u0443\u0441\u0442\u0430\u043B\u043E\u0441\u0442\u044C.");
-  if (!out.some((m) => !m.good) && n.health > 90) add("content", 1, ["\u0414\u043E\u0432\u043E\u043B\u0435\u043D"], true, "\u0412\u0441\u0451 \u0445\u043E\u0440\u043E\u0448\u043E. \u0422\u0430\u043A \u0434\u0435\u0440\u0436\u0430\u0442\u044C!");
+  if (insp) add2("inspired", insp, ["\u0412\u0434\u043E\u0445\u043D\u043E\u0432\u043B\u0451\u043D", "\u041E\u0447\u0435\u043D\u044C \u0432\u0434\u043E\u0445\u043D\u043E\u0432\u043B\u0451\u043D", "", ""], true, "\u0426\u0435\u043B\u044C \u0434\u043D\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u043E 3+ \u0437\u0430\u043C\u0435\u0442\u043A\u0438: \u043E\u043F\u044B\u0442 +20 %.");
+  if (s.asleep && !s.hibernating) add2("sleep", 1, ["\u0421\u043F\u0438\u0442"], true, "\u0421\u043E\u043D \u0441\u043D\u0438\u043C\u0430\u0435\u0442 \u0443\u0441\u0442\u0430\u043B\u043E\u0441\u0442\u044C.");
+  if (!out.some((m) => !m.good) && n.health > 90) add2("content", 1, ["\u0414\u043E\u0432\u043E\u043B\u0435\u043D"], true, "\u0412\u0441\u0451 \u0445\u043E\u0440\u043E\u0448\u043E. \u0422\u0430\u043A \u0434\u0435\u0440\u0436\u0430\u0442\u044C!");
   return out.sort((a, b) => Number(a.good) - Number(b.good) || b.level - a.level);
 }
 function xpMul(s, t) {
@@ -1699,8 +1845,8 @@ function observe(s, env, snap, now) {
   gain(s, "order", (Math.max(0, snap.organized - prev.organized) + Math.max(0, prev.rootNotes - snap.rootNotes)) * 4, now);
   gain(s, "explore", Math.max(0, snap.tags - prev.tags) * 12, now);
 }
-var RW = 72;
-var RH = 22;
+var RW = 180;
+var RH = 72;
 function poseOf(s, now, ms) {
   const lvl = (id) => ms.find((m) => m.id === id)?.level ?? 0;
   if (s.dead) return "dead";
@@ -1720,28 +1866,28 @@ var POSE_TEXT = {
   hibernate: "\u0412 \u0441\u043F\u044F\u0447\u043A\u0435 \u2014 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443, \u0447\u0442\u043E\u0431\u044B \u0440\u0430\u0437\u0431\u0443\u0434\u0438\u0442\u044C",
   sleep: "\u0421\u043F\u0438\u0442",
   write: "\u041F\u0438\u0448\u0435\u0442 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0432\u0430\u043C\u0438\u2026",
-  panic: "\u041C\u0435\u0447\u0435\u0442\u0441\u044F: \u0447\u0442\u043E-\u0442\u043E \u0441\u0440\u043E\u0447\u043D\u043E\u0435!",
-  sick: "\u041F\u043B\u043E\u0445\u043E \u0441\u0435\u0431\u044F \u0447\u0443\u0432\u0441\u0442\u0432\u0443\u0435\u0442",
-  sad: "\u0413\u0440\u0443\u0441\u0442\u0438\u0442",
-  happy: "\u0414\u043E\u0432\u043E\u043B\u0435\u043D \u0436\u0438\u0437\u043D\u044C\u044E",
-  tired: "\u041A\u043B\u044E\u0451\u0442 \u043D\u043E\u0441\u043E\u043C",
-  hungry: "\u0413\u043E\u043B\u043E\u0434\u043D\u044B\u0439, \u0436\u0434\u0451\u0442 \u0441\u043B\u043E\u0432",
+  panic: "\u041C\u0435\u0447\u0435\u0442\u0441\u044F \u043F\u043E \u043A\u043E\u043C\u043D\u0430\u0442\u0435, \u0441\u0445\u0432\u0430\u0442\u0438\u0432\u0448\u0438\u0441\u044C \u0437\u0430 \u0433\u043E\u043B\u043E\u0432\u0443",
+  sick: "\u0421\u0438\u0434\u0438\u0442, \u0441\u043E\u0433\u043D\u0443\u0432\u0448\u0438\u0441\u044C: \u0435\u043C\u0443 \u043F\u043B\u043E\u0445\u043E",
+  sad: "\u0423\u0440\u043E\u043D\u0438\u043B \u0433\u043E\u043B\u043E\u0432\u0443 \u043D\u0430 \u0441\u0442\u043E\u043B",
+  happy: "\u0421\u0442\u043E\u0438\u0442 \u0438 \u0440\u0430\u0434\u043E\u0441\u0442\u043D\u043E \u043C\u0430\u0448\u0435\u0442 \u0440\u0443\u043A\u0430\u043C\u0438",
+  tired: "\u041A\u043B\u044E\u0451\u0442 \u043D\u043E\u0441\u043E\u043C \u0437\u0430 \u0441\u0442\u043E\u043B\u043E\u043C",
+  hungry: "\u0414\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u0437\u0430 \u0436\u0438\u0432\u043E\u0442: \u0433\u043E\u043B\u043E\u0434\u0435\u043D",
   idle: "\u0421\u0438\u0434\u0438\u0442 \u0437\u0430 \u0441\u0442\u043E\u043B\u043E\u043C, \u0436\u0434\u0451\u0442 \u0441\u043B\u043E\u0432"
 };
 function thoughtOf(ms, pose) {
   if (pose === "write" || pose === "dead") return "";
-  if (pose === "sleep" || pose === "hibernate") return pose === "hibernate" ? "Zzz... \u0440\u0430\u0437\u0431\u0443\u0434\u0438 \u043C\u0435\u043D\u044F \u0441\u043B\u043E\u0432\u0430\u043C\u0438" : "Zzz...";
+  if (pose === "sleep" || pose === "hibernate") return pose === "hibernate" ? "Zzz\u2026 \u0440\u0430\u0437\u0431\u0443\u0434\u0438 \u043C\u0435\u043D\u044F \u0441\u043B\u043E\u0432\u0430\u043C\u0438" : "Zzz\u2026";
   const THOUGHTS = {
     anxiety: "\u0421\u0435\u0440\u0438\u044F \u0441\u0433\u043E\u0440\u0438\u0442! \u041F\u0438\u0448\u0438 \u0441\u043A\u043E\u0440\u0435\u0435!",
-    coffee: "\u041A\u043E\u0444\u0435... \u0442\u043E \u0435\u0441\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443!",
-    hunger: "\u0415\u0441\u0442\u044C \u0445\u043E\u0447\u0435\u0442\u0441\u044F... \u043D\u0430\u043F\u0438\u0448\u0438 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C",
-    health: "\u041C\u043D\u0435 \u0441\u043E\u0432\u0441\u0435\u043C \u043F\u043B\u043E\u0445\u043E...",
-    unhappy: "\u041C\u043D\u0435 \u0433\u0440\u0443\u0441\u0442\u043D\u043E...",
+    coffee: "\u041A\u043E\u0444\u0435\u2026 \u0442\u043E \u0435\u0441\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443!",
+    hunger: "\u0415\u0441\u0442\u044C \u0445\u043E\u0447\u0435\u0442\u0441\u044F\u2026 \u043D\u0430\u043F\u0438\u0448\u0438 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C",
+    health: "\u041C\u043D\u0435 \u0441\u043E\u0432\u0441\u0435\u043C \u043F\u043B\u043E\u0445\u043E\u2026",
+    unhappy: "\u041C\u043D\u0435 \u0433\u0440\u0443\u0441\u0442\u043D\u043E\u2026",
     nausea: "\u0422\u043E\u0448\u043D\u0438\u0442 \u043E\u0442 \u0441\u0441\u044B\u043B\u043E\u043A \u0432 \u043D\u0438\u043A\u0443\u0434\u0430",
-    fatigue: "\u0413\u043B\u0430\u0437\u0430 \u0441\u043B\u0438\u043F\u0430\u044E\u0442\u0441\u044F...",
-    boredom: "\u0421\u043A\u0443\u0447\u043D\u043E... \u0445\u043E\u0447\u0443 \u043D\u043E\u0432\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443",
-    grime: "\u041D\u0443 \u0438 \u0431\u0430\u0440\u0434\u0430\u043A \u0432 \u043A\u043E\u0440\u043D\u0435...",
-    stress: "\u0421\u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u0434\u0430\u0447 \u0432\u0438\u0441\u0438\u0442...",
+    fatigue: "\u0413\u043B\u0430\u0437\u0430 \u0441\u043B\u0438\u043F\u0430\u044E\u0442\u0441\u044F\u2026",
+    boredom: "\u0421\u043A\u0443\u0447\u043D\u043E\u2026 \u0445\u043E\u0447\u0443 \u043D\u043E\u0432\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443",
+    grime: "\u041D\u0443 \u0438 \u0431\u0430\u0440\u0434\u0430\u043A \u0432 \u043A\u043E\u0440\u043D\u0435\u2026",
+    stress: "\u0421\u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u0434\u0430\u0447 \u0432\u0438\u0441\u0438\u0442\u2026",
     lonely: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430\u043C \u043E\u0434\u0438\u043D\u043E\u043A\u043E \u0431\u0435\u0437 \u0441\u0441\u044B\u043B\u043E\u043A",
     inspired: "\u0412\u0434\u043E\u0445\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u043F\u0440\u0451\u0442!",
     stuffed: "\u041E\u0445, \u043D\u0430\u0435\u043B\u0441\u044F \u0441\u043B\u043E\u0432!",
@@ -1751,237 +1897,309 @@ function thoughtOf(ms, pose) {
   const top = bad.length ? bad[0] : ms.find((m) => m.id !== "sleep");
   return top ? THOUGHTS[top.id] ?? "" : "";
 }
-function spr(c, x, y, lines, solid = false) {
-  lines.forEach((l, i) => c.put(x, y + i, solid ? l : l.replace(/ /g, "\0")));
+var INK = { person: 1, far: 0.8, wood: 0.62, dark: 0.72, soft: 0.42, faint: 0.22, glass: 0.04 };
+var add = (p, dx, dy) => [p[0] + dx, p[1] + dy];
+var mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+function drawBody(r, b) {
+  const shoulder = mix(b.neck, b.hip, 0.12);
+  r.line([add(b.hip, -1, 0), b.kneeF, b.ankleF], 1.9, INK.far);
+  r.capsule(b.ankleF, b.toeF, 1.3, INK.far);
+  r.line([shoulder, b.elbowF, b.handF], 1.4, INK.far);
+  r.disk(b.handF[0], b.handF[1], 1.6, INK.far);
+  r.capsule(b.hip, mix(b.hip, b.neck, 0.55), 4, INK.person);
+  r.capsule(mix(b.hip, b.neck, 0.45), shoulder, 3.6, INK.person);
+  r.capsule(shoulder, b.neck, 1.6, INK.person);
+  r.disk(b.head[0], b.head[1], 5, INK.person);
+  r.line([add(b.hip, 1, 0), b.kneeN, b.ankleN], 2, INK.person);
+  r.capsule(b.ankleN, b.toeN, 1.4, INK.person);
+  r.line([shoulder, b.elbowN, b.handN], 1.5, INK.person);
+  r.disk(b.handN[0], b.handN[1], 1.7, INK.person);
 }
-function wrap(text, w) {
-  const out = [];
-  let line2 = "";
-  for (const word of text.split(" ")) {
-    if (line2 && line2.length + 1 + word.length > w) {
-      out.push(line2);
-      line2 = word;
-    } else line2 = line2 ? `${line2} ${word}` : word;
+function sitting(t, pose) {
+  const hip = [89, 73];
+  let neck = [91, 51];
+  let head = [93.5, 44.5];
+  let elbowN = [98, 63];
+  let handN = [110, 68];
+  let elbowF = [97, 62];
+  let handF = [106, 67.5];
+  if (pose === "write") {
+    head = [95, 46];
+    const k = [0, 1, 2, 3, 2, 1][t % 6] / 3;
+    handN = [112 + k * 10, 67.5 - t % 2 * 0.6];
+    elbowN = [100 + k * 5, 63.5];
+  } else if (pose === "sad") {
+    neck = [99, 58];
+    head = [105.5, 62.5];
+    elbowN = [104, 67];
+    handN = [114, 67.5];
+    elbowF = [103, 66.5];
+    handF = [112, 67];
+  } else if (pose === "hungry") {
+    elbowN = [96, 64];
+    handN = [95, 66.5];
+    head = t % 10 < 5 ? [93.5, 44.5] : [94.5, 45.5];
+  } else if (pose === "tired") {
+    const nod = t % 8 < 3;
+    head = nod ? [96, 48.5] : [93.5, 44.5];
+    neck = nod ? [92.5, 52.5] : neck;
+  } else if (pose === "sick") {
+    neck = [95, 54];
+    head = [99.5, 48.5];
+    elbowN = [100, 60];
+    handN = [102.5, 50.5];
+    elbowF = [95, 63];
+    handF = [94, 66.5];
+  } else {
+    if (t % 20 >= 16) head = [92, 44.5];
   }
-  if (line2) out.push(line2);
-  return out;
+  return {
+    head,
+    neck,
+    hip,
+    elbowN,
+    handN,
+    elbowF,
+    handF,
+    kneeN: [104, 74.5],
+    ankleN: [105, 94],
+    toeN: [111, 95],
+    kneeF: [103, 74],
+    ankleF: [102, 94],
+    toeF: [108, 95]
+  };
+}
+function standing(x, w) {
+  const swing = Math.sin(w) * 5;
+  return {
+    head: [x + 1, 41.5],
+    neck: [x, 49],
+    hip: [x, 71],
+    elbowN: [x + 3, 61],
+    handN: [x + 4, 70],
+    elbowF: [x - 2, 61],
+    handF: [x - 3, 70],
+    // Feet a little apart even when still, so both legs show.
+    kneeN: [x + 2.5 + swing / 2, 83],
+    ankleN: [x + 4 + swing, 94.5],
+    toeN: [x + swing + 9, 95.5],
+    kneeF: [x - 2.5 - swing / 2, 83],
+    ankleF: [x - 4 - swing, 94.5],
+    toeF: [x - swing + 1, 95.5]
+  };
 }
 function roomFrame(s, now, tick, w) {
-  const c = new Canvas(RW, RH);
+  const r = new Raster(RW, RH);
   const ms = moodles(s, now, w);
   const pose = poseOf(s, now, ms);
-  if (pose === "dead") return grave(c, s, tick);
+  if (pose === "dead") return graveScene(r, s, tick);
   const lvl = (id) => ms.find((m) => m.id === id)?.level ?? 0;
   const date = new Date(now);
   const hour = date.getHours();
   const night = hour < 7 || hour >= 21;
   const inBed = pose === "sleep" || pose === "hibernate";
-  c.put(0, 0, " " + "_".repeat(RW - 2) + " ");
-  for (let y = 1; y < RH - 1; y++) {
-    c.put(0, y, "|");
-    c.put(RW - 1, y, "|");
-  }
-  c.put(1, 17, "_".repeat(RW - 2));
-  c.put(0, RH - 1, "|" + "_".repeat(RW - 2) + "|");
-  spr(c, 2, 1, [
-    " ________________ ",
-    "| .------------. |",
-    "| |     |      | |",
-    "| |     |      | |",
-    "| |-----+------| |",
-    "| |     |      | |",
-    "| '-----'------' |",
-    "|________________|"
-  ], true);
-  const panes = [];
-  for (const y of [3, 4, 6]) for (let x = 5; x <= 16; x++) if (x !== 10) panes.push([x, y]);
+  const H2 = r.height;
+  r.frame(0, 0, RW, H2, 0.7, INK.soft);
+  r.rect(0.7, 96, RW - 0.7, H2 - 0.7, 0.07);
+  r.rect(0.7, 95, RW - 0.7, 97, INK.soft);
+  for (const y of [104, 112]) r.rect(0.7, y, RW - 0.7, y + 0.5, INK.faint);
+  r.rect(12, 12, 52, 50, INK.glass);
+  r.clip([14, 14, 50, 48]);
   if (night) {
-    for (const [x, y] of panes) if (noise(x, y, Math.floor(tick / 3)) > 0.82) c.put(x, y, noise(x, y, 1) > 0.5 ? "." : "*");
-    c.put(13, 3, "_");
-    c.put(12, 4, "(");
-    c.put(13, 4, "_");
-  } else {
-    c.put(12, 3, "\\|/");
-    c.put(12, 4, "-O-");
-    const cx = 3 + Math.floor(tick / 5) % 16;
-    for (let i = 0; i < 4; i++) {
-      const x = cx + i;
-      if (x >= 5 && x <= 16 && x !== 10) c.put(x, 6, "(__)"[i]);
+    for (let i = 0; i < 26; i++) {
+      const sx = 14 + noise(i, 1, 9) * 36;
+      const sy = 14 + noise(i, 2, 9) * 34;
+      if (noise(i, Math.floor(tick / 3), 4) > 0.3) r.disk(sx, sy, 0.45, 0.75);
     }
+    r.disk(23, 22, 4.5, 0.95);
+    r.disk(25.2, 20.8, 4.1, INK.glass);
+  } else {
+    r.disk(42, 22, 4, 0.95);
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI * 2 + tick * 0.05;
+      r.capsule([42 + Math.cos(a) * 6, 22 + Math.sin(a) * 6], [42 + Math.cos(a) * 8, 22 + Math.sin(a) * 8], 0.35, 0.8);
+    }
+    const cx = 10 + tick * 0.4 % 50;
+    for (const [dx, dy, rr] of [[0, 0, 3], [3.5, -1.5, 3.5], [7, 0, 3], [3.5, 1, 3]]) r.disk(cx + dx, 38 + dy, rr, 0.5);
   }
+  r.clip(null);
+  r.frame(12, 12, 52, 50, 2, INK.wood);
+  r.rect(31, 12, 33, 50, INK.wood);
+  r.rect(12, 30, 52, 32, INK.wood);
+  r.rect(10, 50, 54, 52.5, INK.dark);
+  r.frame(60, 10, 100, 25, 1.2, INK.wood);
   const hh = String(hour).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
-  spr(c, 21, 1, [".---------.", `|  ${hh}${tick % 2 ? ":" : " "}${mm}  |`, "'---------'"], true);
-  const day = String(daysAlive(s, now));
-  spr(c, 33, 1, [".---------.", "|  \u0414\u0415\u041D\u042C   |", "|---------|", `|${day.padStart(Math.ceil((9 + day.length) / 2)).padEnd(9)}|`, "'---------'"], true);
-  spr(c, 45, 1, [
-    " ________________________ ",
-    "|                        |",
-    "|                        |",
-    "|========================|",
-    "|                        |",
-    "|                        |",
-    "|========================|"
-  ], true);
-  const books = Math.min(20, Math.round(20 * Math.log1p(s.env.notes) / Math.log1p(3e3)));
-  const SPINES = "#H=IO#E=HI";
-  for (let i = 0; i < books; i++) {
-    const shelf = 1 - Math.floor(i / 10);
-    const col = i % 10;
-    const x = 47 + col * 2;
-    const y = 3 + shelf * 3;
-    c.put(x, y, "|" + SPINES[i * 7 % SPINES.length] + "|");
-    if (noise(i, 7, 7) > 0.4) c.put(x + 1, y - 1, "_");
+  const clock = `${hh}${tick % 2 ? ":" : " "}${mm}`;
+  r.text(clock, 80 - Raster.textWidth(clock, 1.8) / 2, 13, 1.8, 0.9);
+  r.rect(106, 10, 128, 36, 0.12);
+  r.frame(106, 10, 128, 36, 1, INK.wood);
+  r.rect(106, 10, 128, 16, INK.soft);
+  for (const x of [110, 117, 124]) r.capsule([x, 8], [x, 12], 0.6, INK.dark);
+  const day = String(Math.min(999, daysAlive(s, now)));
+  r.text(day, 117 - Raster.textWidth(day, 1.6) / 2, 20, 1.6, 0.9);
+  r.frame(136, 8, 175, 64, 1.5, INK.wood);
+  const shelves = [26, 45, 64];
+  for (const y of shelves.slice(0, 2)) r.rect(136, y - 0.8, 175, y + 0.8, INK.wood);
+  const books = Math.min(42, Math.round(42 * Math.log1p(s.env.notes) / Math.log1p(3e3)));
+  let placed = 0;
+  for (let sh = 2; sh >= 0 && placed < books; sh--) {
+    const floor = shelves[sh] - (sh === 2 ? 1.5 : 0.8);
+    let x = 138;
+    while (x < 172 && placed < books) {
+      const bw = 2 + noise(placed, 5, 5) * 1.6;
+      const bh = 10 + noise(placed, 6, 6) * 6;
+      if (x + bw > 173) break;
+      const lean = placed % 9 === 8;
+      if (lean) r.poly([[x, floor], [x + bw, floor], [x + bw + 3, floor - bh + 1], [x + 3 - 0.2, floor - bh + 1]], 0.55);
+      else r.rect(x, floor - bh, x + bw, floor, [0.48, 0.66, 0.56][placed % 3]);
+      x += bw + (lean ? 3.4 : 0.45);
+      placed++;
+    }
   }
-  if (!books) c.put(52, 5, "\u043F\u043E\u043B\u043A\u0430 \u043F\u0443\u0441\u0442\u0430");
   const quiet = now - Math.max(s.lastWords, s.born) > 2 * 24 * HOUR;
   if (quiet || pose === "hibernate") {
-    spr(c, 1, 1, ["\\_/", " \\"]);
-    c.put(RW - 5, 1, "\\_/");
-    const sy = 2 + (tick % 8 < 4 ? 0 : 1);
-    for (let y = 2; y < sy + 1; y++) c.put(RW - 4, y, ":");
-    c.put(RW - 4, sy + 1, "*");
-  }
-  spr(c, 1, 11, [
-    " _                     ",
-    "| |____________________",
-    "| | ____               |",
-    "| |(____)~~~~~~~~~~~~~~|",
-    "| |____________________|",
-    "|_|                  |_|"
-  ], true);
-  if (inBed) {
-    const face = pose === "hibernate" ? "(-_-)" : tick % 10 < 5 ? "(-.-)" : "(-o-)";
-    c.put(4, 12, " .--.");
-    c.put(4, 13, face + "  ");
-    c.put(9, 14, "/~~~~~~~~\\~~~");
-    const zs = pose === "hibernate" ? ["Z", "Z", "Z"] : ["z", "z", "Z"];
-    for (let k = 0; k < 3; k++) {
-      const ph = (tick + k * 3) % 9;
-      if (ph < 8) c.put(9 + Math.floor(ph / 2), 11 - Math.floor(ph / 2.5), zs[k]);
+    for (const [ox, dir] of [[1, 1], [RW - 1, -1]]) {
+      const spokes = [[ox + dir * 16, 1], [ox + dir * 13, 8], [ox + dir * 7, 13], [ox + dir * 1, 16]];
+      for (const p of spokes) r.capsule([ox, 1], p, 0.2, INK.soft);
+      for (const f of [0.4, 0.75]) r.line(spokes.map((p) => mix([ox, 1], p, f)), 0.18, INK.soft);
     }
+    const sy = 14 + (tick % 8 < 4 ? 0 : 2);
+    r.capsule([RW - 10, 1], [RW - 10, sy], 0.15, INK.soft);
+    r.disk(RW - 10, sy + 1, 1.1, 0.9);
   }
-  c.put(25, 18, ".~~~~~~~~~~~~~~~~~~~~~~~~~~.");
-  c.put(25, 19, "'~~~~~~~~~~~~~~~~~~~~~~~~~~'");
-  spr(c, 60, 14, [" ______ ", "|      |", "|      |", " \\____/ "], true);
-  const piles = Math.min(14, Math.ceil(s.env.rootNotes / 3));
-  const SPOTS = [[62, 14], [64, 14], [61, 13], [63, 13], [57, 17], [55, 18], [58, 19], [67, 18], [53, 19], [69, 19], [56, 19], [63, 13 - 1], [66, 19], [54, 17]];
-  for (let i = 0; i < piles; i++) c.put(SPOTS[i][0], SPOTS[i][1], "@%&o"[i % 4]);
-  if (lvl("grime") >= 3) for (let k = 0; k < 3; k++) c.put(54 + (tick * 2 + k * 5) % 14, 15 + (tick + k) % 3, "`");
+  r.rect(4, 60, 8, 96, INK.wood);
+  r.disk(6, 60, 2, INK.wood);
+  r.rect(58, 74, 62, 96, INK.wood);
+  r.rect(4, 84, 62, 88, INK.wood);
+  r.rect(8, 78, 58, 84, INK.soft);
+  r.ellipse(16, 76.5, 7, 2.8, 0.55);
+  r.ellipse(122, 103, 42, 4.5, INK.soft);
+  r.ellipse(122, 103, 38, 3.2, INK.faint);
+  r.rect(156, 81, 174, 83, INK.dark);
+  r.poly([[157, 83], [173, 83], [171, 96], [159, 96]], INK.soft);
+  for (const x of [161, 165, 169]) r.capsule([x, 85], [x - 0.5, 94], 0.3, INK.wood);
+  const balls = Math.min(18, Math.ceil(s.env.rootNotes / 2));
+  const SPOTS = [[160, 79], [165, 78.5], [170, 79], [162.5, 76], [167.5, 75.5], [152, 94], [176, 94], [148, 95], [164, 72.5], [155, 99.5], [143, 98.5], [170, 100], [150, 101], [138, 96], [176, 101], [158, 104], [132, 99], [166, 106]];
+  for (let i = 0; i < balls; i++) {
+    const [bx, by] = SPOTS[i];
+    r.disk(bx, by, 2.2, 0.82);
+    r.capsule([bx - 1, by - 0.5], [bx + 0.8, by + 0.6], 0.25, 0.35);
+  }
+  if (lvl("grime") >= 3) for (let k = 0; k < 4; k++) r.disk(152 + noise(k, tick, 1) * 26, 66 + noise(k, tick, 2) * 14, 0.5, 0.95);
+  if (night && !inBed) r.poly([[129, 57], [140, 54], [154, 69], [114, 69]], 0.16);
+  r.rect(100, 69, 152, 72, INK.dark);
+  r.rect(102, 72, 105, 96, INK.wood);
+  r.rect(147, 72, 150, 96, INK.wood);
+  r.frame(126, 72, 146, 81, 1, INK.wood);
+  r.disk(136, 76.5, 0.9, INK.dark);
   const prog = w.goal > 0 ? Math.min(1, w.today / w.goal) : w.today > 0 ? 1 : 0;
-  const ink = Math.round(prog * 8);
-  spr(c, 26, 14, [
-    "__________________________",
-    "|                        |",
-    "|_____|            |_____|"
-  ], true);
-  spr(c, 27, 11, [" _ ", "/_\\", " | "], true);
-  if (night && !inBed) spr(c, 26, 13, ["'  '"]);
-  c.put(32, 14, "[" + "~".repeat(ink) + " ".repeat(8 - ink) + "]");
-  const pct = `\u043B\u0438\u0441\u0442 ${Math.round(prog * 100)}%`;
-  c.put(39 - Math.floor(pct.length / 2) + 1, 15, pct);
-  if (!inBed) person(c, pose, tick);
-  const thought = thoughtOf(ms, pose);
-  if (thought) bubble(c, thought, inBed);
-  return c.toString();
-}
-function bubble(c, text, fromBed) {
-  const lines = wrap(text, 22);
-  const width = Math.max(...lines.map((l) => l.length)) + 4;
-  const box = [
-    "." + "-".repeat(width - 2) + ".",
-    ...lines.map((l) => "( " + l.padEnd(width - 4) + " )"),
-    "'" + "-".repeat(width - 2) + "'"
-  ];
-  const bx = fromBed ? 26 : Math.min(RW - 2 - width, 47);
-  const by = fromBed ? 8 : 8;
-  box.forEach((l, i) => c.put(bx, by + i, l));
-  if (fromBed) {
-    c.put(bx - 2, by + box.length - 1, "o");
-    c.put(bx - 4, by + box.length, "o");
-  } else {
-    c.put(bx - 2, by + 2, "o");
-    c.put(bx - 3, by + 3, "o");
+  const stack = 0.6 + prog * 6;
+  for (let k = 0; k < Math.ceil(stack / 0.9); k++) {
+    const y1 = 69 - k * 0.9;
+    r.rect(113 + k % 2 * 0.6, Math.max(69 - stack, y1 - 0.9), 127 + k % 2 * 0.6, y1, k % 2 ? 0.78 : 0.9);
   }
-}
-function person(c, pose, t) {
-  let x = 31;
-  const y = 6;
-  if (pose === "panic") x += [0, 1, 0, -1][t % 4];
-  const hop = 0;
-  const blink = t % 13 === 0;
-  const [eyes, mouth] = pose === "write" ? ["v    v", " ---- "] : pose === "panic" ? ["O    O", "  {}  "] : pose === "sick" ? ["@    @", " ~~~~ "] : pose === "sad" ? ["T    T", " .--. "] : pose === "happy" ? ["^    ^", " \\__/ "] : pose === "tired" ? t % 6 < 3 ? ["=    =", "  __  "] : ["-    o", "  __  "] : pose === "hungry" ? ["o    o", "  ~~  "] : blink ? ["-    -", "  __  "] : ["o    o", "  __  "];
-  spr(c, x - 2, y + hop, [
-    "   .------.   ",
-    "  /        \\  ",
-    ` |  ${eyes}  | `,
-    ` |  ${mouth}  | `,
-    "  \\        /  ",
-    "   '-.__.-'   "
-  ], true);
-  spr(c, x - 1, 12, ["  _|    |_  ", " /        \\ "]);
-  if (pose === "happy") {
-    const up = t % 4 < 2;
-    c.put(x - 5, y + (up ? 1 : 2), "\\o");
-    c.put(x + 12, y + (up ? 1 : 2), "o/");
-  } else if (pose === "panic") {
-    c.put(x - 4, y + 2, "\\o");
-    c.put(x + 11, y + 2, "o/");
-    if (t % 2) {
-      c.put(x - 5, y, "!");
-      c.put(x + 14, y, "!");
-      c.put(x + 13, y + 4, "'");
-      c.put(x - 5, y + 5, "'");
+  r.ellipse(146, 68.3, 4, 1.1, INK.dark);
+  r.line([[146, 68], [142, 58], [135, 53]], 0.6, INK.dark);
+  r.poly([[128, 50], [137, 47.5], [140.5, 54], [130, 57.5]], 0.88);
+  r.rect(80, 54, 83, 79, INK.wood);
+  r.rect(80, 76, 98, 79, INK.wood);
+  r.rect(81, 79, 83, 96, INK.wood);
+  r.rect(95, 79, 97, 96, INK.wood);
+  if (inBed) {
+    const b = {
+      head: [15, 72.5],
+      neck: [21, 74.5],
+      hip: [38, 76.5],
+      elbowN: [28, 77],
+      handN: [34, 77],
+      elbowF: [27, 76.5],
+      handF: [33, 76.5],
+      kneeN: [47, 76],
+      ankleN: [55, 77],
+      toeN: [56.5, 74],
+      kneeF: [47, 77],
+      ankleF: [55, 78],
+      toeF: [56.5, 75]
+    };
+    drawBody(r, b);
+    const breath = tick % 4 < 2 ? 0 : 0.6;
+    r.poly([[22, 84], [22, 76], [30, 72.5 - breath], [44, 73], [56, 72.5], [58, 76], [58, 84]], 0.5);
+    r.capsule([22, 76], [30, 72.5 - breath], 0.4, 0.7);
+    r.line([[30, 72.5 - breath], [44, 73], [56, 72.5]], 0.4, 0.7);
+    for (let k = 0; k < 3; k++) {
+      const ph = (tick + k * 4) % 12;
+      const px = pose === "hibernate" ? 1.4 : 0.9 + k * 0.25;
+      if (ph < 10) r.text("Z", 20 + ph * 1.6 + k * 2, 62 - ph * 2.2, px, 0.9);
     }
-  } else if (pose === "write") {
-    c.put(x - 2, 14, "o");
-    const px = 33 + t % 7;
-    c.put(px, 13, "o/");
-    if (t % 2) c.put(px + 2 + t % 2, 12, "'");
+  } else if (pose === "happy") {
+    const b = standing(66, 0);
+    const up = tick % 4 < 2;
+    const hop = tick % 4 === 1 ? -1.5 : 0;
+    const lift = (p) => add(p, 0, hop);
+    drawBody(r, {
+      ...b,
+      head: lift(b.head),
+      neck: lift(b.neck),
+      hip: lift(b.hip),
+      elbowN: lift([72, 44]),
+      handN: lift(up ? [75, 34] : [77, 37]),
+      elbowF: lift([60, 44]),
+      handF: lift(up ? [57, 34] : [55, 37]),
+      kneeN: lift(b.kneeN),
+      kneeF: lift(b.kneeF)
+    });
+  } else if (pose === "panic") {
+    const ping = Math.abs(tick * 2 % 24 - 12) / 12;
+    const x = 54 + ping * 18;
+    const b = standing(x, tick * 1.2);
+    drawBody(r, { ...b, elbowN: [x + 10, 38], handN: [x + 6.8, 42], elbowF: [x - 9, 38], handF: [x - 5, 42] });
+    if (tick % 2) {
+      r.capsule([x + 1, 27], [x + 1, 31], 0.6, 1);
+      r.disk(x + 1, 33.2, 0.6, 1);
+      r.disk(x + 8, 36, 0.6, 0.8);
+      r.disk(x - 7, 39, 0.6, 0.8);
+    }
   } else {
-    c.put(x - 2, 14, "o");
-    c.put(x + 11, 14, "o");
+    drawBody(r, sitting(tick, pose));
+    if (pose === "write") {
+      const hand = sitting(tick, pose).handN;
+      r.capsule(hand, add(hand, 3, -3), 0.35, 1);
+      if (tick % 2) r.disk(hand[0] + 4 + tick % 3, 64 - tick % 3, 0.4, 0.9);
+    }
+    if (pose === "sick") {
+      for (let k = 0; k < 3; k++) {
+        const y = 40 - (tick + k * 3) % 9 * 1.4;
+        r.line([[106 + k * 2, y], [107.5 + k * 2, y - 1.5], [106 + k * 2, y - 3]], 0.3, 0.6);
+      }
+    }
+    if (pose === "tired" && tick % 8 >= 3) r.text("Z", 101, 34 - tick % 8, 0.8, 0.8);
   }
-  if (pose === "sad") {
-    if (t % 3 < 2) c.put(x + 2, y + 3 + t % 3, "'");
-    if ((t + 1) % 3 < 2) c.put(x + 7, y + 3 + (t + 1) % 3, "'");
-  }
-  if (pose === "sick") {
-    c.put(x - 4, y + 2 + t % 2, "~");
-    c.put(x + 13, y + 3 - t % 2, "~");
-  }
-  if (pose === "tired" && t % 8 < 4) c.put(x + 12, y, "z");
-  if (pose === "hungry" && t % 6 < 3) c.put(x + 12, 12, "\u0443\u0440\u0440~");
+  return r.toString();
 }
-function grave(c, s, t) {
-  for (let x = 0; x < RW; x++) for (let y = 0; y < 7; y++) if (noise(x, y, Math.floor(t / 4)) > 0.96) c.put(x, y, ".");
-  spr(c, 58, 1, [" _", "(", " -"]);
-  const cx = Math.floor(RW / 2);
-  const name = s.name.slice(0, 17);
-  const days = daysAlive(s, s.dead.at);
-  const lines = ["", "R . I . P .", "", name, "", `\u043F\u0440\u043E\u0436\u0438\u043B ${days} ${pluralRu(days, ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"])}`, `\u0443\u043C\u0435\u0440 \u043E\u0442 ${s.dead.cause}`, `\u0441\u044A\u0435\u043B ${Math.round(s.eaten)} ${pluralRu(Math.round(s.eaten), ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}`.slice(0, 19), ""];
-  const W2 = 21;
-  c.put(cx - 11, 3, "  " + "_".repeat(W2 - 2));
-  c.put(cx - 11, 4, " /" + " ".repeat(W2 - 2) + "\\");
-  for (let i = 0; i < lines.length; i++) {
-    const txt = lines[i].slice(0, W2 - 2);
-    const left = Math.floor((W2 - txt.length) / 2);
-    c.put(cx - 11, 5 + i, "|" + " ".repeat(left) + txt + " ".repeat(W2 - txt.length - left) + "|");
+function graveScene(r, s, t) {
+  const H2 = r.height;
+  for (let i = 0; i < 70; i++) if (noise(i, Math.floor(t / 3), 2) > 0.35) r.disk(noise(i, 1, 1) * RW, noise(i, 2, 1) * 60, 0.45, 0.7);
+  r.disk(150, 20, 7, 0.95);
+  r.disk(153.5, 18, 6.5, 0);
+  r.rect(0, 90, RW, H2, 0.14);
+  for (let x = 1; x < RW; x += 1.7) {
+    const hgt = 2 + noise(Math.round(x * 3), 4, 4) * 3.5;
+    const sway = Math.sin(t * 0.4 + x) * 0.6;
+    r.capsule([x, 90.5], [x + sway, 90.5 - hgt], 0.25, 0.55);
   }
-  c.put(cx - 11, 14, "|" + "_".repeat(W2) + "|");
-  let grass = "";
-  for (let x = 0; x < RW; x++) grass += noise(x, 15, Math.floor(t / 6)) > 0.5 ? "," : noise(x, 15, 1) > 0.6 ? "'" : "_";
-  c.put(0, 15, grass);
-  c.put(cx - 12, 15, "/" + "_".repeat(W2 + 1) + "\\");
-  for (let y = 16; y < RH; y++) {
-    let soil = "";
-    for (let x = 0; x < RW; x++) soil += noise(x, y, 3) > 0.82 ? "." : " ";
-    c.put(0, y, soil);
+  r.ellipse(90, 93, 30, 5, INK.soft);
+  r.rect(70, 42, 110, 91, INK.wood);
+  r.disk(90, 42, 20, INK.wood);
+  r.frame(73, 45, 107, 88, 0.6, INK.dark);
+  r.text("RIP", 90 - Raster.textWidth("RIP", 3) / 2, 34, 3, 0.1);
+  const days = String(Math.min(9999, daysAlive(s, s.dead.at)));
+  r.text(days, 90 - Raster.textWidth(days, 2.2) / 2, 60, 2.2, 0.1);
+  for (const [fx, fy] of [[64, 92], [116, 92], [122, 94]]) {
+    r.capsule([fx, fy], [fx, fy - 6], 0.3, 0.6);
+    r.disk(fx, fy - 7, 1.5, 0.9);
   }
-  spr(c, 6, 12, ["\\ | /", " \\|/", "  |"]);
-  spr(c, RW - 12, 12, ["\\ | /", " \\|/", "  |"]);
-  spr(c, 14, 13, [" @ ", "\\|/"]);
-  return c.toString();
+  return r.toString();
 }
 
 // src/survivor-view.ts
@@ -2123,7 +2341,7 @@ var SurvivorManager = class {
   }
 };
 var LifePanel = class {
-  constructor(m, room, status, health, healthText, list, info) {
+  constructor(m, room, status, health, healthText, list, info, thought) {
     this.m = m;
     this.room = room;
     this.status = status;
@@ -2131,6 +2349,7 @@ var LifePanel = class {
     this.healthText = healthText;
     this.list = list;
     this.info = info;
+    this.thought = thought;
     this.selected = "";
     m.panels.add(this);
     this.refresh();
@@ -2143,8 +2362,13 @@ var LifePanel = class {
     if (!s) return;
     const now = Date.now();
     const w = this.m.writeInfo();
+    const ms = moodles(s, now, w);
+    const pose = poseOf(s, now, ms);
     this.room.textContent = roomFrame(s, now, this.m.animated ? this.m.tick : 0, w);
-    this.status.setText(POSE_TEXT[poseOf(s, now, moodles(s, now, w))]);
+    this.status.setText(POSE_TEXT[pose]);
+    const t = thoughtOf(ms, pose);
+    this.thought.setText(t ? `\xAB${t}\xBB` : "");
+    this.thought.toggleClass("is-empty", !t);
   }
   refresh() {
     const s = this.m.state;
@@ -2188,8 +2412,9 @@ function renderLife(body, m) {
     return;
   }
   const now = Date.now();
-  const wrap2 = body.createDiv({ cls: "fh-life" });
-  const stage = wrap2.createDiv({ cls: "fh-life-stage" });
+  const wrap = body.createDiv({ cls: "fh-life" });
+  const stage = wrap.createDiv({ cls: "fh-life-stage" });
+  const thought = stage.createDiv({ cls: "fh-life-thought", attr: { "aria-live": "polite" } });
   const room = stage.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
   const w = m.writeInfo();
   const legend = stage.createDiv({ cls: "fh-life-legend" });
@@ -2199,12 +2424,12 @@ function renderLife(body, m) {
     li.createSpan({ text: ` \u2014 ${means}` });
   };
   item("\u043A\u043D\u0438\u0433\u0438 \u043D\u0430 \u043F\u043E\u043B\u043A\u0435", `\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 (${fmt2(s.env.notes)})`);
-  item("\u0431\u0443\u043C\u0430\u0436\u043A\u0438 \u0443 \u043C\u0443\u0441\u043E\u0440\u043A\u0438", `\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 \u043A\u043E\u0440\u043D\u0435, \u043D\u0435 \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B (${fmt2(s.env.rootNotes)})`);
-  item("\u043B\u0438\u0441\u0442 \u043D\u0430 \u0441\u0442\u043E\u043B\u0435", w.goal > 0 ? `\u0441\u043B\u043E\u0432\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)} \u0438\u0437 ${fmt2(w.goal)})` : `\u0441\u043B\u043E\u0432\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)})`);
+  item("\u043A\u043E\u043C\u043A\u0438 \u0431\u0443\u043C\u0430\u0433\u0438 \u0443 \u043C\u0443\u0441\u043E\u0440\u043A\u0438", `\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 \u043A\u043E\u0440\u043D\u0435, \u043D\u0435 \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B (${fmt2(s.env.rootNotes)})`);
+  item("\u0441\u0442\u043E\u043F\u043A\u0430 \u043B\u0438\u0441\u0442\u043E\u0432 \u043D\u0430 \u0441\u0442\u043E\u043B\u0435", w.goal > 0 ? `\u0440\u0430\u0441\u0442\u0451\u0442 \u0441\u043E \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \u0437\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)} \u0438\u0437 ${fmt2(w.goal)})` : `\u0440\u0430\u0441\u0442\u0451\u0442 \u0441\u043E \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \u0437\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)})`);
+  item("\u0447\u0430\u0441\u044B", "\u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0435\u0435 \u0432\u0440\u0435\u043C\u044F");
   item("\u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C", "\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0434\u043D\u0435\u0439 \u0436\u0438\u0432\u0451\u0442");
-  item("\u043E\u0431\u043B\u0430\u0447\u043A\u043E", "\u043E \u0447\u0451\u043C \u0434\u0443\u043C\u0430\u0435\u0442: \u0433\u043B\u0430\u0432\u043D\u0430\u044F \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u0430");
   item("\u043F\u0430\u0443\u0442\u0438\u043D\u0430", "\u0434\u0432\u0430 \u0434\u043D\u044F \u0431\u0435\u0437 \u0437\u0430\u043F\u0438\u0441\u0435\u0439");
-  const main = wrap2.createDiv({ cls: "fh-life-main" });
+  const main = wrap.createDiv({ cls: "fh-life-main" });
   const head = main.createDiv({ cls: "fh-life-head" });
   head.createSpan({ cls: "fh-life-name", text: s.name.toUpperCase() });
   const status = head.createSpan({ cls: "fh-life-status" });
@@ -2217,18 +2442,18 @@ function renderLife(body, m) {
   hpRow.createSpan({ cls: "fh-term-meter-label", text: "\u0417\u0414\u0420" });
   const hpFill = hpRow.createDiv({ cls: "fh-term-meter-bar" }).createDiv({ cls: "fh-term-meter-fill" });
   const hpText = hpRow.createSpan({ cls: "fh-term-meter-text" });
-  const side = wrap2.createDiv({ cls: "fh-life-side" });
+  const side = wrap.createDiv({ cls: "fh-life-side" });
   side.createDiv({ cls: "fh-term-h", text: "\u0421\u041E\u0421\u0422\u041E\u042F\u041D\u0418\u0415" });
   const list = side.createDiv({ cls: "fh-life-moodles" });
   const info = side.createDiv({ cls: "fh-term-info fh-life-info" });
-  new LifePanel(m, room, status, hpFill, hpText, list, info);
+  new LifePanel(m, room, status, hpFill, hpText, list, info, thought);
   if (s.dead) {
-    const box = wrap2.createDiv({ cls: "fh-life-dead" });
+    const box = wrap.createDiv({ cls: "fh-life-dead" });
     box.createDiv({ text: `${s.name} \u043F\u0440\u043E\u0436\u0438\u043B ${days} ${pluralRu(days, ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"])} \u0438 \u0441\u044A\u0435\u043B ${fmt2(s.eaten)} ${pluralRu(Math.round(s.eaten), ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}.` });
     const again = box.createEl("button", { cls: "fh-term-action", text: "\u25B6 \u041D\u041E\u0412\u042B\u0419 \u0416\u0418\u041B\u0415\u0426" });
     again.addEventListener("click", () => m.reset());
   }
-  const bottom = wrap2.createDiv({ cls: "fh-life-bottom" });
+  const bottom = wrap.createDiv({ cls: "fh-life-bottom" });
   const traits = bottom.createDiv({ cls: "fh-life-block" });
   traits.createDiv({ cls: "fh-term-h", text: "\u0427\u0415\u0420\u0422\u042B" });
   const chips = traits.createDiv({ cls: "fh-life-traits" });
@@ -5234,16 +5459,16 @@ var GraphFx = class {
         R = modules.barrierRadius(pts.length, dists);
         void dists;
       };
-      const bubble2 = this.plugin.graphTree.bubbleOf(e.def.id);
-      if (bubble2) {
-        const pts2 = circlePoints({ x: bubble2.x, y: bubble2.y }, bubble2.R, 48);
-        const target = polarRadii(pts2, { x: bubble2.x, y: bubble2.y }, MOD_RAYS);
+      const bubble = this.plugin.graphTree.bubbleOf(e.def.id);
+      if (bubble) {
+        const pts2 = circlePoints({ x: bubble.x, y: bubble.y }, bubble.R, 48);
+        const target = polarRadii(pts2, { x: bubble.x, y: bubble.y }, MOD_RAYS);
         if (!st) {
-          st = { cx: bubble2.x, cy: bubble2.y, radii: target, born: now, last: now };
+          st = { cx: bubble.x, cy: bubble.y, radii: target, born: now, last: now };
           layer.modState.set(e.def.id, st);
         } else {
-          st.cx = bubble2.x;
-          st.cy = bubble2.y;
+          st.cx = bubble.x;
+          st.cy = bubble.y;
           st.radii = target;
         }
         st.last = now;

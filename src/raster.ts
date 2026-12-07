@@ -1,0 +1,171 @@
+// A tiny vector-to-ASCII rasterizer: shapes are drawn in "world" units onto a
+// supersampled buffer, then every character cell becomes a glyph by how much
+// ink it holds (" .:-=+*#%@"). Pure, no DOM.
+//
+// World units: x = 1 per column; y = 1 per column width too, so a row is
+// ASPECT units tall (monospace cells are ~0.6 as wide as they are tall at
+// line-height 1). Circles therefore come out round on screen.
+
+export const ASPECT = 1 / 0.6;
+const RAMP = " .:-=+*#%@";
+
+export type Pt = [number, number];
+
+export class Raster {
+	readonly sx = 2;
+	readonly sy = 3;
+	readonly w: number;
+	readonly h: number;
+	private buf: Float32Array;
+	private clipBox: [number, number, number, number] | null = null;
+
+	constructor(readonly cols: number, readonly rows: number) {
+		this.w = cols * this.sx;
+		this.h = rows * this.sy;
+		this.buf = new Float32Array(this.w * this.h);
+	}
+
+	/** World height. */
+	get height(): number {
+		return this.rows * ASPECT;
+	}
+
+	/** Restricts drawing to a world rectangle (null = whole canvas). */
+	clip(box: [number, number, number, number] | null) {
+		this.clipBox = box;
+	}
+
+	/** Visits every sample inside the world bbox; `inside(x, y)` decides, `v` is written. */
+	private fill(x0: number, y0: number, x1: number, y1: number, v: number, inside: (x: number, y: number) => boolean) {
+		if (this.clipBox) {
+			x0 = Math.max(x0, this.clipBox[0]);
+			y0 = Math.max(y0, this.clipBox[1]);
+			x1 = Math.min(x1, this.clipBox[2]);
+			y1 = Math.min(y1, this.clipBox[3]);
+		}
+		const i0 = Math.max(0, Math.floor(x0 * this.sx));
+		const i1 = Math.min(this.w - 1, Math.ceil(x1 * this.sx));
+		const ky = this.sy / ASPECT;
+		const j0 = Math.max(0, Math.floor(y0 * ky));
+		const j1 = Math.min(this.h - 1, Math.ceil(y1 * ky));
+		for (let j = j0; j <= j1; j++) {
+			const y = (j + 0.5) / ky;
+			if (y < y0 || y > y1) continue;
+			for (let i = i0; i <= i1; i++) {
+				const x = (i + 0.5) / this.sx;
+				if (x < x0 || x > x1) continue;
+				if (inside(x, y)) this.buf[j * this.w + i] = v;
+			}
+		}
+	}
+
+	rect(x0: number, y0: number, x1: number, y1: number, v: number) {
+		this.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), v, () => true);
+	}
+
+	/** Rectangle outline of thickness t (inside the box). */
+	frame(x0: number, y0: number, x1: number, y1: number, t: number, v: number) {
+		this.rect(x0, y0, x1, y0 + t, v);
+		this.rect(x0, y1 - t, x1, y1, v);
+		this.rect(x0, y0, x0 + t, y1, v);
+		this.rect(x1 - t, y0, x1, y1, v);
+	}
+
+	ellipse(cx: number, cy: number, rx: number, ry: number, v: number) {
+		this.fill(cx - rx, cy - ry, cx + rx, cy + ry, v, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+	}
+
+	disk(cx: number, cy: number, r: number, v: number) {
+		this.ellipse(cx, cy, r, r, v);
+	}
+
+	/** A thick line with round ends. */
+	capsule(a: Pt, b: Pt, r: number, v: number) {
+		const [ax, ay] = a;
+		const [bx, by] = b;
+		const dx = bx - ax;
+		const dy = by - ay;
+		const len2 = dx * dx + dy * dy || 1e-9;
+		this.fill(Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r, v, (x, y) => {
+			const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+			const px = ax + t * dx - x;
+			const py = ay + t * dy - y;
+			return px * px + py * py <= r * r;
+		});
+	}
+
+	/** A path of capsules. */
+	line(points: Pt[], r: number, v: number) {
+		for (let i = 1; i < points.length; i++) this.capsule(points[i - 1], points[i], r, v);
+	}
+
+	/** Filled polygon (even-odd rule). */
+	poly(pts: Pt[], v: number) {
+		const xs = pts.map((p) => p[0]);
+		const ys = pts.map((p) => p[1]);
+		this.fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), v, (x, y) => {
+			let inside = false;
+			for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+				const [xi, yi] = pts[i];
+				const [xj, yj] = pts[j];
+				if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+			}
+			return inside;
+		});
+	}
+
+	/** Text in a 3×5 pixel font (digits, ":", ".", "R", "I", "P", "Z"); px = pixel size in world units. */
+	text(s: string, x: number, y: number, px: number, v: number) {
+		let cx = x;
+		for (const ch of s) {
+			const g = GLYPHS[ch];
+			if (g) {
+				for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === "1") this.rect(cx + c * px, y + r * px, cx + (c + 1) * px, y + (r + 1) * px, v);
+			}
+			cx += 4 * px;
+		}
+	}
+
+	/** Width of text() output in world units. */
+	static textWidth(s: string, px: number): number {
+		return Math.max(0, s.length * 4 - 1) * px;
+	}
+
+	toString(): string {
+		const out: string[] = [];
+		const n = this.sx * this.sy;
+		for (let row = 0; row < this.rows; row++) {
+			let line = "";
+			for (let col = 0; col < this.cols; col++) {
+				let sum = 0;
+				for (let j = 0; j < this.sy; j++) {
+					const base = (row * this.sy + j) * this.w + col * this.sx;
+					for (let i = 0; i < this.sx; i++) sum += this.buf[base + i];
+				}
+				const v = sum / n;
+				line += RAMP[Math.min(RAMP.length - 1, Math.floor(v * RAMP.length))];
+			}
+			out.push(line);
+		}
+		return out.join("\n");
+	}
+}
+
+const GLYPHS: Record<string, string[]> = {
+	"0": ["111", "101", "101", "101", "111"],
+	"1": ["010", "110", "010", "010", "111"],
+	"2": ["111", "001", "111", "100", "111"],
+	"3": ["111", "001", "111", "001", "111"],
+	"4": ["101", "101", "111", "001", "001"],
+	"5": ["111", "100", "111", "001", "111"],
+	"6": ["111", "100", "111", "101", "111"],
+	"7": ["111", "001", "010", "010", "010"],
+	"8": ["111", "101", "111", "101", "111"],
+	"9": ["111", "101", "111", "001", "111"],
+	":": ["000", "010", "000", "010", "000"],
+	".": ["000", "000", "000", "000", "010"],
+	R: ["110", "101", "110", "101", "101"],
+	I: ["111", "010", "010", "010", "111"],
+	P: ["110", "101", "110", "100", "100"],
+	Z: ["111", "001", "010", "100", "111"],
+};

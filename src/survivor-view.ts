@@ -170,6 +170,7 @@ class LifePanel {
 		private healthText: HTMLElement,
 		private list: HTMLElement,
 		private info: HTMLElement,
+		private thought: HTMLElement,
 	) {
 		m.panels.add(this);
 		this.refresh();
@@ -184,8 +185,14 @@ class LifePanel {
 		if (!s) return;
 		const now = Date.now();
 		const w = this.m.writeInfo();
+		const ms = S.moodles(s, now, w);
+		const pose = S.poseOf(s, now, ms);
 		this.room.textContent = S.roomFrame(s, now, this.m.animated ? this.m.tick : 0, w);
-		this.status.setText(S.POSE_TEXT[S.poseOf(s, now, S.moodles(s, now, w))]);
+		this.status.setText(S.POSE_TEXT[pose]);
+		// His thought, in readable text (the picture's characters are tiny).
+		const t = S.thoughtOf(ms, pose);
+		this.thought.setText(t ? `«${t}»` : "");
+		this.thought.toggleClass("is-empty", !t);
 	}
 
 	refresh() {
@@ -237,6 +244,7 @@ export function renderLife(body: HTMLElement, m: SurvivorManager) {
 
 	// The room spans the whole tab; a legend explains what's in it.
 	const stage = wrap.createDiv({ cls: "fh-life-stage" });
+	const thought = stage.createDiv({ cls: "fh-life-thought", attr: { "aria-live": "polite" } });
 	const room = stage.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
 	const w = m.writeInfo();
 	const legend = stage.createDiv({ cls: "fh-life-legend" });
@@ -246,10 +254,10 @@ export function renderLife(body: HTMLElement, m: SurvivorManager) {
 		li.createSpan({ text: ` — ${means}` });
 	};
 	item("книги на полке", `заметки в хранилище (${fmt(s.env.notes)})`);
-	item("бумажки у мусорки", `заметки в корне, не разложены (${fmt(s.env.rootNotes)})`);
-	item("лист на столе", w.goal > 0 ? `слова сегодня (${fmt(w.today)} из ${fmt(w.goal)})` : `слова сегодня (${fmt(w.today)})`);
+	item("комки бумаги у мусорки", `заметки в корне, не разложены (${fmt(s.env.rootNotes)})`);
+	item("стопка листов на столе", w.goal > 0 ? `растёт со словами за сегодня (${fmt(w.today)} из ${fmt(w.goal)})` : `растёт со словами за сегодня (${fmt(w.today)})`);
+	item("часы", "настоящее время");
 	item("календарь", "сколько дней живёт");
-	item("облачко", "о чём думает: главная проблема");
 	item("паутина", "два дня без записей");
 
 	const main = wrap.createDiv({ cls: "fh-life-main" });
@@ -271,7 +279,7 @@ export function renderLife(body: HTMLElement, m: SurvivorManager) {
 	const list = side.createDiv({ cls: "fh-life-moodles" });
 	const info = side.createDiv({ cls: "fh-term-info fh-life-info" });
 
-	new LifePanel(m, room, status, hpFill, hpText, list, info);
+	new LifePanel(m, room, status, hpFill, hpText, list, info, thought);
 
 	if (s.dead) {
 		const box = wrap.createDiv({ cls: "fh-life-dead" });

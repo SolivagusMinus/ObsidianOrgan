@@ -4,7 +4,8 @@
 // Time runs for real, also while Obsidian is closed: advance() catches up in
 // 10-minute steps, so sleeping at night and starving over a weekend both work.
 
-import { Canvas, noise } from "./ascii";
+import { noise } from "./ascii";
+import { Pt, Raster } from "./raster";
 import { pluralRu, toKey } from "./words";
 
 export const HOUR = 3_600_000;
@@ -481,8 +482,9 @@ export function observe(s: SurvivorState, env: Env, snap: Snapshot, now: number)
 
 // ------------------------------------------------------------------ room
 
-export const RW = 72;
-export const RH = 22;
+/** The room is drawn with tiny characters: 180 × 72 cells (world 180 × 120 units). */
+export const RW = 180;
+export const RH = 72;
 
 export type Pose = "dead" | "hibernate" | "sleep" | "write" | "panic" | "sick" | "sad" | "happy" | "tired" | "hungry" | "idle";
 
@@ -506,30 +508,30 @@ export const POSE_TEXT: Record<Pose, string> = {
 	hibernate: "В спячке — напишите хоть строчку, чтобы разбудить",
 	sleep: "Спит",
 	write: "Пишет вместе с вами…",
-	panic: "Мечется: что-то срочное!",
-	sick: "Плохо себя чувствует",
-	sad: "Грустит",
-	happy: "Доволен жизнью",
-	tired: "Клюёт носом",
-	hungry: "Голодный, ждёт слов",
+	panic: "Мечется по комнате, схватившись за голову",
+	sick: "Сидит, согнувшись: ему плохо",
+	sad: "Уронил голову на стол",
+	happy: "Стоит и радостно машет руками",
+	tired: "Клюёт носом за столом",
+	hungry: "Держится за живот: голоден",
 	idle: "Сидит за столом, ждёт слов",
 };
 
 /** What he's thinking, in words: the most pressing moodle, or "" for none. */
 export function thoughtOf(ms: Moodle[], pose: Pose): string {
 	if (pose === "write" || pose === "dead") return "";
-	if (pose === "sleep" || pose === "hibernate") return pose === "hibernate" ? "Zzz... разбуди меня словами" : "Zzz...";
+	if (pose === "sleep" || pose === "hibernate") return pose === "hibernate" ? "Zzz… разбуди меня словами" : "Zzz…";
 	const THOUGHTS: Record<string, string> = {
 		anxiety: "Серия сгорит! Пиши скорее!",
-		coffee: "Кофе... то есть строчку!",
-		hunger: "Есть хочется... напиши что-нибудь",
-		health: "Мне совсем плохо...",
-		unhappy: "Мне грустно...",
+		coffee: "Кофе… то есть строчку!",
+		hunger: "Есть хочется… напиши что-нибудь",
+		health: "Мне совсем плохо…",
+		unhappy: "Мне грустно…",
 		nausea: "Тошнит от ссылок в никуда",
-		fatigue: "Глаза слипаются...",
-		boredom: "Скучно... хочу новую заметку",
-		grime: "Ну и бардак в корне...",
-		stress: "Столько задач висит...",
+		fatigue: "Глаза слипаются…",
+		boredom: "Скучно… хочу новую заметку",
+		grime: "Ну и бардак в корне…",
+		stress: "Столько задач висит…",
 		lonely: "Заметкам одиноко без ссылок",
 		inspired: "Вдохновение прёт!",
 		stuffed: "Ох, наелся слов!",
@@ -540,284 +542,340 @@ export function thoughtOf(ms: Moodle[], pose: Pose): string {
 	return top ? (THOUGHTS[top.id] ?? "") : "";
 }
 
-/** Draws lines; spaces are transparent unless `solid`. */
-function spr(c: Canvas, x: number, y: number, lines: string[], solid = false) {
-	lines.forEach((l, i) => c.put(x, y + i, solid ? l : l.replace(/ /g, "\u0000")));
+// Ink levels: the person is the darkest thing in the room.
+const INK = { person: 1, far: 0.8, wood: 0.62, dark: 0.72, soft: 0.42, faint: 0.22, glass: 0.04 };
+
+/** A body as joints (world units). n = near side, f = far side. */
+interface Body {
+	head: Pt;
+	neck: Pt;
+	hip: Pt;
+	elbowN: Pt;
+	handN: Pt;
+	elbowF: Pt;
+	handF: Pt;
+	kneeN: Pt;
+	ankleN: Pt;
+	toeN: Pt;
+	kneeF: Pt;
+	ankleF: Pt;
+	toeF: Pt;
 }
 
-/** Splits text into lines of at most `w` characters. */
-function wrap(text: string, w: number): string[] {
-	const out: string[] = [];
-	let line = "";
-	for (const word of text.split(" ")) {
-		if (line && line.length + 1 + word.length > w) {
-			out.push(line);
-			line = word;
-		} else line = line ? `${line} ${word}` : word;
+const add = (p: Pt, dx: number, dy: number): Pt => [p[0] + dx, p[1] + dy];
+const mix = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+function drawBody(r: Raster, b: Body) {
+	const shoulder = mix(b.neck, b.hip, 0.12);
+	// Far limbs first, a shade lighter, so the silhouette reads in depth.
+	r.line([add(b.hip, -1, 0), b.kneeF, b.ankleF], 1.9, INK.far);
+	r.capsule(b.ankleF, b.toeF, 1.3, INK.far);
+	r.line([shoulder, b.elbowF, b.handF], 1.4, INK.far);
+	r.disk(b.handF[0], b.handF[1], 1.6, INK.far);
+	// Torso, neck, head.
+	r.capsule(b.hip, mix(b.hip, b.neck, 0.55), 4, INK.person);
+	r.capsule(mix(b.hip, b.neck, 0.45), shoulder, 3.6, INK.person);
+	r.capsule(shoulder, b.neck, 1.6, INK.person);
+	r.disk(b.head[0], b.head[1], 5, INK.person);
+	// Near limbs.
+	r.line([add(b.hip, 1, 0), b.kneeN, b.ankleN], 2, INK.person);
+	r.capsule(b.ankleN, b.toeN, 1.4, INK.person);
+	r.line([shoulder, b.elbowN, b.handN], 1.5, INK.person);
+	r.disk(b.handN[0], b.handN[1], 1.7, INK.person);
+}
+
+/** Sitting on the chair, facing the desk (right). */
+function sitting(t: number, pose: Pose): Body {
+	const hip: Pt = [89, 73];
+	let neck: Pt = [91, 51];
+	let head: Pt = [93.5, 44.5];
+	let elbowN: Pt = [98, 63];
+	let handN: Pt = [110, 68];
+	let elbowF: Pt = [97, 62];
+	let handF: Pt = [106, 67.5];
+	if (pose === "write") {
+		head = [95, 46];
+		const k = [0, 1, 2, 3, 2, 1][t % 6] / 3;
+		handN = [112 + k * 10, 67.5 - (t % 2) * 0.6];
+		elbowN = [100 + k * 5, 63.5];
+	} else if (pose === "sad") {
+		neck = [99, 58];
+		head = [105.5, 62.5];
+		elbowN = [104, 67];
+		handN = [114, 67.5];
+		elbowF = [103, 66.5];
+		handF = [112, 67];
+	} else if (pose === "hungry") {
+		elbowN = [96, 64];
+		handN = [95, 66.5];
+		head = t % 10 < 5 ? [93.5, 44.5] : [94.5, 45.5];
+	} else if (pose === "tired") {
+		const nod = t % 8 < 3;
+		head = nod ? [96, 48.5] : [93.5, 44.5];
+		neck = nod ? [92.5, 52.5] : neck;
+	} else if (pose === "sick") {
+		neck = [95, 54];
+		head = [99.5, 48.5];
+		elbowN = [100, 60];
+		handN = [102.5, 50.5]; // hand to the mouth
+		elbowF = [95, 63];
+		handF = [94, 66.5]; // the other on the stomach
+	} else {
+		// Idle: looks around now and then.
+		if (t % 20 >= 16) head = [92, 44.5];
 	}
-	if (line) out.push(line);
-	return out;
+	return {
+		head, neck, hip, elbowN, handN, elbowF, handF,
+		kneeN: [104, 74.5], ankleN: [105, 94], toeN: [111, 95],
+		kneeF: [103, 74], ankleF: [102, 94], toeF: [108, 95],
+	};
 }
 
-/** One frame of the room (RW × RH). */
+/** Standing at x, walking phase w (0 = still). */
+function standing(x: number, w: number): Body {
+	const swing = Math.sin(w) * 5;
+	return {
+		head: [x + 1, 41.5],
+		neck: [x, 49],
+		hip: [x, 71],
+		elbowN: [x + 3, 61], handN: [x + 4, 70],
+		elbowF: [x - 2, 61], handF: [x - 3, 70],
+		// Feet a little apart even when still, so both legs show.
+		kneeN: [x + 2.5 + swing / 2, 83], ankleN: [x + 4 + swing, 94.5], toeN: [x + swing + 9, 95.5],
+		kneeF: [x - 2.5 - swing / 2, 83], ankleF: [x - 4 - swing, 94.5], toeF: [x - swing + 1, 95.5],
+	};
+}
+
+/** One frame of the room (RW × RH characters). */
 export function roomFrame(s: SurvivorState, now: number, tick: number, w: WriteInfo): string {
-	const c = new Canvas(RW, RH);
+	const r = new Raster(RW, RH);
 	const ms = moodles(s, now, w);
 	const pose = poseOf(s, now, ms);
-	if (pose === "dead") return grave(c, s, tick);
+	if (pose === "dead") return graveScene(r, s, tick);
 	const lvl = (id: string) => ms.find((m) => m.id === id)?.level ?? 0;
 	const date = new Date(now);
 	const hour = date.getHours();
 	const night = hour < 7 || hour >= 21;
 	const inBed = pose === "sleep" || pose === "hibernate";
+	const H = r.height;
 
-	// Walls, floor line, floor.
-	c.put(0, 0, " " + "_".repeat(RW - 2) + " ");
-	for (let y = 1; y < RH - 1; y++) {
-		c.put(0, y, "|");
-		c.put(RW - 1, y, "|");
-	}
-	c.put(1, 17, "_".repeat(RW - 2));
-	c.put(0, RH - 1, "|" + "_".repeat(RW - 2) + "|");
+	// Room: outline, floor, baseboard, floorboards.
+	r.frame(0, 0, RW, H, 0.7, INK.soft);
+	r.rect(0.7, 96, RW - 0.7, H - 0.7, 0.07);
+	r.rect(0.7, 95, RW - 0.7, 97, INK.soft);
+	for (const y of [104, 112]) r.rect(0.7, y, RW - 0.7, y + 0.5, INK.faint);
 
-	// Window with four panes: sun and clouds by day, moon and stars at night.
-	spr(c, 2, 1, [
-		" ________________ ",
-		"| .------------. |",
-		"| |     |      | |",
-		"| |     |      | |",
-		"| |-----+------| |",
-		"| |     |      | |",
-		"| '-----'------' |",
-		"|________________|",
-	], true);
-	const panes: [number, number][] = [];
-	for (const y of [3, 4, 6]) for (let x = 5; x <= 16; x++) if (x !== 10) panes.push([x, y]);
+	// Window with sky.
+	r.rect(12, 12, 52, 50, INK.glass);
+	r.clip([14, 14, 50, 48]);
 	if (night) {
-		for (const [x, y] of panes) if (noise(x, y, Math.floor(tick / 3)) > 0.82) c.put(x, y, noise(x, y, 1) > 0.5 ? "." : "*");
-		c.put(13, 3, "_");
-		c.put(12, 4, "(");
-		c.put(13, 4, "_");
-	} else {
-		c.put(12, 3, "\\|/");
-		c.put(12, 4, "-O-");
-		const cx = 3 + (Math.floor(tick / 5) % 16);
-		for (let i = 0; i < 4; i++) {
-			const x = cx + i;
-			if (x >= 5 && x <= 16 && x !== 10) c.put(x, 6, "(__)"[i]);
+		for (let i = 0; i < 26; i++) {
+			const sx = 14 + noise(i, 1, 9) * 36;
+			const sy = 14 + noise(i, 2, 9) * 34;
+			if (noise(i, Math.floor(tick / 3), 4) > 0.3) r.disk(sx, sy, 0.45, 0.75);
 		}
+		r.disk(23, 22, 4.5, 0.95);
+		r.disk(25.2, 20.8, 4.1, INK.glass);
+	} else {
+		r.disk(42, 22, 4, 0.95);
+		for (let k = 0; k < 8; k++) {
+			const a = (k / 8) * Math.PI * 2 + tick * 0.05;
+			r.capsule([42 + Math.cos(a) * 6, 22 + Math.sin(a) * 6], [42 + Math.cos(a) * 8, 22 + Math.sin(a) * 8], 0.35, 0.8);
+		}
+		const cx = 10 + ((tick * 0.4) % 50);
+		for (const [dx, dy, rr] of [[0, 0, 3], [3.5, -1.5, 3.5], [7, 0, 3], [3.5, 1, 3]] as const) r.disk(cx + dx, 38 + dy, rr, 0.5);
 	}
+	r.clip(null);
+	r.frame(12, 12, 52, 50, 2, INK.wood);
+	r.rect(31, 12, 33, 50, INK.wood);
+	r.rect(12, 30, 52, 32, INK.wood);
+	r.rect(10, 50, 54, 52.5, INK.dark);
 
-	// Digital clock and the calendar (day of life).
+	// Digital clock with real time.
+	r.frame(60, 10, 100, 25, 1.2, INK.wood);
 	const hh = String(hour).padStart(2, "0");
 	const mm = String(date.getMinutes()).padStart(2, "0");
-	spr(c, 21, 1, [".---------.", `|  ${hh}${tick % 2 ? ":" : " "}${mm}  |`, "'---------'"], true);
-	const day = String(daysAlive(s, now));
-	spr(c, 33, 1, [".---------.", "|  ДЕНЬ   |", "|---------|", `|${day.padStart(Math.ceil((9 + day.length) / 2)).padEnd(9)}|`, "'---------'"], true);
+	const clock = `${hh}${tick % 2 ? ":" : " "}${mm}`;
+	r.text(clock, 80 - Raster.textWidth(clock, 1.8) / 2, 13, 1.8, 0.9);
 
-	// Bookshelf: 3 shelves, books appear as the vault grows.
-	spr(c, 45, 1, [
-		" ________________________ ",
-		"|                        |",
-		"|                        |",
-		"|========================|",
-		"|                        |",
-		"|                        |",
-		"|========================|",
-	], true);
-	// Each book is "|X": a spine letter between dividers; tall ones get a lid.
-	const books = Math.min(20, Math.round((20 * Math.log1p(s.env.notes)) / Math.log1p(3000)));
-	const SPINES = "#H=IO#E=HI";
-	for (let i = 0; i < books; i++) {
-		const shelf = 1 - Math.floor(i / 10); // fill from the bottom shelf up
-		const col = i % 10;
-		const x = 47 + col * 2;
-		const y = 3 + shelf * 3;
-		c.put(x, y, "|" + SPINES[(i * 7) % SPINES.length] + "|");
-		if (noise(i, 7, 7) > 0.4) c.put(x + 1, y - 1, "_");
+	// Calendar: day of life.
+	r.rect(106, 10, 128, 36, 0.12);
+	r.frame(106, 10, 128, 36, 1, INK.wood);
+	r.rect(106, 10, 128, 16, INK.soft);
+	for (const x of [110, 117, 124]) r.capsule([x, 8], [x, 12], 0.6, INK.dark);
+	const day = String(Math.min(999, daysAlive(s, now)));
+	r.text(day, 117 - Raster.textWidth(day, 1.6) / 2, 20, 1.6, 0.9);
+
+	// Bookshelf: books appear as the vault grows (bottom shelf first).
+	r.frame(136, 8, 175, 64, 1.5, INK.wood);
+	const shelves = [26, 45, 64];
+	for (const y of shelves.slice(0, 2)) r.rect(136, y - 0.8, 175, y + 0.8, INK.wood);
+	const books = Math.min(42, Math.round((42 * Math.log1p(s.env.notes)) / Math.log1p(3000)));
+	let placed = 0;
+	for (let sh = 2; sh >= 0 && placed < books; sh--) {
+		const floor = shelves[sh] - (sh === 2 ? 1.5 : 0.8);
+		let x = 138;
+		while (x < 172 && placed < books) {
+			const bw = 2 + noise(placed, 5, 5) * 1.6;
+			const bh = 10 + noise(placed, 6, 6) * 6;
+			if (x + bw > 173) break;
+			const lean = placed % 9 === 8;
+			if (lean) r.poly([[x, floor], [x + bw, floor], [x + bw + 3, floor - bh + 1], [x + 3 - 0.2, floor - bh + 1]], 0.55);
+			else r.rect(x, floor - bh, x + bw, floor, [0.48, 0.66, 0.56][placed % 3]);
+			x += bw + (lean ? 3.4 : 0.45);
+			placed++;
+		}
 	}
-	if (!books) c.put(52, 5, "полка пуста");
 
 	// Cobwebs after two quiet days (and in hibernation).
 	const quiet = now - Math.max(s.lastWords, s.born) > 2 * 24 * HOUR;
 	if (quiet || pose === "hibernate") {
-		spr(c, 1, 1, ["\\_/", " \\"]);
-		c.put(RW - 5, 1, "\\_/");
-		const sy = 2 + (tick % 8 < 4 ? 0 : 1);
-		for (let y = 2; y < sy + 1; y++) c.put(RW - 4, y, ":");
-		c.put(RW - 4, sy + 1, "*");
-	}
-
-	// Bed (headboard on the left).
-	spr(c, 1, 11, [
-		" _                     ",
-		"| |____________________",
-		"| | ____               |",
-		"| |(____)~~~~~~~~~~~~~~|",
-		"| |____________________|",
-		"|_|                  |_|",
-	], true);
-	if (inBed) {
-		const face = pose === "hibernate" ? "(-_-)" : tick % 10 < 5 ? "(-.-)" : "(-o-)";
-		c.put(4, 12, " .--.");
-		c.put(4, 13, face + "  ");
-		c.put(9, 14, "/~~~~~~~~\\~~~");
-		const zs = pose === "hibernate" ? ["Z", "Z", "Z"] : ["z", "z", "Z"];
-		for (let k = 0; k < 3; k++) {
-			const ph = (tick + k * 3) % 9;
-			if (ph < 8) c.put(9 + Math.floor(ph / 2), 11 - Math.floor(ph / 2.5), zs[k]);
+		for (const [ox, dir] of [[1, 1], [RW - 1, -1]] as const) {
+			const spokes: Pt[] = [[ox + dir * 16, 1], [ox + dir * 13, 8], [ox + dir * 7, 13], [ox + dir * 1, 16]];
+			for (const p of spokes) r.capsule([ox, 1], p, 0.2, INK.soft);
+			for (const f of [0.4, 0.75]) r.line(spokes.map((p) => mix([ox, 1], p, f)), 0.18, INK.soft);
 		}
+		const sy = 14 + (tick % 8 < 4 ? 0 : 2);
+		r.capsule([RW - 10, 1], [RW - 10, sy], 0.15, INK.soft);
+		r.disk(RW - 10, sy + 1, 1.1, 0.9);
 	}
 
-	// Rug under the desk.
-	c.put(25, 18, ".~~~~~~~~~~~~~~~~~~~~~~~~~~.");
-	c.put(25, 19, "'~~~~~~~~~~~~~~~~~~~~~~~~~~'");
+	// Bed: headboard on the left.
+	r.rect(4, 60, 8, 96, INK.wood);
+	r.disk(6, 60, 2, INK.wood);
+	r.rect(58, 74, 62, 96, INK.wood);
+	r.rect(4, 84, 62, 88, INK.wood);
+	r.rect(8, 78, 58, 84, INK.soft);
+	r.ellipse(16, 76.5, 7, 2.8, 0.55);
 
-	// Waste bin; crumpled notes (vault root) pile up around it.
-	spr(c, 60, 14, [" ______ ", "|      |", "|      |", " \\____/ "], true);
-	const piles = Math.min(14, Math.ceil(s.env.rootNotes / 3));
-	const SPOTS: [number, number][] = [[62, 14], [64, 14], [61, 13], [63, 13], [57, 17], [55, 18], [58, 19], [67, 18], [53, 19], [69, 19], [56, 19], [63, 13 - 1], [66, 19], [54, 17]];
-	for (let i = 0; i < piles; i++) c.put(SPOTS[i][0], SPOTS[i][1], "@%&o"[i % 4]);
-	if (lvl("grime") >= 3) for (let k = 0; k < 3; k++) c.put(54 + ((tick * 2 + k * 5) % 14), 15 + ((tick + k) % 3), "`");
+	// Rug.
+	r.ellipse(122, 103, 42, 4.5, INK.soft);
+	r.ellipse(122, 103, 38, 3.2, INK.faint);
 
-	// The desk: paper fills with today's words, a lamp lit at night.
+	// Bin; crumpled notes from the vault root pile up in and around it.
+	r.rect(156, 81, 174, 83, INK.dark);
+	r.poly([[157, 83], [173, 83], [171, 96], [159, 96]], INK.soft);
+	for (const x of [161, 165, 169]) r.capsule([x, 85], [x - 0.5, 94], 0.3, INK.wood);
+	const balls = Math.min(18, Math.ceil(s.env.rootNotes / 2));
+	const SPOTS: Pt[] = [[160, 79], [165, 78.5], [170, 79], [162.5, 76], [167.5, 75.5], [152, 94], [176, 94], [148, 95], [164, 72.5], [155, 99.5], [143, 98.5], [170, 100], [150, 101], [138, 96], [176, 101], [158, 104], [132, 99], [166, 106]];
+	for (let i = 0; i < balls; i++) {
+		const [bx, by] = SPOTS[i];
+		r.disk(bx, by, 2.2, 0.82);
+		r.capsule([bx - 1, by - 0.5], [bx + 0.8, by + 0.6], 0.25, 0.35);
+	}
+	if (lvl("grime") >= 3) for (let k = 0; k < 4; k++) r.disk(152 + noise(k, tick, 1) * 26, 66 + noise(k, tick, 2) * 14, 0.5, 0.95);
+
+	// Night light from the lamp, under everything on the desk.
+	if (night && !inBed) r.poly([[129, 57], [140, 54], [154, 69], [114, 69]], 0.16);
+
+	// Desk with a drawer, a stack of pages (grows with today's words) and a lamp.
+	r.rect(100, 69, 152, 72, INK.dark);
+	r.rect(102, 72, 105, 96, INK.wood);
+	r.rect(147, 72, 150, 96, INK.wood);
+	r.frame(126, 72, 146, 81, 1, INK.wood);
+	r.disk(136, 76.5, 0.9, INK.dark);
 	const prog = w.goal > 0 ? Math.min(1, w.today / w.goal) : w.today > 0 ? 1 : 0;
-	const ink = Math.round(prog * 8);
-	spr(c, 26, 14, [
-		"__________________________",
-		"|                        |",
-		"|_____|            |_____|",
-	], true);
-	spr(c, 27, 11, [" _ ", "/_\\", " | "], true);
-	if (night && !inBed) spr(c, 26, 13, ["'  '"]);
-	c.put(32, 14, "[" + "~".repeat(ink) + " ".repeat(8 - ink) + "]");
-	const pct = `лист ${Math.round(prog * 100)}%`;
-	c.put(39 - Math.floor(pct.length / 2) + 1, 15, pct);
-
-	// The writer at the desk, or in bed.
-	if (!inBed) person(c, pose, tick);
-
-	// Thought bubble on top of everything.
-	const thought = thoughtOf(ms, pose);
-	if (thought) bubble(c, thought, inBed);
-
-	return c.toString();
-}
-
-function bubble(c: Canvas, text: string, fromBed: boolean) {
-	const lines = wrap(text, 22);
-	const width = Math.max(...lines.map((l) => l.length)) + 4;
-	const box = [
-		"." + "-".repeat(width - 2) + ".",
-		...lines.map((l) => "( " + l.padEnd(width - 4) + " )"),
-		"'" + "-".repeat(width - 2) + "'",
-	];
-	// From bed: over the floor between the bed and the desk; at the desk: right of the head.
-	const bx = fromBed ? 26 : Math.min(RW - 2 - width, 47);
-	const by = fromBed ? 8 : 8;
-	box.forEach((l, i) => c.put(bx, by + i, l));
-	if (fromBed) {
-		c.put(bx - 2, by + box.length - 1, "o");
-		c.put(bx - 4, by + box.length, "o");
-	} else {
-		c.put(bx - 2, by + 2, "o");
-		c.put(bx - 3, by + 3, "o");
+	const stack = 0.6 + prog * 6;
+	for (let k = 0; k < Math.ceil(stack / 0.9); k++) {
+		const y1 = 69 - k * 0.9;
+		r.rect(113 + (k % 2) * 0.6, Math.max(69 - stack, y1 - 0.9), 127 + (k % 2) * 0.6, y1, k % 2 ? 0.78 : 0.9);
 	}
-}
+	r.ellipse(146, 68.3, 4, 1.1, INK.dark);
+	r.line([[146, 68], [142, 58], [135, 53]], 0.6, INK.dark);
+	r.poly([[128, 50], [137, 47.5], [140.5, 54], [130, 57.5]], 0.88);
 
-function person(c: Canvas, pose: Pose, t: number) {
-	let x = 31; // the face's left edge
-	const y = 6; // top of the head
-	if (pose === "panic") x += [0, 1, 0, -1][t % 4];
-	const hop = 0;
-	const blink = t % 13 === 0;
-	const [eyes, mouth] =
-		pose === "write" ? ["v    v", " ---- "]
-		: pose === "panic" ? ["O    O", "  {}  "]
-		: pose === "sick" ? ["@    @", " ~~~~ "]
-		: pose === "sad" ? ["T    T", " .--. "]
-		: pose === "happy" ? ["^    ^", " \\__/ "]
-		: pose === "tired" ? (t % 6 < 3 ? ["=    =", "  __  "] : ["-    o", "  __  "])
-		: pose === "hungry" ? ["o    o", "  ~~  "]
-		: blink ? ["-    -", "  __  "]
-		: ["o    o", "  __  "];
-	spr(c, x - 2, y + hop, [
-		"   .------.   ",
-		"  /        \\  ",
-		` |  ${eyes}  | `,
-		` |  ${mouth}  | `,
-		"  \\        /  ",
-		"   '-.__.-'   ",
-	], true);
-	// Neck, shoulders, arms resting on the desk.
-	spr(c, x - 1, 12, ["  _|    |_  ", " /        \\ "]);
+	// Chair.
+	r.rect(80, 54, 83, 79, INK.wood);
+	r.rect(80, 76, 98, 79, INK.wood);
+	r.rect(81, 79, 83, 96, INK.wood);
+	r.rect(95, 79, 97, 96, INK.wood);
 
-	if (pose === "happy") {
-		// Waving both hands: \o  o/
-		const up = t % 4 < 2;
-		c.put(x - 5, y + (up ? 1 : 2), "\\o");
-		c.put(x + 12, y + (up ? 1 : 2), "o/");
-	} else if (pose === "panic") {
-		// Hands on the head.
-		c.put(x - 4, y + 2, "\\o");
-		c.put(x + 11, y + 2, "o/");
-		if (t % 2) {
-			c.put(x - 5, y, "!");
-			c.put(x + 14, y, "!");
-			c.put(x + 13, y + 4, "'");
-			c.put(x - 5, y + 5, "'");
+	// The person.
+	if (inBed) {
+		const b: Body = {
+			head: [15, 72.5], neck: [21, 74.5], hip: [38, 76.5],
+			elbowN: [28, 77], handN: [34, 77], elbowF: [27, 76.5], handF: [33, 76.5],
+			kneeN: [47, 76], ankleN: [55, 77], toeN: [56.5, 74], kneeF: [47, 77], ankleF: [55, 78], toeF: [56.5, 75],
+		};
+		drawBody(r, b);
+		// Blanket over the body, rising and falling with breath.
+		const breath = tick % 4 < 2 ? 0 : 0.6;
+		r.poly([[22, 84], [22, 76], [30, 72.5 - breath], [44, 73], [56, 72.5], [58, 76], [58, 84]], 0.5);
+		r.capsule([22, 76], [30, 72.5 - breath], 0.4, 0.7);
+		r.line([[30, 72.5 - breath], [44, 73], [56, 72.5]], 0.4, 0.7);
+		// Z's drift up from the pillow.
+		for (let k = 0; k < 3; k++) {
+			const ph = (tick + k * 4) % 12;
+			const px = pose === "hibernate" ? 1.4 : 0.9 + k * 0.25;
+			if (ph < 10) r.text("Z", 20 + ph * 1.6 + k * 2, 62 - ph * 2.2, px, 0.9);
 		}
-	} else if (pose === "write") {
-		c.put(x - 2, 14, "o");
-		// The pen hand scribbles across the paper.
-		const px = 33 + (t % 7);
-		c.put(px, 13, "o/");
-		if (t % 2) c.put(px + 2 + (t % 2), 12, "'");
+	} else if (pose === "happy") {
+		const b = standing(66, 0);
+		const up = tick % 4 < 2;
+		const hop = tick % 4 === 1 ? -1.5 : 0;
+		const lift = (p: Pt): Pt => add(p, 0, hop);
+		drawBody(r, {
+			...b,
+			head: lift(b.head), neck: lift(b.neck), hip: lift(b.hip),
+			elbowN: lift([72, 44]), handN: lift(up ? [75, 34] : [77, 37]),
+			elbowF: lift([60, 44]), handF: lift(up ? [57, 34] : [55, 37]),
+			kneeN: lift(b.kneeN), kneeF: lift(b.kneeF),
+		});
+	} else if (pose === "panic") {
+		const ping = Math.abs(((tick * 2) % 24) - 12) / 12;
+		const x = 54 + ping * 18;
+		const b = standing(x, tick * 1.2);
+		// Elbows out, hands clutching the head.
+		drawBody(r, { ...b, elbowN: [x + 10, 38], handN: [x + 6.8, 42], elbowF: [x - 9, 38], handF: [x - 5, 42] });
+		if (tick % 2) {
+			r.capsule([x + 1, 27], [x + 1, 31], 0.6, 1);
+			r.disk(x + 1, 33.2, 0.6, 1);
+			r.disk(x + 8, 36, 0.6, 0.8);
+			r.disk(x - 7, 39, 0.6, 0.8);
+		}
 	} else {
-		c.put(x - 2, 14, "o");
-		c.put(x + 11, 14, "o");
+		drawBody(r, sitting(tick, pose));
+		if (pose === "write") {
+			// The pen, and specks of ink.
+			const hand = sitting(tick, pose).handN;
+			r.capsule(hand, add(hand, 3, -3), 0.35, 1);
+			if (tick % 2) r.disk(hand[0] + 4 + (tick % 3), 64 - (tick % 3), 0.4, 0.9);
+		}
+		if (pose === "sick") {
+			for (let k = 0; k < 3; k++) {
+				const y = 40 - ((tick + k * 3) % 9) * 1.4;
+				r.line([[106 + k * 2, y], [107.5 + k * 2, y - 1.5], [106 + k * 2, y - 3]], 0.3, 0.6);
+			}
+		}
+		if (pose === "tired" && tick % 8 >= 3) r.text("Z", 101, 34 - (tick % 8), 0.8, 0.8);
 	}
 
-	if (pose === "sad") {
-		if (t % 3 < 2) c.put(x + 2, y + 3 + (t % 3), "'");
-		if ((t + 1) % 3 < 2) c.put(x + 7, y + 3 + ((t + 1) % 3), "'");
-	}
-	if (pose === "sick") {
-		c.put(x - 4, y + 2 + (t % 2), "~");
-		c.put(x + 13, y + 3 - (t % 2), "~");
-	}
-	if (pose === "tired" && t % 8 < 4) c.put(x + 12, y, "z");
-	if (pose === "hungry" && t % 6 < 3) c.put(x + 12, 12, "урр~");
+	return r.toString();
 }
 
-function grave(c: Canvas, s: SurvivorState, t: number): string {
-	// Night sky, a gravestone, grass.
-	for (let x = 0; x < RW; x++) for (let y = 0; y < 7; y++) if (noise(x, y, Math.floor(t / 4)) > 0.96) c.put(x, y, ".");
-	spr(c, 58, 1, [" _", "(", " -"]);
-	const cx = Math.floor(RW / 2);
-	const name = s.name.slice(0, 17);
-	const days = daysAlive(s, s.dead!.at);
-	const lines = ["", "R . I . P .", "", name, "", `прожил ${days} ${pluralRu(days, ["день", "дня", "дней"])}`, `умер от ${s.dead!.cause}`, `съел ${Math.round(s.eaten)} ${pluralRu(Math.round(s.eaten), ["слово", "слова", "слов"])}`.slice(0, 19), ""];
-	const W2 = 21;
-	c.put(cx - 11, 3, "  " + "_".repeat(W2 - 2));
-	c.put(cx - 11, 4, " /" + " ".repeat(W2 - 2) + "\\");
-	for (let i = 0; i < lines.length; i++) {
-		const txt = lines[i].slice(0, W2 - 2);
-		const left = Math.floor((W2 - txt.length) / 2);
-		c.put(cx - 11, 5 + i, "|" + " ".repeat(left) + txt + " ".repeat(W2 - txt.length - left) + "|");
+function graveScene(r: Raster, s: SurvivorState, t: number): string {
+	const H = r.height;
+	for (let i = 0; i < 70; i++) if (noise(i, Math.floor(t / 3), 2) > 0.35) r.disk(noise(i, 1, 1) * RW, noise(i, 2, 1) * 60, 0.45, 0.7);
+	r.disk(150, 20, 7, 0.95);
+	r.disk(153.5, 18, 6.5, 0);
+	r.rect(0, 90, RW, H, 0.14);
+	for (let x = 1; x < RW; x += 1.7) {
+		const hgt = 2 + noise(Math.round(x * 3), 4, 4) * 3.5;
+		const sway = Math.sin(t * 0.4 + x) * 0.6;
+		r.capsule([x, 90.5], [x + sway, 90.5 - hgt], 0.25, 0.55);
 	}
-	c.put(cx - 11, 14, "|" + "_".repeat(W2) + "|");
-	let grass = "";
-	for (let x = 0; x < RW; x++) grass += noise(x, 15, Math.floor(t / 6)) > 0.5 ? "," : noise(x, 15, 1) > 0.6 ? "'" : "_";
-	c.put(0, 15, grass);
-	c.put(cx - 12, 15, "/" + "_".repeat(W2 + 1) + "\\");
-	for (let y = 16; y < RH; y++) {
-		let soil = "";
-		for (let x = 0; x < RW; x++) soil += noise(x, y, 3) > 0.82 ? "." : " ";
-		c.put(0, y, soil);
+	// Mound, stone with a rounded top, carved letters.
+	r.ellipse(90, 93, 30, 5, INK.soft);
+	r.rect(70, 42, 110, 91, INK.wood);
+	r.disk(90, 42, 20, INK.wood);
+	r.frame(73, 45, 107, 88, 0.6, INK.dark);
+	r.text("RIP", 90 - Raster.textWidth("RIP", 3) / 2, 34, 3, 0.1);
+	const days = String(Math.min(9999, daysAlive(s, s.dead!.at)));
+	r.text(days, 90 - Raster.textWidth(days, 2.2) / 2, 60, 2.2, 0.1);
+	// Flowers.
+	for (const [fx, fy] of [[64, 92], [116, 92], [122, 94]] as const) {
+		r.capsule([fx, fy], [fx, fy - 6], 0.3, 0.6);
+		r.disk(fx, fy - 7, 1.5, 0.9);
 	}
-	spr(c, 6, 12, ["\\ | /", " \\|/", "  |"]);
-	spr(c, RW - 12, 12, ["\\ | /", " \\|/", "  |"]);
-	spr(c, 14, 13, [" @ ", "\\|/"]);
-	return c.toString();
+	return r.toString();
 }

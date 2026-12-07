@@ -1699,8 +1699,8 @@ function observe(s, env, snap, now) {
   gain(s, "order", (Math.max(0, snap.organized - prev.organized) + Math.max(0, prev.rootNotes - snap.rootNotes)) * 4, now);
   gain(s, "explore", Math.max(0, snap.tags - prev.tags) * 12, now);
 }
-var RW = 46;
-var RH = 12;
+var RW = 72;
+var RH = 22;
 function poseOf(s, now, ms) {
   const lvl = (id) => ms.find((m) => m.id === id)?.level ?? 0;
   if (s.dead) return "dead";
@@ -1710,6 +1710,8 @@ function poseOf(s, now, ms) {
   if (lvl("anxiety") >= 2 || lvl("coffee") >= 3) return "panic";
   if (lvl("nausea") >= 3 || lvl("health") >= 2) return "sick";
   if (lvl("unhappy") >= 2) return "sad";
+  if (lvl("hunger") >= 3) return "hungry";
+  if (lvl("fatigue") >= 3) return "tired";
   if (ms.some((m) => m.good && m.id !== "sleep")) return "happy";
   return "idle";
 }
@@ -1717,153 +1719,268 @@ var POSE_TEXT = {
   dead: "\u041F\u043E\u043A\u043E\u0438\u0442\u0441\u044F \u0441 \u043C\u0438\u0440\u043E\u043C",
   hibernate: "\u0412 \u0441\u043F\u044F\u0447\u043A\u0435 \u2014 \u043D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443, \u0447\u0442\u043E\u0431\u044B \u0440\u0430\u0437\u0431\u0443\u0434\u0438\u0442\u044C",
   sleep: "\u0421\u043F\u0438\u0442",
-  write: "\u041F\u0438\u0448\u0435\u0442\u2026",
-  panic: "\u041C\u0435\u0447\u0435\u0442\u0441\u044F \u043F\u043E \u043A\u043E\u043C\u043D\u0430\u0442\u0435",
+  write: "\u041F\u0438\u0448\u0435\u0442 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0432\u0430\u043C\u0438\u2026",
+  panic: "\u041C\u0435\u0447\u0435\u0442\u0441\u044F: \u0447\u0442\u043E-\u0442\u043E \u0441\u0440\u043E\u0447\u043D\u043E\u0435!",
   sick: "\u041F\u043B\u043E\u0445\u043E \u0441\u0435\u0431\u044F \u0447\u0443\u0432\u0441\u0442\u0432\u0443\u0435\u0442",
-  sad: "\u0413\u0440\u0443\u0441\u0442\u0438\u0442 \u0443 \u0441\u0442\u043E\u043B\u0430",
+  sad: "\u0413\u0440\u0443\u0441\u0442\u0438\u0442",
   happy: "\u0414\u043E\u0432\u043E\u043B\u0435\u043D \u0436\u0438\u0437\u043D\u044C\u044E",
-  idle: "\u0416\u0434\u0451\u0442 \u043D\u043E\u0432\u044B\u0445 \u0441\u043B\u043E\u0432"
+  tired: "\u041A\u043B\u044E\u0451\u0442 \u043D\u043E\u0441\u043E\u043C",
+  hungry: "\u0413\u043E\u043B\u043E\u0434\u043D\u044B\u0439, \u0436\u0434\u0451\u0442 \u0441\u043B\u043E\u0432",
+  idle: "\u0421\u0438\u0434\u0438\u0442 \u0437\u0430 \u0441\u0442\u043E\u043B\u043E\u043C, \u0436\u0434\u0451\u0442 \u0441\u043B\u043E\u0432"
 };
+function thoughtOf(ms, pose) {
+  if (pose === "write" || pose === "dead") return "";
+  if (pose === "sleep" || pose === "hibernate") return pose === "hibernate" ? "Zzz... \u0440\u0430\u0437\u0431\u0443\u0434\u0438 \u043C\u0435\u043D\u044F \u0441\u043B\u043E\u0432\u0430\u043C\u0438" : "Zzz...";
+  const THOUGHTS = {
+    anxiety: "\u0421\u0435\u0440\u0438\u044F \u0441\u0433\u043E\u0440\u0438\u0442! \u041F\u0438\u0448\u0438 \u0441\u043A\u043E\u0440\u0435\u0435!",
+    coffee: "\u041A\u043E\u0444\u0435... \u0442\u043E \u0435\u0441\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443!",
+    hunger: "\u0415\u0441\u0442\u044C \u0445\u043E\u0447\u0435\u0442\u0441\u044F... \u043D\u0430\u043F\u0438\u0448\u0438 \u0447\u0442\u043E-\u043D\u0438\u0431\u0443\u0434\u044C",
+    health: "\u041C\u043D\u0435 \u0441\u043E\u0432\u0441\u0435\u043C \u043F\u043B\u043E\u0445\u043E...",
+    unhappy: "\u041C\u043D\u0435 \u0433\u0440\u0443\u0441\u0442\u043D\u043E...",
+    nausea: "\u0422\u043E\u0448\u043D\u0438\u0442 \u043E\u0442 \u0441\u0441\u044B\u043B\u043E\u043A \u0432 \u043D\u0438\u043A\u0443\u0434\u0430",
+    fatigue: "\u0413\u043B\u0430\u0437\u0430 \u0441\u043B\u0438\u043F\u0430\u044E\u0442\u0441\u044F...",
+    boredom: "\u0421\u043A\u0443\u0447\u043D\u043E... \u0445\u043E\u0447\u0443 \u043D\u043E\u0432\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443",
+    grime: "\u041D\u0443 \u0438 \u0431\u0430\u0440\u0434\u0430\u043A \u0432 \u043A\u043E\u0440\u043D\u0435...",
+    stress: "\u0421\u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u0434\u0430\u0447 \u0432\u0438\u0441\u0438\u0442...",
+    lonely: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430\u043C \u043E\u0434\u0438\u043D\u043E\u043A\u043E \u0431\u0435\u0437 \u0441\u0441\u044B\u043B\u043E\u043A",
+    inspired: "\u0412\u0434\u043E\u0445\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u043F\u0440\u0451\u0442!",
+    stuffed: "\u041E\u0445, \u043D\u0430\u0435\u043B\u0441\u044F \u0441\u043B\u043E\u0432!",
+    content: "\u0425\u043E\u0440\u043E\u0448\u043E-\u0442\u043E \u043A\u0430\u043A!"
+  };
+  const bad = ms.filter((m) => !m.good);
+  const top = bad.length ? bad[0] : ms.find((m) => m.id !== "sleep");
+  return top ? THOUGHTS[top.id] ?? "" : "";
+}
+function spr(c, x, y, lines, solid = false) {
+  lines.forEach((l, i) => c.put(x, y + i, solid ? l : l.replace(/ /g, "\0")));
+}
+function wrap(text, w) {
+  const out = [];
+  let line2 = "";
+  for (const word of text.split(" ")) {
+    if (line2 && line2.length + 1 + word.length > w) {
+      out.push(line2);
+      line2 = word;
+    } else line2 = line2 ? `${line2} ${word}` : word;
+  }
+  if (line2) out.push(line2);
+  return out;
+}
 function roomFrame(s, now, tick, w) {
   const c = new Canvas(RW, RH);
   const ms = moodles(s, now, w);
   const pose = poseOf(s, now, ms);
   if (pose === "dead") return grave(c, s, tick);
   const lvl = (id) => ms.find((m) => m.id === id)?.level ?? 0;
-  const hour = new Date(now).getHours();
+  const date = new Date(now);
+  const hour = date.getHours();
   const night = hour < 7 || hour >= 21;
+  const inBed = pose === "sleep" || pose === "hibernate";
   c.put(0, 0, " " + "_".repeat(RW - 2) + " ");
   for (let y = 1; y < RH - 1; y++) {
     c.put(0, y, "|");
     c.put(RW - 1, y, "|");
   }
+  c.put(1, 17, "_".repeat(RW - 2));
   c.put(0, RH - 1, "|" + "_".repeat(RW - 2) + "|");
-  c.put(2, 1, " ________");
-  for (let y = 2; y <= 3; y++) {
-    c.put(2, y, "|        |");
-    for (let x = 3; x <= 10; x++) {
-      if (night) {
-        if (noise(x, y, Math.floor(tick / 3)) > 0.86) c.put(x, y, ".");
-      }
+  spr(c, 2, 1, [
+    " ________________ ",
+    "| .------------. |",
+    "| |     |      | |",
+    "| |     |      | |",
+    "| |-----+------| |",
+    "| |     |      | |",
+    "| '-----'------' |",
+    "|________________|"
+  ], true);
+  const panes = [];
+  for (const y of [3, 4, 6]) for (let x = 5; x <= 16; x++) if (x !== 10) panes.push([x, y]);
+  if (night) {
+    for (const [x, y] of panes) if (noise(x, y, Math.floor(tick / 3)) > 0.82) c.put(x, y, noise(x, y, 1) > 0.5 ? "." : "*");
+    c.put(13, 3, "_");
+    c.put(12, 4, "(");
+    c.put(13, 4, "_");
+  } else {
+    c.put(12, 3, "\\|/");
+    c.put(12, 4, "-O-");
+    const cx = 3 + Math.floor(tick / 5) % 16;
+    for (let i = 0; i < 4; i++) {
+      const x = cx + i;
+      if (x >= 5 && x <= 16 && x !== 10) c.put(x, 6, "(__)"[i]);
     }
-    if (night) c.put(4, 2, "(");
-    else {
-      c.put(9, 2, "o");
-      const cx = 3 + Math.floor(tick / 6) % 10 - 2;
-      for (let i = 0; i < 4; i++) if (cx + i >= 3 && cx + i <= 10) c.put(cx + i, 3, "(__)"[i]);
-    }
-    c.put(7, y, "|");
   }
-  c.put(2, 4, "|____|___|");
-  c.put(15, 1, " ____________");
-  c.put(15, 2, "|            |");
-  c.put(15, 3, "|            |");
-  c.put(15, 4, "|____________|");
-  const books = Math.min(24, Math.round(24 * Math.log1p(s.env.notes) / Math.log1p(2e3)));
-  const spines = "|][|I]|[|]I|";
-  for (let i = 0; i < books; i++) c.put(16 + i % 12, i < 12 ? 3 : 2, spines[i % spines.length]);
-  c.put(31, 1, " _____");
-  const d = `\u0414${daysAlive(s, now)}`.slice(0, 5);
-  c.put(31, 2, "|" + d.padStart(Math.ceil((5 + d.length) / 2)).padEnd(5) + "|");
-  c.put(31, 3, "|_____|");
-  const quiet = now - Math.max(s.lastWords, s.born) > 2 * DAY;
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  spr(c, 21, 1, [".---------.", `|  ${hh}${tick % 2 ? ":" : " "}${mm}  |`, "'---------'"], true);
+  const day = String(daysAlive(s, now));
+  spr(c, 33, 1, [".---------.", "|  \u0414\u0415\u041D\u042C   |", "|---------|", `|${day.padStart(Math.ceil((9 + day.length) / 2)).padEnd(9)}|`, "'---------'"], true);
+  spr(c, 45, 1, [
+    " ________________________ ",
+    "|                        |",
+    "|                        |",
+    "|========================|",
+    "|                        |",
+    "|                        |",
+    "|========================|"
+  ], true);
+  const books = Math.min(20, Math.round(20 * Math.log1p(s.env.notes) / Math.log1p(3e3)));
+  const SPINES = "#H=IO#E=HI";
+  for (let i = 0; i < books; i++) {
+    const shelf = 1 - Math.floor(i / 10);
+    const col = i % 10;
+    const x = 47 + col * 2;
+    const y = 3 + shelf * 3;
+    c.put(x, y, "|" + SPINES[i * 7 % SPINES.length] + "|");
+    if (noise(i, 7, 7) > 0.4) c.put(x + 1, y - 1, "_");
+  }
+  if (!books) c.put(52, 5, "\u043F\u043E\u043B\u043A\u0430 \u043F\u0443\u0441\u0442\u0430");
+  const quiet = now - Math.max(s.lastWords, s.born) > 2 * 24 * HOUR;
   if (quiet || pose === "hibernate") {
-    c.put(41, 1, "\\/\\/");
+    spr(c, 1, 1, ["\\_/", " \\"]);
+    c.put(RW - 5, 1, "\\_/");
     const sy = 2 + (tick % 8 < 4 ? 0 : 1);
-    for (let y = 2; y < sy; y++) c.put(43, y, ":");
-    c.put(43, sy, "*");
+    for (let y = 2; y < sy + 1; y++) c.put(RW - 4, y, ":");
+    c.put(RW - 4, sy + 1, "*");
   }
-  const inBed = pose === "sleep" || pose === "hibernate";
-  c.put(2, 8, inBed ? pose === "hibernate" ? "(-_-)_____" : "(-.-)_____" : " _________");
-  c.put(2, 9, inBed ? "|=========|" : "|o========|");
-  c.put(2, 10, "|_|_____|_|");
+  spr(c, 1, 11, [
+    " _                     ",
+    "| |____________________",
+    "| | ____               |",
+    "| |(____)~~~~~~~~~~~~~~|",
+    "| |____________________|",
+    "|_|                  |_|"
+  ], true);
   if (inBed) {
-    const zs = pose === "hibernate" ? ["Z", "Z", "z"] : ["z", "Z", "z"];
+    const face = pose === "hibernate" ? "(-_-)" : tick % 10 < 5 ? "(-.-)" : "(-o-)";
+    c.put(4, 12, " .--.");
+    c.put(4, 13, face + "  ");
+    c.put(9, 14, "/~~~~~~~~\\~~~");
+    const zs = pose === "hibernate" ? ["Z", "Z", "Z"] : ["z", "z", "Z"];
     for (let k = 0; k < 3; k++) {
       const ph = (tick + k * 3) % 9;
-      if (ph < 8) c.put(7 + Math.floor(ph / 2), 7 - Math.floor(ph / 3), zs[k]);
+      if (ph < 8) c.put(9 + Math.floor(ph / 2), 11 - Math.floor(ph / 2.5), zs[k]);
     }
   }
+  c.put(25, 18, ".~~~~~~~~~~~~~~~~~~~~~~~~~~.");
+  c.put(25, 19, "'~~~~~~~~~~~~~~~~~~~~~~~~~~'");
+  spr(c, 60, 14, [" ______ ", "|      |", "|      |", " \\____/ "], true);
+  const piles = Math.min(14, Math.ceil(s.env.rootNotes / 3));
+  const SPOTS = [[62, 14], [64, 14], [61, 13], [63, 13], [57, 17], [55, 18], [58, 19], [67, 18], [53, 19], [69, 19], [56, 19], [63, 13 - 1], [66, 19], [54, 17]];
+  for (let i = 0; i < piles; i++) c.put(SPOTS[i][0], SPOTS[i][1], "@%&o"[i % 4]);
+  if (lvl("grime") >= 3) for (let k = 0; k < 3; k++) c.put(54 + (tick * 2 + k * 5) % 14, 15 + (tick + k) % 3, "`");
   const prog = w.goal > 0 ? Math.min(1, w.today / w.goal) : w.today > 0 ? 1 : 0;
-  const ink = Math.round(prog * 5);
-  c.put(31, 7, "[" + "~".repeat(ink) + " ".repeat(5 - ink) + "]");
-  c.put(28, 8, "===============");
-  c.put(29, 9, "|    [_]    |");
-  c.put(29, 10, "|           |");
-  c.put(38, 5, " _");
-  c.put(38, 6, "/_\\");
-  c.put(39, 7, "|");
-  if (night && !inBed) c.put(37, 7, "'");
-  const piles = Math.min(5, Math.ceil(s.env.rootNotes / 8));
-  for (let i = 0; i < piles; i++) c.put(14 + i, 10, "%&#@%"[i]);
-  if (lvl("grime") >= 3) {
-    for (let k = 0; k < 2; k++) c.put(14 + (tick + k * 3) % 5, 8 + (tick + k) % 2, ".");
-  }
-  if (!inBed) person(c, pose, tick, lvl);
+  const ink = Math.round(prog * 8);
+  spr(c, 26, 14, [
+    "__________________________",
+    "|                        |",
+    "|_____|            |_____|"
+  ], true);
+  spr(c, 27, 11, [" _ ", "/_\\", " | "], true);
+  if (night && !inBed) spr(c, 26, 13, ["'  '"]);
+  c.put(32, 14, "[" + "~".repeat(ink) + " ".repeat(8 - ink) + "]");
+  const pct = `\u043B\u0438\u0441\u0442 ${Math.round(prog * 100)}%`;
+  c.put(39 - Math.floor(pct.length / 2) + 1, 15, pct);
+  if (!inBed) person(c, pose, tick);
+  const thought = thoughtOf(ms, pose);
+  if (thought) bubble(c, thought, inBed);
   return c.toString();
 }
-function person(c, pose, t, lvl) {
-  let x = 19;
-  let y = 6;
-  if (pose === "panic") x += [0, 1, 2, 1, 0, -1, -2, -1][t % 8];
-  if (pose === "happy" && t % 4 >= 2) y -= 1;
-  const blink = t % 13 === 0;
-  const face = pose === "write" ? t % 2 ? "( o.o)" : "( -.o)" : pose === "panic" ? "( O_O)" : pose === "sick" ? "( @.@)" : pose === "sad" ? "( ;_;)" : pose === "happy" ? "( ^o^)" : blink ? "( -.-)" : lvl("hunger") >= 3 ? "( >.<)" : t % 12 < 6 ? "( o.o)" : "(o.o )";
-  c.put(19, 9, "[____]");
-  c.put(19, 10, "|    |");
-  c.put(x + 1, y, ".--.");
-  if (pose === "happy") c.put(x - 1, y + 1, "\\" + face + "/");
-  else c.put(x, y + 1, face);
-  if (pose === "write") c.put(x, y + 2, "/|  |\\" + (t % 2 ? "__~" : "_~_"));
-  else if (pose === "happy") c.put(x, y + 2, " |  | ");
-  else if (pose === "sad" || pose === "sick") c.put(x, y + 2, " |  | ");
-  else c.put(x, y + 2, "/|  |\\");
-  c.put(x + 1, y + 3, "|__|");
-  if (pose === "panic" || pose === "happy") c.put(x + 1, y + 4, "/  \\");
-  if (pose === "write" && t % 3 === 0) c.put(33 + t % 4, 6, "'");
-  if (pose === "panic") {
-    c.put(x + 3, y - 1, t % 2 ? "!" : " ");
-    c.put(x + 6, y + 1, t % 2 ? "'" : " ");
-  }
-  if (pose === "sick") {
-    c.put(x + 2 + t % 2, y - 1 - t % 2, "~");
-    c.put(25, 10, "\\_/");
-  }
-  if (pose === "sad") {
-    const ty = y + 2 + t % 3;
-    c.put(x + 2, ty, ",");
-  }
-  if (pose === "idle" && t % 20 < 8) {
-    const thought = lvl("hunger") >= 2 ? "(\u0435\u0434\u044B \u0431\u044B\u2026)" : lvl("boredom") >= 2 ? "(\u0441\u043A\u0443\u0447\u043D\u043E\u2026)" : lvl("lonely") >= 2 ? "(\u043E\u0434\u0438\u043D\u2026)" : lvl("grime") >= 2 ? "(\u0431\u0430\u0440\u0434\u0430\u043A\u2026)" : "";
-    if (thought) c.put(26, 5, thought);
+function bubble(c, text, fromBed) {
+  const lines = wrap(text, 22);
+  const width = Math.max(...lines.map((l) => l.length)) + 4;
+  const box = [
+    "." + "-".repeat(width - 2) + ".",
+    ...lines.map((l) => "( " + l.padEnd(width - 4) + " )"),
+    "'" + "-".repeat(width - 2) + "'"
+  ];
+  const bx = fromBed ? 26 : Math.min(RW - 2 - width, 47);
+  const by = fromBed ? 8 : 8;
+  box.forEach((l, i) => c.put(bx, by + i, l));
+  if (fromBed) {
+    c.put(bx - 2, by + box.length - 1, "o");
+    c.put(bx - 4, by + box.length, "o");
+  } else {
+    c.put(bx - 2, by + 2, "o");
+    c.put(bx - 3, by + 3, "o");
   }
 }
-function grave(c, s, t) {
-  for (let x = 0; x < RW; x++) for (let y = 0; y < 4; y++) if (noise(x, y, Math.floor(t / 4)) > 0.95) c.put(x, y, ".");
-  c.put(38, 1, "(");
-  const cx = Math.floor(RW / 2);
-  const name = s.name.slice(0, 11);
-  const days = daysAlive(s, s.dead.at);
-  const lines = ["R.I.P.", name, `${days} ${pluralRu(days, ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"])}`, `\u043E\u0442 ${s.dead.cause}`];
-  c.put(cx - 7, 2, " _____________");
-  c.put(cx - 7, 3, "/             \\");
-  for (let i = 0; i < lines.length; i++) {
-    const txt = lines[i].slice(0, 13);
-    const left = Math.floor((13 - txt.length) / 2);
-    c.put(cx - 7, 4 + i, "|" + " ".repeat(left) + txt + " ".repeat(13 - txt.length - left) + "|");
+function person(c, pose, t) {
+  let x = 31;
+  const y = 6;
+  if (pose === "panic") x += [0, 1, 0, -1][t % 4];
+  const hop = 0;
+  const blink = t % 13 === 0;
+  const [eyes, mouth] = pose === "write" ? ["v    v", " ---- "] : pose === "panic" ? ["O    O", "  {}  "] : pose === "sick" ? ["@    @", " ~~~~ "] : pose === "sad" ? ["T    T", " .--. "] : pose === "happy" ? ["^    ^", " \\__/ "] : pose === "tired" ? t % 6 < 3 ? ["=    =", "  __  "] : ["-    o", "  __  "] : pose === "hungry" ? ["o    o", "  ~~  "] : blink ? ["-    -", "  __  "] : ["o    o", "  __  "];
+  spr(c, x - 2, y + hop, [
+    "   .------.   ",
+    "  /        \\  ",
+    ` |  ${eyes}  | `,
+    ` |  ${mouth}  | `,
+    "  \\        /  ",
+    "   '-.__.-'   "
+  ], true);
+  spr(c, x - 1, 12, ["  _|    |_  ", " /        \\ "]);
+  if (pose === "happy") {
+    const up = t % 4 < 2;
+    c.put(x - 5, y + (up ? 1 : 2), "\\o");
+    c.put(x + 12, y + (up ? 1 : 2), "o/");
+  } else if (pose === "panic") {
+    c.put(x - 4, y + 2, "\\o");
+    c.put(x + 11, y + 2, "o/");
+    if (t % 2) {
+      c.put(x - 5, y, "!");
+      c.put(x + 14, y, "!");
+      c.put(x + 13, y + 4, "'");
+      c.put(x - 5, y + 5, "'");
+    }
+  } else if (pose === "write") {
+    c.put(x - 2, 14, "o");
+    const px = 33 + t % 7;
+    c.put(px, 13, "o/");
+    if (t % 2) c.put(px + 2 + t % 2, 12, "'");
+  } else {
+    c.put(x - 2, 14, "o");
+    c.put(x + 11, 14, "o");
   }
-  c.put(cx - 7, 8, "|_____________|");
+  if (pose === "sad") {
+    if (t % 3 < 2) c.put(x + 2, y + 3 + t % 3, "'");
+    if ((t + 1) % 3 < 2) c.put(x + 7, y + 3 + (t + 1) % 3, "'");
+  }
+  if (pose === "sick") {
+    c.put(x - 4, y + 2 + t % 2, "~");
+    c.put(x + 13, y + 3 - t % 2, "~");
+  }
+  if (pose === "tired" && t % 8 < 4) c.put(x + 12, y, "z");
+  if (pose === "hungry" && t % 6 < 3) c.put(x + 12, 12, "\u0443\u0440\u0440~");
+}
+function grave(c, s, t) {
+  for (let x = 0; x < RW; x++) for (let y = 0; y < 7; y++) if (noise(x, y, Math.floor(t / 4)) > 0.96) c.put(x, y, ".");
+  spr(c, 58, 1, [" _", "(", " -"]);
+  const cx = Math.floor(RW / 2);
+  const name = s.name.slice(0, 17);
+  const days = daysAlive(s, s.dead.at);
+  const lines = ["", "R . I . P .", "", name, "", `\u043F\u0440\u043E\u0436\u0438\u043B ${days} ${pluralRu(days, ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"])}`, `\u0443\u043C\u0435\u0440 \u043E\u0442 ${s.dead.cause}`, `\u0441\u044A\u0435\u043B ${Math.round(s.eaten)} ${pluralRu(Math.round(s.eaten), ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}`.slice(0, 19), ""];
+  const W2 = 21;
+  c.put(cx - 11, 3, "  " + "_".repeat(W2 - 2));
+  c.put(cx - 11, 4, " /" + " ".repeat(W2 - 2) + "\\");
+  for (let i = 0; i < lines.length; i++) {
+    const txt = lines[i].slice(0, W2 - 2);
+    const left = Math.floor((W2 - txt.length) / 2);
+    c.put(cx - 11, 5 + i, "|" + " ".repeat(left) + txt + " ".repeat(W2 - txt.length - left) + "|");
+  }
+  c.put(cx - 11, 14, "|" + "_".repeat(W2) + "|");
   let grass = "";
-  for (let x = 0; x < RW; x++) grass += noise(x, 9, Math.floor(t / 6)) > 0.5 ? "," : noise(x, 9, 1) > 0.6 ? "'" : "_";
-  c.put(0, 9, grass);
-  c.put(cx - 7, 9, "|_____________|");
-  for (let y = 10; y < RH; y++) {
+  for (let x = 0; x < RW; x++) grass += noise(x, 15, Math.floor(t / 6)) > 0.5 ? "," : noise(x, 15, 1) > 0.6 ? "'" : "_";
+  c.put(0, 15, grass);
+  c.put(cx - 12, 15, "/" + "_".repeat(W2 + 1) + "\\");
+  for (let y = 16; y < RH; y++) {
     let soil = "";
-    for (let x = 0; x < RW; x++) soil += noise(x, y, 3) > 0.8 ? "." : " ";
+    for (let x = 0; x < RW; x++) soil += noise(x, y, 3) > 0.82 ? "." : " ";
     c.put(0, y, soil);
   }
-  c.put(4, 8, "\\|/");
-  c.put(RW - 8, 8, "\\|/");
+  spr(c, 6, 12, ["\\ | /", " \\|/", "  |"]);
+  spr(c, RW - 12, 12, ["\\ | /", " \\|/", "  |"]);
+  spr(c, 14, 13, [" @ ", "\\|/"]);
   return c.toString();
 }
 
@@ -2071,9 +2188,23 @@ function renderLife(body, m) {
     return;
   }
   const now = Date.now();
-  const wrap = body.createDiv({ cls: "fh-life" });
-  const main = wrap.createDiv({ cls: "fh-life-main" });
-  const room = main.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
+  const wrap2 = body.createDiv({ cls: "fh-life" });
+  const stage = wrap2.createDiv({ cls: "fh-life-stage" });
+  const room = stage.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
+  const w = m.writeInfo();
+  const legend = stage.createDiv({ cls: "fh-life-legend" });
+  const item = (what, means) => {
+    const li = legend.createSpan({ cls: "fh-life-legend-item" });
+    li.createSpan({ cls: "fh-life-legend-what", text: what });
+    li.createSpan({ text: ` \u2014 ${means}` });
+  };
+  item("\u043A\u043D\u0438\u0433\u0438 \u043D\u0430 \u043F\u043E\u043B\u043A\u0435", `\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 (${fmt2(s.env.notes)})`);
+  item("\u0431\u0443\u043C\u0430\u0436\u043A\u0438 \u0443 \u043C\u0443\u0441\u043E\u0440\u043A\u0438", `\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432 \u043A\u043E\u0440\u043D\u0435, \u043D\u0435 \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B (${fmt2(s.env.rootNotes)})`);
+  item("\u043B\u0438\u0441\u0442 \u043D\u0430 \u0441\u0442\u043E\u043B\u0435", w.goal > 0 ? `\u0441\u043B\u043E\u0432\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)} \u0438\u0437 ${fmt2(w.goal)})` : `\u0441\u043B\u043E\u0432\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F (${fmt2(w.today)})`);
+  item("\u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C", "\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0434\u043D\u0435\u0439 \u0436\u0438\u0432\u0451\u0442");
+  item("\u043E\u0431\u043B\u0430\u0447\u043A\u043E", "\u043E \u0447\u0451\u043C \u0434\u0443\u043C\u0430\u0435\u0442: \u0433\u043B\u0430\u0432\u043D\u0430\u044F \u043F\u0440\u043E\u0431\u043B\u0435\u043C\u0430");
+  item("\u043F\u0430\u0443\u0442\u0438\u043D\u0430", "\u0434\u0432\u0430 \u0434\u043D\u044F \u0431\u0435\u0437 \u0437\u0430\u043F\u0438\u0441\u0435\u0439");
+  const main = wrap2.createDiv({ cls: "fh-life-main" });
   const head = main.createDiv({ cls: "fh-life-head" });
   head.createSpan({ cls: "fh-life-name", text: s.name.toUpperCase() });
   const status = head.createSpan({ cls: "fh-life-status" });
@@ -2086,18 +2217,18 @@ function renderLife(body, m) {
   hpRow.createSpan({ cls: "fh-term-meter-label", text: "\u0417\u0414\u0420" });
   const hpFill = hpRow.createDiv({ cls: "fh-term-meter-bar" }).createDiv({ cls: "fh-term-meter-fill" });
   const hpText = hpRow.createSpan({ cls: "fh-term-meter-text" });
-  const side = wrap.createDiv({ cls: "fh-life-side" });
+  const side = wrap2.createDiv({ cls: "fh-life-side" });
   side.createDiv({ cls: "fh-term-h", text: "\u0421\u041E\u0421\u0422\u041E\u042F\u041D\u0418\u0415" });
   const list = side.createDiv({ cls: "fh-life-moodles" });
   const info = side.createDiv({ cls: "fh-term-info fh-life-info" });
   new LifePanel(m, room, status, hpFill, hpText, list, info);
   if (s.dead) {
-    const box = wrap.createDiv({ cls: "fh-life-dead" });
+    const box = wrap2.createDiv({ cls: "fh-life-dead" });
     box.createDiv({ text: `${s.name} \u043F\u0440\u043E\u0436\u0438\u043B ${days} ${pluralRu(days, ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"])} \u0438 \u0441\u044A\u0435\u043B ${fmt2(s.eaten)} ${pluralRu(Math.round(s.eaten), ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}.` });
     const again = box.createEl("button", { cls: "fh-term-action", text: "\u25B6 \u041D\u041E\u0412\u042B\u0419 \u0416\u0418\u041B\u0415\u0426" });
     again.addEventListener("click", () => m.reset());
   }
-  const bottom = wrap.createDiv({ cls: "fh-life-bottom" });
+  const bottom = wrap2.createDiv({ cls: "fh-life-bottom" });
   const traits = bottom.createDiv({ cls: "fh-life-block" });
   traits.createDiv({ cls: "fh-term-h", text: "\u0427\u0415\u0420\u0422\u042B" });
   const chips = traits.createDiv({ cls: "fh-life-traits" });
@@ -5103,16 +5234,16 @@ var GraphFx = class {
         R = modules.barrierRadius(pts.length, dists);
         void dists;
       };
-      const bubble = this.plugin.graphTree.bubbleOf(e.def.id);
-      if (bubble) {
-        const pts2 = circlePoints({ x: bubble.x, y: bubble.y }, bubble.R, 48);
-        const target = polarRadii(pts2, { x: bubble.x, y: bubble.y }, MOD_RAYS);
+      const bubble2 = this.plugin.graphTree.bubbleOf(e.def.id);
+      if (bubble2) {
+        const pts2 = circlePoints({ x: bubble2.x, y: bubble2.y }, bubble2.R, 48);
+        const target = polarRadii(pts2, { x: bubble2.x, y: bubble2.y }, MOD_RAYS);
         if (!st) {
-          st = { cx: bubble.x, cy: bubble.y, radii: target, born: now, last: now };
+          st = { cx: bubble2.x, cy: bubble2.y, radii: target, born: now, last: now };
           layer.modState.set(e.def.id, st);
         } else {
-          st.cx = bubble.x;
-          st.cy = bubble.y;
+          st.cx = bubble2.x;
+          st.cy = bubble2.y;
           st.radii = target;
         }
         st.last = now;

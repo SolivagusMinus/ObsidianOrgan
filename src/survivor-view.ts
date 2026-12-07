@@ -235,8 +235,24 @@ export function renderLife(body: HTMLElement, m: SurvivorManager) {
 	const now = Date.now();
 	const wrap = body.createDiv({ cls: "fh-life" });
 
+	// The room spans the whole tab; a legend explains what's in it.
+	const stage = wrap.createDiv({ cls: "fh-life-stage" });
+	const room = stage.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
+	const w = m.writeInfo();
+	const legend = stage.createDiv({ cls: "fh-life-legend" });
+	const item = (what: string, means: string) => {
+		const li = legend.createSpan({ cls: "fh-life-legend-item" });
+		li.createSpan({ cls: "fh-life-legend-what", text: what });
+		li.createSpan({ text: ` — ${means}` });
+	};
+	item("книги на полке", `заметки в хранилище (${fmt(s.env.notes)})`);
+	item("бумажки у мусорки", `заметки в корне, не разложены (${fmt(s.env.rootNotes)})`);
+	item("лист на столе", w.goal > 0 ? `слова сегодня (${fmt(w.today)} из ${fmt(w.goal)})` : `слова сегодня (${fmt(w.today)})`);
+	item("календарь", "сколько дней живёт");
+	item("облачко", "о чём думает: главная проблема");
+	item("паутина", "два дня без записей");
+
 	const main = wrap.createDiv({ cls: "fh-life-main" });
-	const room = main.createEl("pre", { cls: "fh-life-room", attr: { "aria-hidden": "true" } });
 	const head = main.createDiv({ cls: "fh-life-head" });
 	head.createSpan({ cls: "fh-life-name", text: s.name.toUpperCase() });
 	const status = head.createSpan({ cls: "fh-life-status" });

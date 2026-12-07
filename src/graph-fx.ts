@@ -61,7 +61,20 @@ interface Lists {
 	hubDepth: number[];
 	hubLinks: FxLink[];
 	hubLinkDepth: number[];
+	/** Per hub / hub link: a stable fraction 0..1 that spreads pulses over time. */
+	hubOffset: number[];
+	hubLinkOffset: number[];
 	byId: Map<string, FxNode>;
+}
+
+/** Stable 0..1 for a string (FNV-1a). */
+function hashUnit(s: string): number {
+	let h = 2166136261;
+	for (let i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return (h >>> 0) / 4294967296;
 }
 
 /** A module's member nodes in one graph. */
@@ -114,15 +127,20 @@ interface Burst {
 	start: number;
 }
 
-const TRAVEL = 0.9; // seconds for a pulse to cross one link
-const LINGER = 0.35; // seconds a ray stays visible after arriving
-const RING = 1.4; // seconds a ring lives
+const TRAVEL = 1.5; // seconds for a pulse to cross one link
+const LINGER = 0.8; // seconds a ray fades out after arriving
+const RING = 2.4; // seconds a ring lives
 
 /** Limits per quality level: [low, medium, high]. */
 const MAX_RAYS = [60, 180, 400];
 const MAX_FLOW = [250, 700, 1500];
-/** Canvas resolution cap. Effects are soft glows, so a lower resolution is barely visible but much cheaper. */
-const DPR_CAP = [0.75, 1, 1.5];
+/**
+ * Canvas resolution cap. Fixed per device: switching it with the quality
+ * level made the whole overlay visibly jump in sharpness.
+ */
+const DPR_CAP = Platform.isMobile ? 1 : 1.5;
+/** How much of the pulse interval hub pulses are spread over (0 = all at once). */
+const SPREAD = 0.85;
 
 function parseHex(hex: string): [number, number, number] {
 	const h = hex.replace("#", "");
@@ -133,6 +151,7 @@ function parseHex(hex: string): [number, number, number] {
 }
 
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+const smooth = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 export class GraphFx {
 	private layers = new Map<FxRenderer, Layer>();
@@ -305,7 +324,8 @@ export class GraphFx {
 	 */
 	private adapt(cost: number, now: number) {
 		this.costEma = this.costEma * 0.9 + cost * 0.1;
-		if (now - this.lastQualityChange < 1500) return;
+		// Rarely: every change of detail is a visible step.
+		if (now - this.lastQualityChange < 5000) return;
 		if ((this.costEma > 6 || this.fpsEma < 50) && this.quality > 0) {
 			this.quality = (this.quality - 1) as Quality;
 			this.lastQualityChange = now;
@@ -369,13 +389,16 @@ export class GraphFx {
 		}
 		const hubLinks: FxLink[] = [];
 		const hubLinkDepth: number[] = [];
+		const hubLinkOffset: number[] = [];
 		for (const link of links ?? []) {
 			const d = hubs.get(link.source.id);
 			if (d !== undefined) {
 				hubLinks.push(link);
 				hubLinkDepth.push(d);
+				hubLinkOffset.push(hashUnit(link.source.id));
 			}
 		}
+		const hubOffset = hubNodes.map((n) => hashUnit(n.id));
 		layer.lists = {
 			nodesRef: nodes,
 			linksRef: links,
@@ -386,6 +409,8 @@ export class GraphFx {
 			hubDepth,
 			hubLinks,
 			hubLinkDepth,
+			hubOffset,
+			hubLinkOffset,
 			byId,
 		};
 		return layer.lists;
@@ -423,6 +448,155 @@ export class GraphFx {
 		for (const id of [...layer.modState.keys()]) if (!alive.has(id)) layer.modState.delete(id);
 		layer.mods = { version: modules.version, defsRef: defs, defsKey: key, listsRef: lists, entries };
 		return layer.mods;
+	}
+
+	// ------------------------------------------------------------- nebula
+
+	private fog: HTMLCanvasElement | null = null;
+	private fogCtx: CanvasRenderingContext2D | null = null;
+	private puff: HTMLCanvasElement | null = null;
+	/** Smoothed label anchors (graph units) and first appearance, per module. */
+	private nebula = new Map<string, { x: number; y: number; born: number; last: number }>();
+
+	private puffSprite(): HTMLCanvasElement {
+		if (this.puff) return this.puff;
+		const c = document.createElement("canvas");
+		c.width = c.height = 64;
+		const g = c.getContext("2d");
+		if (g) {
+			const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+			grad.addColorStop(0, "rgba(255,255,255,1)");
+			grad.addColorStop(0.45, "rgba(255,255,255,0.75)");
+			grad.addColorStop(0.75, "rgba(255,255,255,0.25)");
+			grad.addColorStop(1, "rgba(255,255,255,0)");
+			g.fillStyle = grad;
+			g.fillRect(0, 0, 64, 64);
+		}
+		this.puff = c;
+		return c;
+	}
+
+	/**
+	 * Modules as nebulae: every note of a module breathes out a soft puff of
+	 * the module's colour; puffs merge into one cloud that follows the notes
+	 * exactly, frame by frame (no barrier chasing them, nothing holding them).
+	 * A parent module is a wide faint haze, its sub-modules denser cores.
+	 */
+	private drawNebula(
+		ctx: CanvasRenderingContext2D,
+		layer: Layer,
+		mods: ModCache,
+		v: { S: number; ox: number; oy: number; w: number; h: number; t: number; now: number },
+	) {
+		const s = this.plugin.settings;
+		const { S, ox, oy, w, h, t, now } = v;
+		const F = 0.25; // the cloud is drawn at quarter resolution: it is all soft anyway
+		const fw = Math.max(1, Math.ceil(w * F));
+		const fh = Math.max(1, Math.ceil(h * F));
+		if (!this.fog) {
+			this.fog = document.createElement("canvas");
+			this.fogCtx = this.fog.getContext("2d");
+		}
+		const fog = this.fog;
+		const fc = this.fogCtx;
+		if (!fc) return;
+		if (fog.width !== fw || fog.height !== fh) {
+			fog.width = fw;
+			fog.height = fh;
+		}
+		const puff = this.puffSprite();
+		const unit = this.plugin.modules.unit * s.moduleSize;
+		const animate = s.animations && s.moduleAnimate;
+		const hasKids = new Set(mods.entries.map((e) => e.parent).filter((x): x is string => !!x));
+		const labels: { x: number; y: number; w: number; h: number }[] = [];
+		const alive = new Set<string>();
+		ctx.save();
+		ctx.imageSmoothingEnabled = true;
+		mods.entries.forEach((e, idx) => {
+			alive.add(e.def.id);
+			const parent = hasKids.has(e.def.id);
+			// Puff size on screen: grows with zoom, but stays readable when zoomed out.
+			const world = unit * (parent ? 0.95 : 0.6) * Math.pow(0.85, e.depth);
+			const rS = Math.min(parent ? 420 : 260, Math.max(parent ? 34 : 22, world * S));
+			const r = rS * F;
+			fc.globalCompositeOperation = "source-over";
+			fc.clearRect(0, 0, fw, fh);
+			fc.globalAlpha = parent ? 0.35 : 0.5;
+			let sx = 0;
+			let sy = 0;
+			let top = Infinity;
+			let count = 0;
+			for (const n of e.nodes) {
+				if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) continue;
+				sx += n.x;
+				sy += n.y;
+				if (n.y < top) top = n.y;
+				count++;
+				const x = (n.x * S + ox) * F;
+				const y = (n.y * S + oy) * F;
+				if (x < -r || y < -r || x > fw + r || y > fh + r) continue;
+				fc.drawImage(puff, x - r, y - r, r * 2, r * 2);
+			}
+			if (!count) return;
+			// Tint the merged puffs with the module's colour.
+			fc.globalAlpha = 1;
+			fc.globalCompositeOperation = "source-in";
+			fc.fillStyle = e.colorFn(1);
+			fc.fillRect(0, 0, fw, fh);
+			fc.globalCompositeOperation = "source-over";
+
+			// Smoothed label anchor (in graph units, so panning never lags).
+			const cx = sx / count;
+			let st = this.nebula.get(e.def.id);
+			if (!st) {
+				st = { x: cx, y: top, born: now, last: now };
+				this.nebula.set(e.def.id, st);
+			} else {
+				const k = 1 - Math.exp(-Math.min(100, now - st.last) / 260);
+				st.x += (cx - st.x) * k;
+				st.y += (top - st.y) * k;
+				st.last = now;
+			}
+			const fade = s.animations ? smooth((now - st.born) / 900) : 1;
+			const breathe = animate ? 0.93 + 0.07 * Math.sin(t * 0.45 + idx * 1.7) : 1;
+			ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6);
+			ctx.drawImage(fog, 0, 0, fw, fh, 0, 0, fw / F, fh / F);
+
+			if (s.moduleLabels && fade > 0.05) {
+				const label = `${e.def.name} · ${e.nodes.length}`;
+				ctx.globalAlpha = fade;
+				ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
+				const tw = ctx.measureText(label).width;
+				const lx = Math.min(Math.max(st.x * S + ox - tw / 2, 4), w - tw - 4);
+				let ly = Math.max(st.y * S + oy - rS * 0.55, 16);
+				if (ly > h + 20 || st.x * S + ox < -200 || st.x * S + ox > w + 200) return;
+				const hit = (y: number) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
+				for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
+				labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
+				// Pill with a dot in the module's colour.
+				ctx.fillStyle = "rgba(0,0,0,0.45)";
+				const px = lx - 14;
+				const pw = tw + 22;
+				ctx.beginPath();
+				const rr = 9;
+				ctx.moveTo(px + rr, ly - 13);
+				ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
+				ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
+				ctx.arcTo(px, ly + 5, px, ly - 13, rr);
+				ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
+				ctx.closePath();
+				ctx.fill();
+				ctx.fillStyle = e.colorFn(1);
+				ctx.beginPath();
+				ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.fillStyle = e.colorFn(0.95);
+				ctx.fillText(label, lx, ly);
+			}
+		});
+		ctx.restore();
+		for (const id of [...this.nebula.keys()]) if (!alive.has(id)) this.nebula.delete(id);
+		void layer;
 	}
 
 	/** Moves the barrier's radii towards the current outline of its notes. */
@@ -594,8 +768,6 @@ export class GraphFx {
 		const q = this.quality;
 
 		// Is anything visible this frame? Pulse-only setups are idle most of the time.
-		const maxDepth = lists.hubDepth.length ? Math.max(...lists.hubDepth) : 1;
-		const pulseWindow = (maxDepth - 1) * (s.fxWave ? TRAVEL : 0) + Math.max(RING, TRAVEL + LINGER);
 		const fxOn = this.effectsOn;
 		const modsOn = this.modulesOn;
 		const busy =
@@ -606,7 +778,7 @@ export class GraphFx {
 			s.linkFlow !== "off" ||
 			(s.fxWave && s.rayMode === "constant") ||
 			this.bursts.length > 0 ||
-			((s.fxRing || s.fxWave) && phase < pulseWindow)));
+			((s.fxRing || s.fxWave) && lists.hubNodes.length > 0)));
 		if (!busy) {
 			if (layer.dirty) {
 				ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -616,7 +788,7 @@ export class GraphFx {
 			return;
 		}
 
-		const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP[q]);
+		const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
 		const cw = Math.round(w * dpr);
 		const ch = Math.round(h * dpr);
 		if (canvas.width !== cw || canvas.height !== ch) {
@@ -643,10 +815,21 @@ export class GraphFx {
 		const visible = (x: number, y: number) => x > -PAD && y > -PAD && x < w + PAD && y < h + PAD;
 		const segVisible = (ax: number, ay: number, bx: number, by: number) =>
 			!((ax < -PAD && bx < -PAD) || (ay < -PAD && by < -PAD) || (ax > w + PAD && bx > w + PAD) || (ay > h + PAD && by > h + PAD));
-		const emitAt = (depth: number) => (depth - 1) * (s.fxWave ? TRAVEL : 0);
+		// Each hub pulses at its own moment (spread over the interval), and the
+		// wave still travels down the levels: a calm, continuous shimmer instead
+		// of the whole graph flashing at once.
+		const emitAt = (depth: number, off: number) => off * interval * SPREAD + (depth - 1) * (s.fxWave ? TRAVEL * 0.6 : 0);
+		const ageOf = (depth: number, off: number) => {
+			let a = phase - emitAt(depth, off);
+			while (a < 0) a += interval;
+			return a % interval;
+		};
 
-		// ---- modules: barriers around groups of notes (drawn underneath everything)
-		if (modsOn) {
+		// ---- modules: soft clouds (nebula) or barriers (outline), under everything
+		if (modsOn && s.moduleLook !== "outline") {
+			layer.frame++;
+			this.drawNebula(ctx, layer, this.modEntries(layer, lists), { S, ox, oy, w, h, t, now });
+		} else if (modsOn) {
 			layer.frame++;
 			const mods = this.modEntries(layer, lists);
 			const animate = s.moduleAnimate && s.animations;
@@ -790,7 +973,7 @@ export class GraphFx {
 
 		// ---- breathing glow (cached sprite)
 		if (s.fxGlow && this.glowSprite) {
-			ctx.globalAlpha = 0.3 + 0.2 * Math.sin((t * Math.PI * 2) / 2.6);
+			ctx.globalAlpha = 0.26 + 0.08 * Math.sin((t * Math.PI * 2) / 6);
 			for (const n of lists.hubNodes) {
 				const x = X(n);
 				const y = Y(n);
@@ -804,18 +987,21 @@ export class GraphFx {
 		// ---- pulse rings
 		if (s.fxRing) {
 			for (let i = 0; i < lists.hubNodes.length; i++) {
-				const age = phase - emitAt(lists.hubDepth[i]);
-				if (age < 0 || age > RING) continue;
+				const age = ageOf(lists.hubDepth[i], lists.hubOffset[i]);
+				if (age > RING) continue;
 				const n = lists.hubNodes[i];
 				const x = X(n);
 				const y = Y(n);
 				if (!visible(x, y)) continue;
 				const k = age / RING;
+				const e = 1 - Math.pow(1 - k, 3); // fast start, slow settle
 				const base = radius(n);
+				// Fades in over the first moments, then out: no hard flash.
+				const a = smooth(k / 0.12) * Math.pow(1 - k, 2) * 0.55;
 				ctx.beginPath();
-				ctx.arc(x, y, base + 4 + k * (28 + base * 1.5), 0, Math.PI * 2);
-				ctx.strokeStyle = color((1 - k) * 0.85);
-				ctx.lineWidth = 2.5 * (1 - k) + 0.6;
+				ctx.arc(x, y, base + 3 + e * (24 + base * 1.3), 0, Math.PI * 2);
+				ctx.strokeStyle = color(a);
+				ctx.lineWidth = 1.6 * (1 - k) + 0.5;
 				ctx.stroke();
 			}
 		}
@@ -831,10 +1017,10 @@ export class GraphFx {
 				let head = 1;
 				let alpha = 1;
 				if (!constant) {
-					const age = phase - emitAt(lists.hubLinkDepth[i]);
-					if (age < 0 || age > TRAVEL + LINGER) continue;
+					const age = ageOf(lists.hubLinkDepth[i], lists.hubLinkOffset[i]);
+					if (age > TRAVEL + LINGER) continue;
 					head = easeInOut(Math.min(1, age / TRAVEL));
-					alpha = age <= TRAVEL ? 1 : 1 - (age - TRAVEL) / LINGER;
+					alpha = smooth(age / 0.25) * (age <= TRAVEL ? 1 : 1 - smooth((age - TRAVEL) / LINGER)) * 0.85;
 				}
 				const l = lists.hubLinks[i];
 				a.x = X(l.source);

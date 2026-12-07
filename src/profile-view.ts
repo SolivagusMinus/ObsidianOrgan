@@ -444,13 +444,41 @@ class TerminalModal extends Modal {
 		this.scope.register([], "e", key(() => this.card?.step(1)));
 		this.scope.register([], "q", key(() => this.card?.step(-1)));
 		TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), key(() => this.card?.go(tab))));
-		if (this.manager.plugin.settings.ownerMonitor && Platform.isDesktopApp && this.modalEl.requestFullscreen) {
+		// The terminal has its own "✕ ВЫХОД": drop Obsidian's close cross.
+		this.containerEl.querySelectorAll(".modal-close-button").forEach((el) => el.remove());
+		// Windows opened from the terminal (add a workout, weigh in, menus,
+		// notices) are moved inside it: in full-monitor mode only the terminal
+		// itself is drawn, so anything outside would stay hidden until it closes.
+		this.observer = new MutationObserver((records) => {
+			for (const rec of records) rec.addedNodes.forEach((n) => this.adopt(n));
+		});
+		this.observer.observe(document.body, { childList: true });
+		document.body.querySelectorAll(":scope > .notice-container").forEach((n) => this.adopt(n));
+		if (this.manager.plugin.settings.ownerMonitor && Platform.isDesktopApp && this.containerEl.requestFullscreen) {
 			this.monitor = true;
-			this.modalEl.requestFullscreen().catch(() => (this.monitor = false));
+			this.containerEl.requestFullscreen().catch(() => (this.monitor = false));
+		}
+	}
+
+	private observer: MutationObserver | null = null;
+	private moved: HTMLElement[] = [];
+
+	private adopt(n: Node) {
+		if (!(n instanceof HTMLElement) || n === this.containerEl) return;
+		const cls = n.classList;
+		if (cls.contains("modal-container") || cls.contains("menu") || cls.contains("suggestion-container") || cls.contains("notice-container") || cls.contains("tooltip")) {
+			this.containerEl.appendChild(n);
+			if (cls.contains("notice-container")) this.moved.push(n);
 		}
 	}
 
 	onClose() {
+		this.observer?.disconnect();
+		this.observer = null;
+		// Notices live on after the terminal: give them back to the window.
+		for (const n of this.moved) if (n.isConnected) document.body.appendChild(n);
+		this.moved = [];
+		this.containerEl.querySelectorAll(":scope > .modal-container, :scope > .menu").forEach((n) => document.body.appendChild(n));
 		this.card?.unload();
 		this.card = null;
 		this.contentEl.empty();

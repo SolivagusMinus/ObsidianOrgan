@@ -373,6 +373,14 @@ export default class FolderHubPlugin extends Plugin {
 			this.settings.moduleBubbles = false;
 			this.settings.settingsRev = 2;
 		}
+		// Migration 3 (1.22): modules live by the graph's own physics — no walls,
+		// no pinned anchors after a sort — and are drawn as soft clouds.
+		if ((settings.settingsRev ?? 0) < 3) {
+			this.settings.moduleSolid = false;
+			this.settings.afterSort = "all";
+			this.settings.moduleLook = "nebula";
+			this.settings.settingsRev = 3;
+		}
 		// 1.13 had an on/off switch for opening the owner page at start-up.
 		if (settings.ownerStart === undefined && (raw as { ownerOpenOnStart?: boolean }).ownerOpenOnStart) this.settings.ownerStart = "page";
 		delete (this.settings as { ownerOpenOnStart?: boolean }).ownerOpenOnStart;

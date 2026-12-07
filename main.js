@@ -5036,6 +5036,8 @@ var TerminalModal = class extends import_obsidian9.Modal {
     this.options = options;
     this.card = null;
     this.monitor = false;
+    this.observer = null;
+    this.moved = [];
   }
   onOpen() {
     this.modalEl.addClass("fh-term-modal");
@@ -5054,12 +5056,31 @@ var TerminalModal = class extends import_obsidian9.Modal {
     this.scope.register([], "e", key2(() => this.card?.step(1)));
     this.scope.register([], "q", key2(() => this.card?.step(-1)));
     TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), key2(() => this.card?.go(tab))));
-    if (this.manager.plugin.settings.ownerMonitor && import_obsidian9.Platform.isDesktopApp && this.modalEl.requestFullscreen) {
+    this.containerEl.querySelectorAll(".modal-close-button").forEach((el) => el.remove());
+    this.observer = new MutationObserver((records) => {
+      for (const rec of records) rec.addedNodes.forEach((n) => this.adopt(n));
+    });
+    this.observer.observe(document.body, { childList: true });
+    document.body.querySelectorAll(":scope > .notice-container").forEach((n) => this.adopt(n));
+    if (this.manager.plugin.settings.ownerMonitor && import_obsidian9.Platform.isDesktopApp && this.containerEl.requestFullscreen) {
       this.monitor = true;
-      this.modalEl.requestFullscreen().catch(() => this.monitor = false);
+      this.containerEl.requestFullscreen().catch(() => this.monitor = false);
+    }
+  }
+  adopt(n) {
+    if (!(n instanceof HTMLElement) || n === this.containerEl) return;
+    const cls = n.classList;
+    if (cls.contains("modal-container") || cls.contains("menu") || cls.contains("suggestion-container") || cls.contains("notice-container") || cls.contains("tooltip")) {
+      this.containerEl.appendChild(n);
+      if (cls.contains("notice-container")) this.moved.push(n);
     }
   }
   onClose() {
+    this.observer?.disconnect();
+    this.observer = null;
+    for (const n of this.moved) if (n.isConnected) document.body.appendChild(n);
+    this.moved = [];
+    this.containerEl.querySelectorAll(":scope > .modal-container, :scope > .menu").forEach((n) => document.body.appendChild(n));
     this.card?.unload();
     this.card = null;
     this.contentEl.empty();
@@ -8932,13 +8953,22 @@ function drawLightning(ctx, a, b, len, p) {
 }
 
 // src/graph-fx.ts
+function hashUnit(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967296;
+}
 var MOD_RAYS = 120;
-var TRAVEL = 0.9;
-var LINGER = 0.35;
-var RING = 1.4;
+var TRAVEL = 1.5;
+var LINGER = 0.8;
+var RING = 2.4;
 var MAX_RAYS = [60, 180, 400];
 var MAX_FLOW = [250, 700, 1500];
-var DPR_CAP = [0.75, 1, 1.5];
+var DPR_CAP = import_obsidian12.Platform.isMobile ? 1 : 1.5;
+var SPREAD = 0.85;
 function parseHex(hex) {
   const h = hex.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
@@ -8947,6 +8977,7 @@ function parseHex(hex) {
   return [n >> 16 & 255, n >> 8 & 255, n & 255];
 }
 var easeInOut = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+var smooth = (k) => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
 var GraphFx = class {
   constructor(plugin) {
     this.plugin = plugin;
@@ -8992,6 +9023,12 @@ var GraphFx = class {
       }
       this.adapt(performance.now() - start, now);
     };
+    // ------------------------------------------------------------- nebula
+    this.fog = null;
+    this.fogCtx = null;
+    this.puff = null;
+    /** Smoothed label anchors (graph units) and first appearance, per module. */
+    this.nebula = /* @__PURE__ */ new Map();
   }
   get app() {
     return this.plugin.app;
@@ -9100,7 +9137,7 @@ var GraphFx = class {
    */
   adapt(cost, now) {
     this.costEma = this.costEma * 0.9 + cost * 0.1;
-    if (now - this.lastQualityChange < 1500) return;
+    if (now - this.lastQualityChange < 5e3) return;
     if ((this.costEma > 6 || this.fpsEma < 50) && this.quality > 0) {
       this.quality = this.quality - 1;
       this.lastQualityChange = now;
@@ -9154,13 +9191,16 @@ var GraphFx = class {
     }
     const hubLinks = [];
     const hubLinkDepth = [];
+    const hubLinkOffset = [];
     for (const link of links ?? []) {
       const d = hubs.get(link.source.id);
       if (d !== void 0) {
         hubLinks.push(link);
         hubLinkDepth.push(d);
+        hubLinkOffset.push(hashUnit(link.source.id));
       }
     }
+    const hubOffset = hubNodes.map((n) => hashUnit(n.id));
     layer.lists = {
       nodesRef: nodes,
       linksRef: links,
@@ -9171,6 +9211,8 @@ var GraphFx = class {
       hubDepth,
       hubLinks,
       hubLinkDepth,
+      hubOffset,
+      hubLinkOffset,
       byId
     };
     return layer.lists;
@@ -9203,6 +9245,134 @@ var GraphFx = class {
     for (const id of [...layer.modState.keys()]) if (!alive.has(id)) layer.modState.delete(id);
     layer.mods = { version: modules.version, defsRef: defs, defsKey: key2, listsRef: lists, entries };
     return layer.mods;
+  }
+  puffSprite() {
+    if (this.puff) return this.puff;
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    if (g) {
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(0.45, "rgba(255,255,255,0.75)");
+      grad.addColorStop(0.75, "rgba(255,255,255,0.25)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+    }
+    this.puff = c;
+    return c;
+  }
+  /**
+   * Modules as nebulae: every note of a module breathes out a soft puff of
+   * the module's colour; puffs merge into one cloud that follows the notes
+   * exactly, frame by frame (no barrier chasing them, nothing holding them).
+   * A parent module is a wide faint haze, its sub-modules denser cores.
+   */
+  drawNebula(ctx, layer, mods, v) {
+    const s = this.plugin.settings;
+    const { S, ox, oy, w, h, t, now } = v;
+    const F = 0.25;
+    const fw = Math.max(1, Math.ceil(w * F));
+    const fh = Math.max(1, Math.ceil(h * F));
+    if (!this.fog) {
+      this.fog = document.createElement("canvas");
+      this.fogCtx = this.fog.getContext("2d");
+    }
+    const fog = this.fog;
+    const fc = this.fogCtx;
+    if (!fc) return;
+    if (fog.width !== fw || fog.height !== fh) {
+      fog.width = fw;
+      fog.height = fh;
+    }
+    const puff = this.puffSprite();
+    const unit = this.plugin.modules.unit * s.moduleSize;
+    const animate = s.animations && s.moduleAnimate;
+    const hasKids = new Set(mods.entries.map((e) => e.parent).filter((x) => !!x));
+    const labels = [];
+    const alive = /* @__PURE__ */ new Set();
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    mods.entries.forEach((e, idx) => {
+      alive.add(e.def.id);
+      const parent = hasKids.has(e.def.id);
+      const world = unit * (parent ? 0.95 : 0.6) * Math.pow(0.85, e.depth);
+      const rS = Math.min(parent ? 420 : 260, Math.max(parent ? 34 : 22, world * S));
+      const r = rS * F;
+      fc.globalCompositeOperation = "source-over";
+      fc.clearRect(0, 0, fw, fh);
+      fc.globalAlpha = parent ? 0.35 : 0.5;
+      let sx = 0;
+      let sy = 0;
+      let top = Infinity;
+      let count = 0;
+      for (const n of e.nodes) {
+        if (!Number.isFinite(n.x) || !Number.isFinite(n.y)) continue;
+        sx += n.x;
+        sy += n.y;
+        if (n.y < top) top = n.y;
+        count++;
+        const x = (n.x * S + ox) * F;
+        const y = (n.y * S + oy) * F;
+        if (x < -r || y < -r || x > fw + r || y > fh + r) continue;
+        fc.drawImage(puff, x - r, y - r, r * 2, r * 2);
+      }
+      if (!count) return;
+      fc.globalAlpha = 1;
+      fc.globalCompositeOperation = "source-in";
+      fc.fillStyle = e.colorFn(1);
+      fc.fillRect(0, 0, fw, fh);
+      fc.globalCompositeOperation = "source-over";
+      const cx = sx / count;
+      let st = this.nebula.get(e.def.id);
+      if (!st) {
+        st = { x: cx, y: top, born: now, last: now };
+        this.nebula.set(e.def.id, st);
+      } else {
+        const k = 1 - Math.exp(-Math.min(100, now - st.last) / 260);
+        st.x += (cx - st.x) * k;
+        st.y += (top - st.y) * k;
+        st.last = now;
+      }
+      const fade = s.animations ? smooth((now - st.born) / 900) : 1;
+      const breathe = animate ? 0.93 + 0.07 * Math.sin(t * 0.45 + idx * 1.7) : 1;
+      ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6);
+      ctx.drawImage(fog, 0, 0, fw, fh, 0, 0, fw / F, fh / F);
+      if (s.moduleLabels && fade > 0.05) {
+        const label = `${e.def.name} \xB7 ${e.nodes.length}`;
+        ctx.globalAlpha = fade;
+        ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
+        const tw = ctx.measureText(label).width;
+        const lx = Math.min(Math.max(st.x * S + ox - tw / 2, 4), w - tw - 4);
+        let ly = Math.max(st.y * S + oy - rS * 0.55, 16);
+        if (ly > h + 20 || st.x * S + ox < -200 || st.x * S + ox > w + 200) return;
+        const hit = (y) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
+        for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
+        labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        const px = lx - 14;
+        const pw = tw + 22;
+        ctx.beginPath();
+        const rr = 9;
+        ctx.moveTo(px + rr, ly - 13);
+        ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
+        ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
+        ctx.arcTo(px, ly + 5, px, ly - 13, rr);
+        ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = e.colorFn(1);
+        ctx.beginPath();
+        ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = e.colorFn(0.95);
+        ctx.fillText(label, lx, ly);
+      }
+    });
+    ctx.restore();
+    for (const id of [...this.nebula.keys()]) if (!alive.has(id)) this.nebula.delete(id);
+    void layer;
   }
   /** Moves the barrier's radii towards the current outline of its notes. */
   stepModule(layer, e, now, kids = []) {
@@ -9345,11 +9515,9 @@ var GraphFx = class {
     const nodes = r.nodes ?? [];
     const lists = this.lists(layer, r);
     const q = this.quality;
-    const maxDepth = lists.hubDepth.length ? Math.max(...lists.hubDepth) : 1;
-    const pulseWindow = (maxDepth - 1) * (s.fxWave ? TRAVEL : 0) + Math.max(RING, TRAVEL + LINGER);
     const fxOn = this.effectsOn;
     const modsOn = this.modulesOn;
-    const busy = modsOn || fxOn && (s.fxGlow || s.fxShowFps || s.linkFlow !== "off" || s.fxWave && s.rayMode === "constant" || this.bursts.length > 0 || (s.fxRing || s.fxWave) && phase < pulseWindow);
+    const busy = modsOn || fxOn && (s.fxGlow || s.fxShowFps || s.linkFlow !== "off" || s.fxWave && s.rayMode === "constant" || this.bursts.length > 0 || (s.fxRing || s.fxWave) && lists.hubNodes.length > 0);
     if (!busy) {
       if (layer.dirty) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -9358,7 +9526,7 @@ var GraphFx = class {
       }
       return;
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP[q]);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
     const cw = Math.round(w * dpr);
     const ch = Math.round(h * dpr);
     if (canvas.width !== cw || canvas.height !== ch) {
@@ -9383,8 +9551,16 @@ var GraphFx = class {
     const PAD = 120;
     const visible = (x, y) => x > -PAD && y > -PAD && x < w + PAD && y < h + PAD;
     const segVisible = (ax, ay, bx, by) => !(ax < -PAD && bx < -PAD || ay < -PAD && by < -PAD || ax > w + PAD && bx > w + PAD || ay > h + PAD && by > h + PAD);
-    const emitAt = (depth) => (depth - 1) * (s.fxWave ? TRAVEL : 0);
-    if (modsOn) {
+    const emitAt = (depth, off) => off * interval * SPREAD + (depth - 1) * (s.fxWave ? TRAVEL * 0.6 : 0);
+    const ageOf = (depth, off) => {
+      let a = phase - emitAt(depth, off);
+      while (a < 0) a += interval;
+      return a % interval;
+    };
+    if (modsOn && s.moduleLook !== "outline") {
+      layer.frame++;
+      this.drawNebula(ctx, layer, this.modEntries(layer, lists), { S, ox, oy, w, h, t, now });
+    } else if (modsOn) {
       layer.frame++;
       const mods = this.modEntries(layer, lists);
       const animate = s.moduleAnimate && s.animations;
@@ -9505,7 +9681,7 @@ var GraphFx = class {
     }
     ctx.globalCompositeOperation = "lighter";
     if (s.fxGlow && this.glowSprite) {
-      ctx.globalAlpha = 0.3 + 0.2 * Math.sin(t * Math.PI * 2 / 2.6);
+      ctx.globalAlpha = 0.26 + 0.08 * Math.sin(t * Math.PI * 2 / 6);
       for (const n of lists.hubNodes) {
         const x = X(n);
         const y = Y(n);
@@ -9517,18 +9693,20 @@ var GraphFx = class {
     }
     if (s.fxRing) {
       for (let i = 0; i < lists.hubNodes.length; i++) {
-        const age = phase - emitAt(lists.hubDepth[i]);
-        if (age < 0 || age > RING) continue;
+        const age = ageOf(lists.hubDepth[i], lists.hubOffset[i]);
+        if (age > RING) continue;
         const n = lists.hubNodes[i];
         const x = X(n);
         const y = Y(n);
         if (!visible(x, y)) continue;
         const k = age / RING;
+        const e = 1 - Math.pow(1 - k, 3);
         const base = radius(n);
+        const a = smooth(k / 0.12) * Math.pow(1 - k, 2) * 0.55;
         ctx.beginPath();
-        ctx.arc(x, y, base + 4 + k * (28 + base * 1.5), 0, Math.PI * 2);
-        ctx.strokeStyle = color((1 - k) * 0.85);
-        ctx.lineWidth = 2.5 * (1 - k) + 0.6;
+        ctx.arc(x, y, base + 3 + e * (24 + base * 1.3), 0, Math.PI * 2);
+        ctx.strokeStyle = color(a);
+        ctx.lineWidth = 1.6 * (1 - k) + 0.5;
         ctx.stroke();
       }
     }
@@ -9542,10 +9720,10 @@ var GraphFx = class {
         let head = 1;
         let alpha = 1;
         if (!constant) {
-          const age = phase - emitAt(lists.hubLinkDepth[i]);
-          if (age < 0 || age > TRAVEL + LINGER) continue;
+          const age = ageOf(lists.hubLinkDepth[i], lists.hubLinkOffset[i]);
+          if (age > TRAVEL + LINGER) continue;
           head = easeInOut(Math.min(1, age / TRAVEL));
-          alpha = age <= TRAVEL ? 1 : 1 - (age - TRAVEL) / LINGER;
+          alpha = smooth(age / 0.25) * (age <= TRAVEL ? 1 : 1 - smooth((age - TRAVEL) / LINGER)) * 0.85;
         }
         const l = lists.hubLinks[i];
         a.x = X(l.source);
@@ -10045,7 +10223,7 @@ var DEFAULT_SETTINGS = {
   dailyFormat: "",
   dailyTemplate: "",
   layoutMode: "button",
-  afterSort: "anchors",
+  afterSort: "all",
   sortOnOpen: true,
   skillTreeEnabled: true,
   skillTreeStyle: "radial",
@@ -10095,13 +10273,14 @@ var DEFAULT_SETTINGS = {
   respectReducedMotion: false,
   modulesEnabled: true,
   modules: [],
+  moduleLook: "nebula",
   moduleShape: "cloud",
   moduleLine: "zigzag",
   moduleLineWidth: 1,
-  moduleSolid: true,
+  moduleSolid: false,
   moduleBubbles: false,
   moduleFloat: 0.25,
-  settingsRev: 2,
+  settingsRev: 3,
   moduleSize: 1,
   moduleFill: true,
   moduleLabels: true,
@@ -10475,7 +10654,7 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
       new import_obsidian14.Setting(containerEl).setName("\u041F\u043E\u0441\u043B\u0435 \u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0438").setDesc(
         "\u0424\u0438\u0437\u0438\u043A\u0430 Obsidian \u0442\u044F\u043D\u0435\u0442 \u0432\u0441\u0451 \u043A \u0446\u0435\u043D\u0442\u0440\u0443, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E \u043E\u0442\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u043C\u043E\u0434\u0443\u043B\u0438 \u0447\u0435\u0440\u0435\u0437 \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434 \u0441\u043D\u043E\u0432\u0430 \u0441\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u043A\u0443\u0447\u0443. \xAB\u0414\u0435\u0440\u0436\u0430\u0442\u044C \u044F\u043A\u043E\u0440\u044F\xBB: \u043D\u0430 \u043C\u0435\u0441\u0442\u0435 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043F\u043B\u0430\u0432\u0430\u044E\u0442 \u0432\u043E\u043A\u0440\u0443\u0433 \u043D\u0435\u0433\u043E."
       ).addDropdown(
-        (d) => d.addOptions({ anchors: "\u0414\u0435\u0440\u0436\u0430\u0442\u044C \u044F\u043A\u043E\u0440\u044F \u043C\u043E\u0434\u0443\u043B\u0435\u0439, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u043E\u0435 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C", all: "\u041E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0432\u0441\u0451" }).setValue(s.afterSort).onChange(async (v) => {
+        (d) => d.addOptions({ all: "\u041E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0432\u0441\u0451 \u2014 \u0436\u0438\u0432\u0430\u044F \u0444\u0438\u0437\u0438\u043A\u0430 (\u0440\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0443\u0435\u0442\u0441\u044F)", anchors: "\u0414\u0435\u0440\u0436\u0430\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043C\u043E\u0434\u0443\u043B\u0435\u0439 \u043D\u0430 \u043C\u0435\u0441\u0442\u0435" }).setValue(s.afterSort).onChange(async (v) => {
           s.afterSort = v;
           await save();
         })
@@ -10712,7 +10891,7 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
     new import_obsidian14.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u043C\u043E\u0434\u0443\u043B\u0438").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
-      text: "\u041C\u043E\u0434\u0443\u043B\u044C \u2014 \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u043A\u0440\u0443\u0433 \u0433\u0440\u0443\u043F\u043F\u044B \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u043F\u0430\u043F\u043A\u0438 \u0438\u043B\u0438 \u0442\u0435\u0433\u0430): \u0433\u0440\u0430\u043D\u0438\u0446\u0430 \u0441\u0432\u043E\u0435\u0433\u043E \u0446\u0432\u0435\u0442\u0430, \u043A\u043E\u0442\u043E\u0440\u0430\u044F \u0440\u0430\u0441\u0442\u0451\u0442 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0447\u0438\u0441\u043B\u043E\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0438 \u0443\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0438\u0445 \u0432\u043D\u0443\u0442\u0440\u0438. \u0411\u044B\u0441\u0442\u0440\u043E \u0441\u043E\u0437\u0434\u0430\u0442\u044C: \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u043B\u0438\u043A \u043F\u043E \u043F\u0430\u043F\u043A\u0435 \u2192 \xAB\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0435\u043C \u0433\u0440\u0430\u0444\u0430\xBB."
+      text: "\u041C\u043E\u0434\u0443\u043B\u044C \u2014 \u0433\u0440\u0443\u043F\u043F\u0430 \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u043F\u0430\u043F\u043A\u0438 \u0438\u043B\u0438 \u0442\u0435\u0433\u0430), \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u043D\u0430\u044F \u0441\u0432\u043E\u0438\u043C \u0446\u0432\u0435\u0442\u043E\u043C. \u041F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u044D\u0442\u043E \u043C\u044F\u0433\u043A\u0430\u044F \u0442\u0443\u043C\u0430\u043D\u043D\u043E\u0441\u0442\u044C, \u043A\u043E\u0442\u043E\u0440\u0430\u044F \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u0442 \u0444\u043E\u0440\u043C\u0443 \u0433\u0440\u0443\u043F\u043F\u044B \u0438 \u0434\u0432\u0438\u0433\u0430\u0435\u0442\u0441\u044F \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u043C\u0438: \u0433\u0440\u0430\u0444 \u0436\u0438\u0432\u0451\u0442 \u043E\u0431\u044B\u0447\u043D\u043E\u0439 \u0444\u0438\u0437\u0438\u043A\u043E\u0439 Obsidian, \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u0437\u0430\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u043E. \u0411\u044B\u0441\u0442\u0440\u043E \u0441\u043E\u0437\u0434\u0430\u0442\u044C: \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u043B\u0438\u043A \u043F\u043E \u043F\u0430\u043F\u043A\u0435 \u2192 \xAB\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0435\u043C \u0433\u0440\u0430\u0444\u0430\xBB."
     });
     new import_obsidian14.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0438").addToggle(
       (t) => t.setValue(s.modulesEnabled).onChange(async (v) => {
@@ -10720,30 +10899,39 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
         await changed2();
       })
     );
-    new import_obsidian14.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430 \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addDropdown(
-      (d) => d.addOptions({ cloud: "\u041E\u0431\u043B\u0430\u043A\u043E \u2014 \u043F\u043E \u0444\u043E\u0440\u043C\u0435 \u0433\u0440\u0443\u043F\u043F\u044B", circle: "\u041A\u0440\u0443\u0433" }).setValue(s.moduleShape).onChange(async (v) => {
-        s.moduleShape = v;
+    new import_obsidian14.Setting(containerEl).setName("\u0412\u0438\u0434 \u043C\u043E\u0434\u0443\u043B\u0435\u0439").setDesc("\u0422\u0443\u043C\u0430\u043D\u043D\u043E\u0441\u0442\u044C \u2014 \u043C\u044F\u0433\u043A\u043E\u0435 \u043E\u0431\u043B\u0430\u043A\u043E \u0446\u0432\u0435\u0442\u0430 \u043C\u043E\u0434\u0443\u043B\u044F \u0432\u043E\u043A\u0440\u0443\u0433 \u0435\u0433\u043E \u0437\u0430\u043C\u0435\u0442\u043E\u043A, \u043F\u043E\u0434\u043C\u043E\u0434\u0443\u043B\u0438 \u2014 \u043F\u043B\u043E\u0442\u043D\u044B\u0435 \u044F\u0434\u0440\u0430 \u0432\u043D\u0443\u0442\u0440\u0438. \u041A\u043E\u043D\u0442\u0443\u0440 \u2014 \u043F\u0440\u0435\u0436\u043D\u0438\u0439 \u0431\u0430\u0440\u044C\u0435\u0440 \u0441 \u043B\u0438\u043D\u0438\u0435\u0439 \u0433\u0440\u0430\u043D\u0438\u0446\u044B.").addDropdown(
+      (d) => d.addOptions({ nebula: "\u0422\u0443\u043C\u0430\u043D\u043D\u043E\u0441\u0442\u044C (\u043D\u043E\u0432\u043E\u0435)", outline: "\u041A\u043E\u043D\u0442\u0443\u0440 \u0441 \u043B\u0438\u043D\u0438\u0435\u0439" }).setValue(s.moduleLook).onChange(async (v) => {
+        s.moduleLook = v;
         await changed2();
+        this.display();
       })
     );
-    new import_obsidian14.Setting(containerEl).setName("\u041B\u0438\u043D\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E").addDropdown(
-      (d) => d.addOptions(LINE_STYLES).setValue(s.moduleLine).onChange(async (v) => {
-        s.moduleLine = v;
-        await changed2();
-      })
-    ).addSlider(
-      (sl) => sl.setLimits(0.5, 3, 0.25).setValue(s.moduleLineWidth).setDynamicTooltip().onChange(async (v) => {
-        s.moduleLineWidth = v;
-        await changed2();
-      })
-    );
-    new import_obsidian14.Setting(containerEl).setName("\u041F\u043E\u044F\u0432\u043B\u0435\u043D\u0438\u0435 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc("\u041A\u0430\u043A \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u0437\u043D\u0438\u043A\u0430\u0435\u0442 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043C\u043E\u0434\u0443\u043B\u044F.").addDropdown(
-      (d) => d.addOptions({ bubble: "\u041F\u0443\u0437\u044B\u0440\u044C \u2014 \u043D\u0430\u0434\u0443\u0432\u0430\u0435\u0442\u0441\u044F \u0438 \u043A\u043E\u043B\u044B\u0448\u0435\u0442\u0441\u044F", draw: "\u0417\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E \u043A\u0440\u0443\u0433\u0443", none: "\u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438" }).setValue(s.moduleIntro).onChange(async (v) => {
-        s.moduleIntro = v;
-        await changed2();
-      })
-    );
-    new import_obsidian14.Setting(containerEl).setName("\u0420\u0430\u0437\u043C\u0435\u0440 \u0431\u0430\u0440\u044C\u0435\u0440\u0430").setDesc("\u041C\u043D\u043E\u0436\u0438\u0442\u0435\u043B\u044C: \u0431\u0430\u0440\u044C\u0435\u0440 \u0440\u0430\u0441\u0442\u0451\u0442 \u0441 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u221An), \u044D\u0442\u043E \u2014 \u043E\u0431\u0449\u0438\u0439 \u043C\u0430\u0441\u0448\u0442\u0430\u0431.").addSlider(
+    if (s.moduleLook === "outline") {
+      new import_obsidian14.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430 \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addDropdown(
+        (d) => d.addOptions({ cloud: "\u041E\u0431\u043B\u0430\u043A\u043E \u2014 \u043F\u043E \u0444\u043E\u0440\u043C\u0435 \u0433\u0440\u0443\u043F\u043F\u044B", circle: "\u041A\u0440\u0443\u0433" }).setValue(s.moduleShape).onChange(async (v) => {
+          s.moduleShape = v;
+          await changed2();
+        })
+      );
+      new import_obsidian14.Setting(containerEl).setName("\u041B\u0438\u043D\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E").addDropdown(
+        (d) => d.addOptions(LINE_STYLES).setValue(s.moduleLine).onChange(async (v) => {
+          s.moduleLine = v;
+          await changed2();
+        })
+      ).addSlider(
+        (sl) => sl.setLimits(0.5, 3, 0.25).setValue(s.moduleLineWidth).setDynamicTooltip().onChange(async (v) => {
+          s.moduleLineWidth = v;
+          await changed2();
+        })
+      );
+      new import_obsidian14.Setting(containerEl).setName("\u041F\u043E\u044F\u0432\u043B\u0435\u043D\u0438\u0435 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc("\u041A\u0430\u043A \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u0437\u043D\u0438\u043A\u0430\u0435\u0442 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043C\u043E\u0434\u0443\u043B\u044F.").addDropdown(
+        (d) => d.addOptions({ bubble: "\u041F\u0443\u0437\u044B\u0440\u044C \u2014 \u043D\u0430\u0434\u0443\u0432\u0430\u0435\u0442\u0441\u044F \u0438 \u043A\u043E\u043B\u044B\u0448\u0435\u0442\u0441\u044F", draw: "\u0417\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E \u043A\u0440\u0443\u0433\u0443", none: "\u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438" }).setValue(s.moduleIntro).onChange(async (v) => {
+          s.moduleIntro = v;
+          await changed2();
+        })
+      );
+    }
+    new import_obsidian14.Setting(containerEl).setName("\u0420\u0430\u0437\u043C\u0435\u0440 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc("\u041E\u0431\u0449\u0438\u0439 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0431\u043B\u0430\u043A\u0430 (\u0438\u043B\u0438 \u0431\u0430\u0440\u044C\u0435\u0440\u0430).").addSlider(
       (sl) => sl.setLimits(0.5, 2.5, 0.1).setValue(s.moduleSize).setDynamicTooltip().onChange(async (v) => {
         s.moduleSize = v;
         await changed2();
@@ -10779,15 +10967,15 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
         await changed2();
       })
     );
-    new import_obsidian14.Setting(containerEl).setName("\u0422\u0432\u0451\u0440\u0434\u044B\u0435 \u0431\u0430\u0440\u044C\u0435\u0440\u044B").setDesc(
-      "\u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043C\u043E\u0434\u0443\u043B\u044F \u043D\u0435 \u043C\u043E\u0433\u0443\u0442 \u0432\u044B\u0439\u0442\u0438 \u0437\u0430 \u0435\u0433\u043E \u0431\u0430\u0440\u044C\u0435\u0440, \u0430 \u0447\u0443\u0436\u0438\u0435 \u2014 \u0437\u0430\u0439\u0442\u0438 \u0432\u043D\u0443\u0442\u0440\u044C: \u0438\u0445 \u0441\u0442\u0430\u0432\u0438\u0442 \u043D\u0430 \u043A\u0440\u0430\u0439 \u0438 \u043E\u0442\u043F\u0443\u0441\u043A\u0430\u0435\u0442, \u0442\u0430\u043A \u0447\u0442\u043E \u043E\u043D\u0438 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u044E\u0442 \u043F\u043B\u0430\u0432\u0430\u0442\u044C. \u041C\u043E\u0434\u0443\u043B\u0438 \u0443\u043F\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u0434\u0440\u0443\u0433 \u0432 \u0434\u0440\u0443\u0433\u0430 \u0438 \u043E\u0442\u0442\u0430\u043B\u043A\u0438\u0432\u0430\u044E\u0442\u0441\u044F."
+    new import_obsidian14.Setting(containerEl).setName("\u0422\u0432\u0451\u0440\u0434\u044B\u0435 \u0431\u0430\u0440\u044C\u0435\u0440\u044B (\u0441\u0442\u0430\u0440\u044B\u0439 \u0440\u0435\u0436\u0438\u043C)").setDesc(
+      "\u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043C\u043E\u0434\u0443\u043B\u044F \u043D\u0435 \u043C\u043E\u0433\u0443\u0442 \u0432\u044B\u0439\u0442\u0438 \u0437\u0430 \u0435\u0433\u043E \u0431\u0430\u0440\u044C\u0435\u0440, \u0430 \u0447\u0443\u0436\u0438\u0435 \u2014 \u0437\u0430\u0439\u0442\u0438 \u0432\u043D\u0443\u0442\u0440\u044C: \u043F\u043B\u0430\u0433\u0438\u043D \u043F\u043E\u0441\u0442\u043E\u044F\u043D\u043D\u043E \u0441\u0442\u0430\u0432\u0438\u0442 \u0438\u0445 \u043D\u0430 \u043A\u0440\u0430\u0439. \u0418\u0437-\u0437\u0430 \u044D\u0442\u043E\u0433\u043E \u0433\u0440\u0430\u0444 \u0434\u0432\u0438\u0433\u0430\u0435\u0442\u0441\u044F \u0440\u044B\u0432\u043A\u0430\u043C\u0438 \u0438 \u043C\u043E\u0434\u0443\u043B\u0438 \xAB\u043D\u0435 \u0448\u0435\u0432\u0435\u043B\u044F\u0442\u0441\u044F\xBB \u2014 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E."
     ).addToggle(
       (t) => t.setValue(s.moduleSolid).onChange(async (v) => {
         s.moduleSolid = v;
         await changed2();
       })
     );
-    new import_obsidian14.Setting(containerEl).setName("\u0417\u0430\u043B\u0438\u0432\u043A\u0430, \u043F\u043E\u0434\u043F\u0438\u0441\u0438, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addToggle(
+    new import_obsidian14.Setting(containerEl).setName("\u0417\u0430\u043B\u0438\u0432\u043A\u0430, \u043F\u043E\u0434\u043F\u0438\u0441\u0438, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F").addToggle(
       (t) => t.setTooltip("\u041F\u043E\u043B\u0443\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u0430\u044F \u0437\u0430\u043B\u0438\u0432\u043A\u0430").setValue(s.moduleFill).onChange(async (v) => {
         s.moduleFill = v;
         await changed2();
@@ -10798,7 +10986,7 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
         await changed2();
       })
     ).addToggle(
-      (t) => t.setTooltip("\u0417\u0443\u0431\u0446\u044B/\u0448\u0442\u0440\u0438\u0445\u0438/\u0432\u043E\u043B\u043D\u0430 \u043F\u043E\u043B\u0437\u0443\u0442 \u0432\u0434\u043E\u043B\u044C \u0433\u0440\u0430\u043D\u0438\u0446\u044B").setValue(s.moduleAnimate).onChange(async (v) => {
+      (t) => t.setTooltip("\u041E\u0431\u043B\u0430\u043A\u043E \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E \u0434\u044B\u0448\u0438\u0442; \u0443 \u043A\u043E\u043D\u0442\u0443\u0440\u0430 \u2014 \u0437\u0443\u0431\u0446\u044B/\u0448\u0442\u0440\u0438\u0445\u0438/\u0432\u043E\u043B\u043D\u0430 \u043F\u043E\u043B\u0437\u0443\u0442 \u0432\u0434\u043E\u043B\u044C \u0433\u0440\u0430\u043D\u0438\u0446\u044B").setValue(s.moduleAnimate).onChange(async (v) => {
         s.moduleAnimate = v;
         await changed2();
       })
@@ -11193,6 +11381,12 @@ var FolderHubPlugin = class extends import_obsidian16.Plugin {
     if ((settings.settingsRev ?? 0) < 2) {
       this.settings.moduleBubbles = false;
       this.settings.settingsRev = 2;
+    }
+    if ((settings.settingsRev ?? 0) < 3) {
+      this.settings.moduleSolid = false;
+      this.settings.afterSort = "all";
+      this.settings.moduleLook = "nebula";
+      this.settings.settingsRev = 3;
     }
     if (settings.ownerStart === void 0 && raw.ownerOpenOnStart) this.settings.ownerStart = "page";
     delete this.settings.ownerOpenOnStart;

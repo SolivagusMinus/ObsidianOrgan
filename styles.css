@@ -729,9 +729,19 @@
 	box-shadow: none;
 	overflow: hidden;
 }
-.modal-container.fh-term-modal-container .modal-bg { background: #000; opacity: 1; }
-.fh-term-modal .modal-close-button, .fh-term-modal .modal-header { display: none; }
-.fh-term-modal .modal-content, .fh-term-host { height: 100%; margin: 0; padding: 0; }
+.modal-container.fh-term-modal-container > .modal-bg { background: #000; opacity: 1; }
+.fh-term-modal-container > .modal-close-button,
+.fh-term-modal > .modal-close-button,
+.fh-term-modal > .modal-header,
+.fh-term-modal .modal-header .modal-close-button { display: none !important; }
+.fh-term-modal > .modal-content, .fh-term-host { height: 100%; margin: 0; padding: 0; }
+/* Windows opened from the terminal sit inside it, above the screen. */
+.fh-term-modal-container > .modal-container,
+.fh-term-modal-container > .menu,
+.fh-term-modal-container > .suggestion-container,
+.fh-term-modal-container > .tooltip { z-index: 10; }
+.fh-term-modal-container > .notice-container { z-index: 11; }
+.fh-term-modal-container:fullscreen { width: 100vw; height: 100vh; background: #000; }
 .fh-term.is-full {
 	box-sizing: border-box;
 	display: flex;

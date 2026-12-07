@@ -134,6 +134,8 @@ export interface FolderHubSettings {
 	// Graph modules
 	modulesEnabled: boolean;
 	modules: ModuleDef[];
+	/** "nebula": soft clouds that follow the notes; "outline": barriers with a border line. */
+	moduleLook: "nebula" | "outline";
 	moduleShape: ModuleShape;
 	moduleLine: LineStyle;
 	moduleLineWidth: number;
@@ -203,7 +205,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	dailyTemplate: "",
 
 	layoutMode: "button",
-	afterSort: "anchors",
+	afterSort: "all",
 	sortOnOpen: true,
 	skillTreeEnabled: true,
 	skillTreeStyle: "radial",
@@ -260,13 +262,14 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 
 	modulesEnabled: true,
 	modules: [],
+	moduleLook: "nebula",
 	moduleShape: "cloud",
 	moduleLine: "zigzag",
 	moduleLineWidth: 1,
-	moduleSolid: true,
+	moduleSolid: false,
 	moduleBubbles: false,
 	moduleFloat: 0.25,
-	settingsRev: 2,
+	settingsRev: 3,
 	moduleSize: 1,
 	moduleFill: true,
 	moduleLabels: true,
@@ -893,7 +896,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				)
 				.addDropdown((d) =>
 					d
-						.addOptions({ anchors: "Держать якоря модулей, остальное отпустить", all: "Отпустить всё" })
+						.addOptions({ all: "Отпустить всё — живая физика (рекомендуется)", anchors: "Держать главные файлы модулей на месте" })
 						.setValue(s.afterSort)
 						.onChange(async (v) => {
 							s.afterSort = v as FolderHubSettings["afterSort"];
@@ -1299,8 +1302,9 @@ export class FolderHubSettingTab extends PluginSettingTab {
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
 			text:
-				"Модуль — барьер вокруг группы заметок (папки или тега): граница своего цвета, которая растёт " +
-				"вместе с числом заметок и удерживает их внутри. Быстро создать: правый клик по папке → «Сделать модулем графа».",
+				"Модуль — группа заметок (папки или тега), выделенная своим цветом. По умолчанию это мягкая туманность, " +
+				"которая повторяет форму группы и двигается вместе с заметками: граф живёт обычной физикой Obsidian, ничего не закреплено. " +
+				"Быстро создать: правый клик по папке → «Сделать модулем графа».",
 		});
 
 		new Setting(containerEl).setName("Показывать модули").addToggle((t) =>
@@ -1310,6 +1314,21 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			}),
 		);
 
+		new Setting(containerEl)
+			.setName("Вид модулей")
+			.setDesc("Туманность — мягкое облако цвета модуля вокруг его заметок, подмодули — плотные ядра внутри. Контур — прежний барьер с линией границы.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ nebula: "Туманность (новое)", outline: "Контур с линией" })
+					.setValue(s.moduleLook)
+					.onChange(async (v) => {
+						s.moduleLook = v as FolderHubSettings["moduleLook"];
+						await changed();
+						this.display();
+					}),
+			);
+
+		if (s.moduleLook === "outline") {
 		new Setting(containerEl)
 			.setName("Форма границы")
 			.addDropdown((d) =>
@@ -1357,9 +1376,11 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		}
+
 		new Setting(containerEl)
-			.setName("Размер барьера")
-			.setDesc("Множитель: барьер растёт с количеством заметок (√n), это — общий масштаб.")
+			.setName("Размер модуля")
+			.setDesc("Общий масштаб облака (или барьера).")
 			.addSlider((sl) =>
 				sl
 					.setLimits(0.5, 2.5, 0.1)
@@ -1425,10 +1446,10 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Твёрдые барьеры")
+			.setName("Твёрдые барьеры (старый режим)")
 			.setDesc(
-				"Заметки модуля не могут выйти за его барьер, а чужие — зайти внутрь: их ставит на край и отпускает, так что они продолжают плавать. " +
-					"Модули упираются друг в друга и отталкиваются.",
+				"Заметки модуля не могут выйти за его барьер, а чужие — зайти внутрь: плагин постоянно ставит их на край. " +
+					"Из-за этого граф двигается рывками и модули «не шевелятся» — по умолчанию выключено.",
 			)
 			.addToggle((t) =>
 				t.setValue(s.moduleSolid).onChange(async (v) => {
@@ -1438,7 +1459,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Заливка, подписи, анимация границы")
+			.setName("Заливка, подписи, анимация")
 			.addToggle((t) =>
 				t.setTooltip("Полупрозрачная заливка").setValue(s.moduleFill).onChange(async (v) => {
 					s.moduleFill = v;
@@ -1452,7 +1473,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				}),
 			)
 			.addToggle((t) =>
-				t.setTooltip("Зубцы/штрихи/волна ползут вдоль границы").setValue(s.moduleAnimate).onChange(async (v) => {
+				t.setTooltip("Облако медленно дышит; у контура — зубцы/штрихи/волна ползут вдоль границы").setValue(s.moduleAnimate).onChange(async (v) => {
 					s.moduleAnimate = v;
 					await changed();
 				}),

@@ -18,6 +18,10 @@ export class Raster {
 	readonly h: number;
 	private buf: Float32Array;
 	private clipBox: [number, number, number, number] | null = null;
+	/** Scale and offset applied to every shape (x → ox + x·k). */
+	private k = 1;
+	private ox = 0;
+	private oy = 0;
 
 	constructor(readonly cols: number, readonly rows: number) {
 		this.w = cols * this.sx;
@@ -28,6 +32,24 @@ export class Raster {
 	/** World height. */
 	get height(): number {
 		return this.rows * ASPECT;
+	}
+
+	/** Draws everything after this scaled by k around (px, py), on top of the current transform. */
+	scaleAround(k: number, px: number, py: number) {
+		const [x, y] = this.pt(px, py);
+		this.k *= k;
+		this.ox = x - px * this.k;
+		this.oy = y - py * this.k;
+	}
+
+	resetTransform() {
+		this.k = 1;
+		this.ox = 0;
+		this.oy = 0;
+	}
+
+	private pt(x: number, y: number): Pt {
+		return [this.ox + x * this.k, this.oy + y * this.k];
 	}
 
 	/** Restricts drawing to a world rectangle (null = whole canvas). */
@@ -60,6 +82,8 @@ export class Raster {
 	}
 
 	rect(x0: number, y0: number, x1: number, y1: number, v: number) {
+		[x0, y0] = this.pt(x0, y0);
+		[x1, y1] = this.pt(x1, y1);
 		this.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), v, () => true);
 	}
 
@@ -72,6 +96,9 @@ export class Raster {
 	}
 
 	ellipse(cx: number, cy: number, rx: number, ry: number, v: number) {
+		[cx, cy] = this.pt(cx, cy);
+		rx *= this.k;
+		ry *= this.k;
 		this.fill(cx - rx, cy - ry, cx + rx, cy + ry, v, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
 	}
 
@@ -81,8 +108,9 @@ export class Raster {
 
 	/** A thick line with round ends. */
 	capsule(a: Pt, b: Pt, r: number, v: number) {
-		const [ax, ay] = a;
-		const [bx, by] = b;
+		const [ax, ay] = this.pt(a[0], a[1]);
+		const [bx, by] = this.pt(b[0], b[1]);
+		r *= this.k;
 		const dx = bx - ax;
 		const dy = by - ay;
 		const len2 = dx * dx + dy * dy || 1e-9;
@@ -101,6 +129,7 @@ export class Raster {
 
 	/** Filled polygon (even-odd rule). */
 	poly(pts: Pt[], v: number) {
+		pts = pts.map(([x, y]) => this.pt(x, y));
 		const xs = pts.map((p) => p[0]);
 		const ys = pts.map((p) => p[1]);
 		this.fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), v, (x, y) => {
@@ -114,7 +143,7 @@ export class Raster {
 		});
 	}
 
-	/** Text in a 3×5 pixel font (digits, ":", ".", "R", "I", "P", "Z"); px = pixel size in world units. */
+	/** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z"); px = pixel size in world units. */
 	text(s: string, x: number, y: number, px: number, v: number) {
 		let cx = x;
 		for (const ch of s) {
@@ -164,6 +193,7 @@ const GLYPHS: Record<string, string[]> = {
 	"9": ["111", "101", "111", "001", "111"],
 	":": ["000", "010", "000", "010", "000"],
 	".": ["000", "000", "000", "000", "010"],
+	"%": ["101", "001", "010", "100", "101"],
 	R: ["110", "101", "110", "101", "101"],
 	I: ["111", "010", "010", "010", "111"],
 	P: ["110", "101", "110", "100", "100"],

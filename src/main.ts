@@ -17,6 +17,7 @@ import { OwnerProfile } from "./profile-view";
 import { AsciiScenes } from "./ascii-view";
 import { SurvivorManager } from "./survivor-view";
 import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./workout-view";
+import { MealModal, WeightModal } from "./health-view";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
@@ -106,6 +107,16 @@ export default class FolderHubPlugin extends Plugin {
 			id: "add-workout",
 			name: "Тренировка: записать в заметку дня",
 			callback: () => new AddWorkoutModal(this).open(),
+		});
+		this.addCommand({
+			id: "add-weight",
+			name: "Вес: записать вес тела",
+			callback: () => new WeightModal(this, this.workouts.weight()?.current).open(),
+		});
+		this.addCommand({
+			id: "add-meal",
+			name: "Питание: записать приём пищи",
+			callback: () => new MealModal(this).open(),
 		});
 		this.addCommand({
 			id: "open-owner-terminal",
@@ -388,7 +399,7 @@ export default class FolderHubPlugin extends Plugin {
 	}
 	private calendarSignature(): string {
 		const s = this.settings;
-		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar]);
+		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar, s.healthEnabled]);
 	}
 
 	// ------------------------------------------------------------ modules

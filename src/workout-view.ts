@@ -8,6 +8,8 @@ import { dailyConfig, ensureDaily, findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, SceneSource } from "./ascii-view";
 import { addDays, computeStreak, pluralRu } from "./words";
+import { renderDiet, renderWeight, terminalBody } from "./health-view";
+import { DayHealth, DietStats, HealthLog, WeightStats, dietStats, emptyDay, parseHealth, setWeightLine, weightStats } from "./health";
 import {
 	ExerciseStats,
 	WEEKS,
@@ -37,6 +39,7 @@ interface NoteInfo {
 	mtime: number;
 	date: string;
 	entries: WorkoutEntry[];
+	health: DayHealth | null;
 }
 
 /** Reads workouts from daily notes and keeps the statistics fresh. */
@@ -56,6 +59,15 @@ export class WorkoutTracker {
 
 	get enabled(): boolean {
 		return this.plugin.settings.workoutsEnabled;
+	}
+
+	get healthOn(): boolean {
+		return this.plugin.settings.healthEnabled;
+	}
+
+	/** Daily notes are read when either workouts or weight & food are on. */
+	private get reading(): boolean {
+		return this.enabled || this.healthOn;
 	}
 
 	/** Call once the workspace is ready. */
@@ -100,7 +112,7 @@ export class WorkoutTracker {
 	private signature(): string {
 		const s = this.plugin.settings;
 		const cfg = dailyConfig(this.plugin.app, s);
-		return JSON.stringify([cfg.folder, cfg.format, s.workoutHeading, s.workoutsEnabled]);
+		return JSON.stringify([cfg.folder, cfg.format, s.workoutHeading, s.workoutsEnabled, s.healthEnabled, s.dietHeading]);
 	}
 
 	onChange(fn: () => void): () => void {
@@ -124,7 +136,7 @@ export class WorkoutTracker {
 
 	async reindex() {
 		this.notes.clear();
-		if (this.enabled) {
+		if (this.reading) {
 			const files = this.plugin.app.vault.getMarkdownFiles();
 			for (const f of files) {
 				const date = this.dateOf(f);
@@ -138,13 +150,16 @@ export class WorkoutTracker {
 
 	private async read(f: TFile, date: string) {
 		const text = await this.plugin.app.vault.cachedRead(f);
-		const entries = parseWorkouts(text, this.plugin.settings.workoutHeading);
-		if (entries.length) this.notes.set(f.path, { mtime: f.stat.mtime, date, entries });
+		const s = this.plugin.settings;
+		const entries = s.workoutsEnabled ? parseWorkouts(text, s.workoutHeading) : [];
+		const h = s.healthEnabled ? parseHealth(text, s.dietHeading) : null;
+		const health = h && !emptyDay(h) ? h : null;
+		if (entries.length || health) this.notes.set(f.path, { mtime: f.stat.mtime, date, entries, health });
 		else this.notes.delete(f.path);
 	}
 
 	private queue(file: TFile) {
-		if (!this.ready || !this.enabled) return;
+		if (!this.ready || !this.reading) return;
 		// Only daily notes matter (a renamed-away note is dropped in flush).
 		if (!this.dateOf(file) && !this.notes.has(file.path)) return;
 		const now = Date.now();
@@ -171,10 +186,11 @@ export class WorkoutTracker {
 			const f = this.plugin.app.vault.getAbstractFileByPath(path);
 			if (!(f instanceof TFile)) continue;
 			const date = this.dateOf(f);
-			const before = JSON.stringify(this.notes.get(path)?.entries ?? []);
+			const snap = () => JSON.stringify([this.notes.get(path)?.entries ?? [], this.notes.get(path)?.health ?? null]);
+			const before = snap();
 			if (date) await this.read(f, date);
 			else this.notes.delete(path);
-			if (JSON.stringify(this.notes.get(path)?.entries ?? []) !== before) touched = true;
+			if (snap() !== before) touched = true;
 		}
 		if (touched) this.changed();
 	}
@@ -200,9 +216,49 @@ export class WorkoutTracker {
 		this.plugin.survivor.trainingChanged();
 	}
 
+	healthLog(): HealthLog {
+		const out: HealthLog = {};
+		for (const n of this.notes.values()) {
+			if (!n.health) continue;
+			const d = (out[n.date] ??= { meals: [] });
+			const h = n.health;
+			if (h.weight !== undefined) d.weight = h.weight;
+			for (const k of ["kcal", "protein", "fat", "carbs", "water"] as const) if (h[k] !== undefined) d[k] = (d[k] ?? 0) + h[k]!;
+			d.meals.push(...h.meals);
+		}
+		return out;
+	}
+
+	weight(): WeightStats | null {
+		return weightStats(this.healthLog(), todayKey(), this.plugin.settings.weightGoal);
+	}
+
+	diet(): DietStats {
+		const s = this.plugin.settings;
+		return dietStats(this.healthLog(), todayKey(), { kcal: s.calorieGoal, protein: s.proteinGoal, water: s.waterGoal });
+	}
+
+	/** Writes today's weight (replacing an earlier value of the day). */
+	async setWeight(date: string, kg: number): Promise<TFile> {
+		const p = this.plugin;
+		const file = await ensureDaily(p.app, p.settings, date);
+		await p.app.vault.process(file, (text) => setWeightLine(text, p.settings.dietHeading, kg, insertWorkoutLine));
+		await this.refresh(file);
+		return file;
+	}
+
+	/** Appends a line under a heading of the day's note. */
+	async addLine(date: string, heading: string, line: string): Promise<TFile> {
+		const p = this.plugin;
+		const file = await ensureDaily(p.app, p.settings, date);
+		await p.app.vault.process(file, (text) => insertWorkoutLine(text, heading, line));
+		await this.refresh(file);
+		return file;
+	}
+
 	log(): WorkoutLog {
 		const out: WorkoutLog = {};
-		for (const n of this.notes.values()) (out[n.date] ??= []).push(...n.entries);
+		for (const n of this.notes.values()) if (n.entries.length) (out[n.date] ??= []).push(...n.entries);
 		return out;
 	}
 
@@ -465,9 +521,62 @@ export class AddWorkoutModal extends Modal {
 
 // ------------------------------------------------------------ the view
 
+type Section = "train" | "weight" | "diet";
+const SECTIONS: [Section, string, string][] = [
+	["train", "Тренировки", "dumbbell"],
+	["weight", "Вес", "scale"],
+	["diet", "Питание", "utensils"],
+];
+const sectionOf = new Map<string, Section>();
+
+/** The statistics: tabs Тренировки / Вес / Питание. Used by the view and the calendar. */
+export class StatsPanel {
+	private rendered = false;
+
+	constructor(private plugin: FolderHubPlugin, readonly root: HTMLElement, private key: string) {
+		root.addEventListener("fh-stats-rerender", () => this.render());
+	}
+
+	get section(): Section {
+		return sectionOf.get(this.key) ?? "train";
+	}
+
+	render() {
+		const p = this.plugin;
+		const root = this.root;
+		const scroller = root.closest(".view-content") ?? root;
+		const scroll = scroller.scrollTop;
+		root.empty();
+		root.addClass("fh-stats");
+		const animated = p.settings.animations && !p.motionReduced();
+		// Entrance animations only the first time; live updates just swap the numbers.
+		const anim = animated && !this.rendered;
+		root.toggleClass("fh-no-anim", !animated);
+		root.toggleClass("fh-stats-live", this.rendered);
+		this.rendered = true;
+
+		const seg = root.createDiv({ cls: "fh-seg" });
+		for (const [id, label, icon] of SECTIONS) {
+			const b = seg.createEl("button", { cls: "fh-seg-btn" + (id === this.section ? " is-active" : "") });
+			setIcon(b.createSpan({ cls: "fh-seg-icon" }), icon);
+			b.createSpan({ text: label });
+			b.addEventListener("click", () => {
+				if (id === this.section) return;
+				sectionOf.set(this.key, id);
+				this.rendered = false;
+				this.render();
+			});
+		}
+		if (this.section === "weight") renderWeight(root, p, anim);
+		else if (this.section === "diet") renderDiet(root, p, anim);
+		else renderTrain(root, p, anim);
+		scroller.scrollTop = scroll;
+	}
+}
+
 export class StatsView extends ItemView {
 	private unsub: (() => void) | null = null;
-	private rendered = false;
+	private panel!: StatsPanel;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: FolderHubPlugin) {
 		super(leaf);
@@ -483,11 +592,9 @@ export class StatsView extends ItemView {
 		return "dumbbell";
 	}
 
-	private get animated(): boolean {
-		return this.plugin.settings.animations && !this.plugin.motionReduced();
-	}
-
 	async onOpen() {
+		this.contentEl.addClass("fh-cal");
+		this.panel = new StatsPanel(this.plugin, this.contentEl, "view");
 		this.render();
 		let t: number | null = null;
 		this.unsub = this.plugin.workouts.onChange(() => {
@@ -517,175 +624,167 @@ export class StatsView extends ItemView {
 	}
 
 	render() {
-		const p = this.plugin;
-		const tr = p.workouts;
-		const root = this.contentEl;
-		const scroll = root.scrollTop;
-		root.empty();
-		root.addClass("fh-cal", "fh-stats");
-		// Entrance animations only the first time; live updates just swap the numbers.
-		const anim = this.animated && !this.rendered;
-		root.toggleClass("fh-no-anim", !this.animated);
-		root.toggleClass("fh-stats-live", this.rendered);
-		this.rendered = true;
-
-		if (!tr.enabled) {
-			const card = root.createDiv({ cls: "fh-card" });
-			card.createDiv({ cls: "fh-title", text: "Тренировки выключены" });
-			card.createDiv({ cls: "fh-muted", text: "Включите их в настройках ObsOrg → «Тренировки»." });
-			const b = card.createEl("button", { cls: "mod-cta", text: "Включить" });
-			b.addEventListener("click", async () => {
-				p.settings.workoutsEnabled = true;
-				await p.saveSettings();
-			});
-			return;
-		}
-		const st = tr.stats();
-		const fire = fireState(st);
-
-		// --- campfire + numbers
-		const hero = root.createDiv({ cls: `fh-card fh-stats-hero ${fire.cls}` });
-		const head = hero.createDiv({ cls: "fh-row-between" });
-		const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-		setIcon(t.createSpan({ cls: "fh-stats-flame" }), "flame");
-		t.createSpan({ text: `Костёр ${fire.label}` });
-		const add = head.createEl("button", { cls: "mod-cta fh-stats-add" });
-		setIcon(add.createSpan(), "plus");
-		add.createSpan({ text: "Тренировка" });
-		add.addEventListener("click", () => new AddWorkoutModal(p).open());
-		new AsciiPlayer(hero.createDiv({ cls: "fh-camp-wrap" }), p.ascii, { source: tr.source, key: "stats-camp", cls: "fh-camp" });
-
-		const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
-		const tile = (label: string, value: number, sub: string, tip: string, i: number) => {
-			const el = tiles.createDiv({ cls: "fh-stats-tile" });
-			el.style.setProperty("--i", String(i));
-			setTooltip(el, tip);
-			countUp(el.createDiv({ cls: "fh-stats-num" }), value, anim);
-			el.createDiv({ cls: "fh-stats-label", text: label });
-			el.createDiv({ cls: "fh-muted", text: sub });
-		};
-		tile("серия", st.streak, pluralRu(st.streak, TIMES), `Тренировки подряд с перерывами не больше ${st.rest} ${pluralRu(st.rest, DAYS)}`, 0);
-		tile("за 7 дней", st.week, pluralRu(st.week, DAYS), "Дней с тренировкой за последнюю неделю", 1);
-		tile("всего", st.days, pluralRu(st.days, TIMES), "Дней с тренировкой за всё время", 2);
-		tile("лучшая серия", st.bestStreak, pluralRu(st.bestStreak, TIMES), "Самая длинная серия", 3);
-		if (st.idle > 0 && Number.isFinite(st.idle)) {
-			hero.createDiv({ cls: "fh-stats-idle", text: `Последняя тренировка ${st.idle === 1 ? "вчера" : `${st.idle} ${pluralRu(st.idle, DAYS)} назад`}` });
-		}
-
-		// --- today
-		const today = root.createDiv({ cls: "fh-card fh-stats-today" });
-		const th = today.createDiv({ cls: "fh-row-between" });
-		th.createDiv({ cls: "fh-title", text: "Сегодня" });
-		const open = th.createEl("button", { cls: "fh-stats-link", text: "Заметка дня" });
-		open.addEventListener("click", () => void tr.openDay(todayKey()));
-		if (!st.todayEntries.length) {
-			today.createDiv({ cls: "fh-muted", text: "Тренировки ещё не было. Запишите её строкой в заметке дня, например «- Отжимания: Заходов 3 по 15», или кнопкой выше." });
-		} else {
-			const list = today.createDiv({ cls: "fh-stats-entries" });
-			st.todayEntries.forEach((e, i) => {
-				const row = list.createDiv({ cls: "fh-stats-entry" });
-				row.style.setProperty("--i", String(i));
-				row.createSpan({ cls: "fh-stats-entry-name", text: e.name });
-				row.createSpan({ cls: "fh-stats-entry-sets", text: formatSets(e.sets, e.unit, e.weight) });
-				if (st.records.includes(e.name)) row.createSpan({ cls: "fh-stats-pr", text: "рекорд" });
-				row.addEventListener("click", () => void tr.openDay(todayKey(), e.line));
-			});
-		}
-
-		// --- 12-week activity
-		const act = root.createDiv({ cls: "fh-card fh-stats-activity" });
-		act.createDiv({ cls: "fh-title", text: "Активность" });
-		const log = tr.log();
-		const grid = act.createDiv({ cls: "fh-act-grid" });
-		const weeks = 12;
-		const start = moment().startOf("isoWeek").subtract(weeks - 1, "weeks");
-		const todayK = todayKey();
-		for (let w = 0, i = 0; w < weeks; w++) {
-			const col = grid.createDiv({ cls: "fh-act-col" });
-			for (let d = 0; d < 7; d++, i++) {
-				const k = start.clone().add(w * 7 + d, "days").format(KEY);
-				const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log[k])}` });
-				cell.style.setProperty("--i", String(i));
-				if (k > todayK) cell.addClass("is-future");
-				if (k === todayK) cell.addClass("is-today");
-				const entries = log[k];
-				setTooltip(cell, `${moment(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " — отдых"}`);
-				if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
-			}
-		}
-
-		// --- exercises
-		const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
-		ex.createDiv({ cls: "fh-title", text: `Упражнения${st.exercises.length ? ` · ${st.exercises.length}` : ""}` });
-		if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "Пока пусто. Статистика появится после первой записанной тренировки." });
-		st.exercises.slice(0, 30).forEach((x, i) => {
-			const row = ex.createDiv({ cls: "fh-ex" + (x.prToday ? " is-pr" : "") });
-			row.style.setProperty("--i", String(i));
-			const top = row.createDiv({ cls: "fh-ex-top" });
-			const name = top.createDiv({ cls: "fh-ex-name", text: x.name });
-			if (x.prToday) name.createSpan({ cls: "fh-stats-pr", text: "рекорд" });
-			const tr0 = trend(x);
-			const trendEl = top.createDiv({ cls: `fh-ex-trend ${tr0.cls}`, text: tr0.text });
-			setTooltip(trendEl, tr0.tip);
-			const mid = row.createDiv({ cls: "fh-ex-mid" });
-			weekBars(mid, x);
-			const nums = mid.createDiv({ cls: "fh-ex-nums" });
-			const num = (label: string, value: string, tip?: string) => {
-				const n = nums.createDiv({ cls: "fh-ex-num" });
-				n.createDiv({ cls: "fh-ex-num-v", text: value });
-				n.createDiv({ cls: "fh-ex-num-l", text: label });
-				if (tip) setTooltip(n, tip);
-			};
-			num("всего", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["заход", "захода", "заходов"])} за ${x.days} ${pluralRu(x.days, DAYS)}`);
-			num("лучший заход", formatAmount(x.bestSet, x.unit));
-			num("лучший день", formatAmount(x.bestDay.total, x.unit), moment(x.bestDay.date, KEY).format("D MMMM YYYY"));
-			if (x.bestWeight) num("макс. вес", `${x.bestWeight} кг`);
-			const recent = row.createDiv({ cls: "fh-ex-recent" });
-			for (const r of x.recent.slice(0, 4)) {
-				const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${moment(r.date, KEY).format("D MMM")} · ${formatSets(r.sets, x.unit, r.weight)}` });
-				chip.addEventListener("click", () => void tr.openDay(r.date));
-			}
-			const more = recent.createEl("button", { cls: "fh-ex-again", attr: { "aria-label": "Записать ещё раз сегодня" } });
-			setIcon(more, "plus");
-			more.addEventListener("click", () => new AddWorkoutModal(p, todayKey(), x.name).open());
-		});
-
-		// --- recent days
-		const days = Object.keys(log)
-			.filter((k) => k <= todayK)
-			.sort()
-			.reverse()
-			.slice(0, 10);
-		if (days.length) {
-			const rec = root.createDiv({ cls: "fh-card fh-stats-recent" });
-			rec.createDiv({ cls: "fh-title", text: "Недавние тренировки" });
-			const list = rec.createEl("ul", { cls: "fh-note-list fh-stats-days" });
-			days.forEach((k, i) => {
-				const li = list.createEl("li");
-				li.style.setProperty("--i", String(i));
-				const a = li.createEl("a", { cls: "internal-link", text: moment(k, KEY).format("D MMMM, dd") });
-				a.addEventListener("click", (e) => {
-					e.preventDefault();
-					void tr.openDay(k);
-				});
-				li.createSpan({ cls: "fh-muted", text: ` — ${summarize(log[k])}` });
-			});
-		}
-
-		// --- writing, for the full picture
-		const w = root.createDiv({ cls: "fh-card fh-stats-writing" });
-		w.createDiv({ cls: "fh-title", text: "Письмо" });
-		const words = p.wordStats[todayK]?.added ?? 0;
-		const goal = p.settings.dailyGoal;
-		const streak = computeStreak(p.wordStats, todayK, goal);
-		let week = 0;
-		for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
-		const wl = w.createDiv({ cls: "fh-stats-wrow" });
-		wl.createSpan({ text: `Сегодня ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS)}` });
-		wl.createSpan({ cls: "fh-muted", text: `За неделю ${week.toLocaleString("ru-RU")} · серия ${streak} ${pluralRu(streak, DAYS)}` });
-
-		root.scrollTop = scroll;
+		this.panel.render();
 	}
+}
+
+function renderTrain(root: HTMLElement, p: FolderHubPlugin, anim: boolean) {
+	const tr = p.workouts;
+	if (!tr.enabled) {
+		const card = root.createDiv({ cls: "fh-card" });
+		card.createDiv({ cls: "fh-title", text: "Тренировки выключены" });
+		card.createDiv({ cls: "fh-muted", text: "Включите их в настройках ObsOrg → «Тренировки»." });
+		const b = card.createEl("button", { cls: "mod-cta", text: "Включить" });
+		b.addEventListener("click", async () => {
+			p.settings.workoutsEnabled = true;
+			await p.saveSettings();
+		});
+		return;
+	}
+	const st = tr.stats();
+	const fire = fireState(st);
+
+	// --- campfire + numbers
+	const hero = root.createDiv({ cls: `fh-card fh-stats-hero ${fire.cls}` });
+	const head = hero.createDiv({ cls: "fh-row-between" });
+	const t = head.createDiv({ cls: "fh-title fh-stats-title" });
+	setIcon(t.createSpan({ cls: "fh-stats-flame" }), "flame");
+	t.createSpan({ text: `Костёр ${fire.label}` });
+	const add = head.createEl("button", { cls: "mod-cta fh-stats-add" });
+	setIcon(add.createSpan(), "plus");
+	add.createSpan({ text: "Тренировка" });
+	add.addEventListener("click", () => new AddWorkoutModal(p).open());
+	new AsciiPlayer(hero.createDiv({ cls: "fh-camp-wrap" }), p.ascii, { source: tr.source, key: "stats-camp", cls: "fh-camp" });
+
+	const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
+	const tile = (label: string, value: number, sub: string, tip: string, i: number) => {
+		const el = tiles.createDiv({ cls: "fh-stats-tile" });
+		el.style.setProperty("--i", String(i));
+		setTooltip(el, tip);
+		countUp(el.createDiv({ cls: "fh-stats-num" }), value, anim);
+		el.createDiv({ cls: "fh-stats-label", text: label });
+		el.createDiv({ cls: "fh-muted", text: sub });
+	};
+	tile("серия", st.streak, pluralRu(st.streak, TIMES), `Тренировки подряд с перерывами не больше ${st.rest} ${pluralRu(st.rest, DAYS)}`, 0);
+	tile("за 7 дней", st.week, pluralRu(st.week, DAYS), "Дней с тренировкой за последнюю неделю", 1);
+	tile("всего", st.days, pluralRu(st.days, TIMES), "Дней с тренировкой за всё время", 2);
+	tile("лучшая серия", st.bestStreak, pluralRu(st.bestStreak, TIMES), "Самая длинная серия", 3);
+	if (st.idle > 0 && Number.isFinite(st.idle)) {
+		hero.createDiv({ cls: "fh-stats-idle", text: `Последняя тренировка ${st.idle === 1 ? "вчера" : `${st.idle} ${pluralRu(st.idle, DAYS)} назад`}` });
+	}
+
+	// --- today
+	const today = root.createDiv({ cls: "fh-card fh-stats-today" });
+	const th = today.createDiv({ cls: "fh-row-between" });
+	th.createDiv({ cls: "fh-title", text: "Сегодня" });
+	const open = th.createEl("button", { cls: "fh-stats-link", text: "Заметка дня" });
+	open.addEventListener("click", () => void tr.openDay(todayKey()));
+	if (!st.todayEntries.length) {
+		today.createDiv({ cls: "fh-muted", text: "Тренировки ещё не было. Запишите её строкой в заметке дня, например «- Отжимания: Заходов 3 по 15», или кнопкой выше." });
+	} else {
+		const list = today.createDiv({ cls: "fh-stats-entries" });
+		st.todayEntries.forEach((e, i) => {
+			const row = list.createDiv({ cls: "fh-stats-entry" });
+			row.style.setProperty("--i", String(i));
+			row.createSpan({ cls: "fh-stats-entry-name", text: e.name });
+			row.createSpan({ cls: "fh-stats-entry-sets", text: formatSets(e.sets, e.unit, e.weight) });
+			if (st.records.includes(e.name)) row.createSpan({ cls: "fh-stats-pr", text: "рекорд" });
+			row.addEventListener("click", () => void tr.openDay(todayKey(), e.line));
+		});
+	}
+
+	// --- 12-week activity
+	const act = root.createDiv({ cls: "fh-card fh-stats-activity" });
+	act.createDiv({ cls: "fh-title", text: "Активность" });
+	const log = tr.log();
+	const grid = act.createDiv({ cls: "fh-act-grid" });
+	const weeks = 12;
+	const start = moment().startOf("isoWeek").subtract(weeks - 1, "weeks");
+	const todayK = todayKey();
+	for (let w = 0, i = 0; w < weeks; w++) {
+		const col = grid.createDiv({ cls: "fh-act-col" });
+		for (let d = 0; d < 7; d++, i++) {
+			const k = start.clone().add(w * 7 + d, "days").format(KEY);
+			const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log[k])}` });
+			cell.style.setProperty("--i", String(i));
+			if (k > todayK) cell.addClass("is-future");
+			if (k === todayK) cell.addClass("is-today");
+			const entries = log[k];
+			setTooltip(cell, `${moment(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " — отдых"}`);
+			if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
+		}
+	}
+
+	// --- exercises
+	const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
+	ex.createDiv({ cls: "fh-title", text: `Упражнения${st.exercises.length ? ` · ${st.exercises.length}` : ""}` });
+	if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "Пока пусто. Статистика появится после первой записанной тренировки." });
+	st.exercises.slice(0, 30).forEach((x, i) => {
+		const row = ex.createDiv({ cls: "fh-ex" + (x.prToday ? " is-pr" : "") });
+		row.style.setProperty("--i", String(i));
+		const top = row.createDiv({ cls: "fh-ex-top" });
+		const name = top.createDiv({ cls: "fh-ex-name", text: x.name });
+		if (x.prToday) name.createSpan({ cls: "fh-stats-pr", text: "рекорд" });
+		const tr0 = trend(x);
+		const trendEl = top.createDiv({ cls: `fh-ex-trend ${tr0.cls}`, text: tr0.text });
+		setTooltip(trendEl, tr0.tip);
+		const mid = row.createDiv({ cls: "fh-ex-mid" });
+		weekBars(mid, x);
+		const nums = mid.createDiv({ cls: "fh-ex-nums" });
+		const num = (label: string, value: string, tip?: string) => {
+			const n = nums.createDiv({ cls: "fh-ex-num" });
+			n.createDiv({ cls: "fh-ex-num-v", text: value });
+			n.createDiv({ cls: "fh-ex-num-l", text: label });
+			if (tip) setTooltip(n, tip);
+		};
+		num("всего", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["заход", "захода", "заходов"])} за ${x.days} ${pluralRu(x.days, DAYS)}`);
+		num("лучший заход", formatAmount(x.bestSet, x.unit));
+		num("лучший день", formatAmount(x.bestDay.total, x.unit), moment(x.bestDay.date, KEY).format("D MMMM YYYY"));
+		if (x.bestWeight) num("макс. вес", `${x.bestWeight} кг`);
+		const recent = row.createDiv({ cls: "fh-ex-recent" });
+		for (const r of x.recent.slice(0, 4)) {
+			const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${moment(r.date, KEY).format("D MMM")} · ${formatSets(r.sets, x.unit, r.weight)}` });
+			chip.addEventListener("click", () => void tr.openDay(r.date));
+		}
+		const more = recent.createEl("button", { cls: "fh-ex-again", attr: { "aria-label": "Записать ещё раз сегодня" } });
+		setIcon(more, "plus");
+		more.addEventListener("click", () => new AddWorkoutModal(p, todayKey(), x.name).open());
+	});
+
+	// --- recent days
+	const days = Object.keys(log)
+		.filter((k) => k <= todayK)
+		.sort()
+		.reverse()
+		.slice(0, 10);
+	if (days.length) {
+		const rec = root.createDiv({ cls: "fh-card fh-stats-recent" });
+		rec.createDiv({ cls: "fh-title", text: "Недавние тренировки" });
+		const list = rec.createEl("ul", { cls: "fh-note-list fh-stats-days" });
+		days.forEach((k, i) => {
+			const li = list.createEl("li");
+			li.style.setProperty("--i", String(i));
+			const a = li.createEl("a", { cls: "internal-link", text: moment(k, KEY).format("D MMMM, dd") });
+			a.addEventListener("click", (e) => {
+				e.preventDefault();
+				void tr.openDay(k);
+			});
+			li.createSpan({ cls: "fh-muted", text: ` — ${summarize(log[k])}` });
+		});
+	}
+
+	// --- writing, for the full picture
+	const w = root.createDiv({ cls: "fh-card fh-stats-writing" });
+	w.createDiv({ cls: "fh-title", text: "Письмо" });
+	const words = p.wordStats[todayK]?.added ?? 0;
+	const goal = p.settings.dailyGoal;
+	const streak = computeStreak(p.wordStats, todayK, goal);
+	let week = 0;
+	for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
+	const wl = w.createDiv({ cls: "fh-stats-wrow" });
+	wl.createSpan({ text: `Сегодня ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS)}` });
+	wl.createSpan({ cls: "fh-muted", text: `За неделю ${week.toLocaleString("ru-RU")} · серия ${streak} ${pluralRu(streak, DAYS)}` });
+
 }
 
 // ------------------------------------------------------------ calendar card
@@ -771,6 +870,16 @@ export function renderTraining(body: HTMLElement, plugin: FolderHubPlugin) {
 		const row = tbl.createDiv({ cls: "fh-term-inv-row fh-term-train-row" });
 		row.createSpan({ cls: "fh-term-inv-name", text: k });
 		row.createSpan({ cls: "fh-term-inv-count", text: v });
+	}
+	const body2 = terminalBody(plugin);
+	if (body2.length) {
+		right.createDiv({ cls: "fh-term-h", text: "ТЕЛО" });
+		const t2 = right.createDiv({ cls: "fh-term-inv" });
+		for (const [k, v] of body2) {
+			const row = t2.createDiv({ cls: "fh-term-inv-row fh-term-train-row" });
+			row.createSpan({ cls: "fh-term-inv-name", text: k });
+			row.createSpan({ cls: "fh-term-inv-count", text: v });
+		}
 	}
 	const add = right.createEl("button", { cls: "fh-term-action fh-term-train-add", text: "+ ЗАПИСАТЬ ТРЕНИРОВКУ" });
 	add.addEventListener("click", (e) => {

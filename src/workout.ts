@@ -11,6 +11,7 @@
 
 import { Canvas, noise } from "./ascii";
 import { addDays, fromKey, pluralRu } from "./words";
+import { NOT_EXERCISE } from "./health";
 
 export type WorkoutUnit = "reps" | "sec" | "m";
 
@@ -142,7 +143,7 @@ export function parseWorkouts(text: string, heading = DEFAULT_HEADING): WorkoutE
 			name = name.replace(TAG_RE, "").trim();
 			rest = rest.replace(TAG_RE, "").trim();
 		}
-		if (!name || name.length > 40 || !/\p{L}/u.test(name) || /^https?$/i.test(name)) continue;
+		if (!name || name.length > 40 || !/\p{L}/u.test(name) || /^https?$/i.test(name) || NOT_EXERCISE.test(name.replace(/ё/g, "е"))) continue;
 		const amount = parseAmount(rest, section > 0 || tagged);
 		if (!amount) continue;
 		out.push({ name, key: exerciseKey(name), line: i, ...amount });

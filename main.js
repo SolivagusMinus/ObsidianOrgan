@@ -9,9 +9,9 @@ var __export = (target, all) => {
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
   }
   return to;
 };
@@ -24,10 +24,10 @@ __export(main_exports, {
   default: () => FolderHubPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian14 = require("obsidian");
+var import_obsidian15 = require("obsidian");
 
 // src/calendar-view.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // src/daily.ts
 var import_obsidian = require("obsidian");
@@ -43,13 +43,13 @@ function dailyConfig(app, s) {
     template: s.dailyTemplate.trim() || core.template || ""
   };
 }
-function dailyPath(app, s, key) {
+function dailyPath(app, s, key2) {
   const cfg = dailyConfig(app, s);
-  const name = (0, import_obsidian.moment)(key, "YYYY-MM-DD").format(cfg.format);
+  const name = (0, import_obsidian.moment)(key2, "YYYY-MM-DD").format(cfg.format);
   return (0, import_obsidian.normalizePath)(cfg.folder ? `${cfg.folder}/${name}.md` : `${name}.md`);
 }
-function findDaily(app, s, key) {
-  const f = app.vault.getAbstractFileByPath(dailyPath(app, s, key));
+function findDaily(app, s, key2) {
+  const f = app.vault.getAbstractFileByPath(dailyPath(app, s, key2));
   return f instanceof import_obsidian.TFile ? f : null;
 }
 async function ensureFolder(app, path) {
@@ -67,17 +67,17 @@ async function readTemplate(app, template) {
   const file = app.vault.getAbstractFileByPath((0, import_obsidian.normalizePath)(template)) ?? app.vault.getAbstractFileByPath((0, import_obsidian.normalizePath)(template + ".md")) ?? app.metadataCache.getFirstLinkpathDest(template, "");
   return file instanceof import_obsidian.TFile ? app.vault.read(file) : "";
 }
-async function openDaily(app, s, key) {
-  const file = await ensureDaily(app, s, key);
+async function openDaily(app, s, key2) {
+  const file = await ensureDaily(app, s, key2);
   await app.workspace.getLeaf(false).openFile(file);
   return file;
 }
-async function ensureDaily(app, s, key) {
-  let file = findDaily(app, s, key);
+async function ensureDaily(app, s, key2) {
+  let file = findDaily(app, s, key2);
   if (!file) {
     const cfg = dailyConfig(app, s);
-    const path = dailyPath(app, s, key);
-    const date = (0, import_obsidian.moment)(key, "YYYY-MM-DD");
+    const path = dailyPath(app, s, key2);
+    const date = (0, import_obsidian.moment)(key2, "YYYY-MM-DD");
     const title = path.split("/").pop().replace(/\.md$/, "");
     const content = (await readTemplate(app, cfg.template)).replace(/\{\{date:([^}]+)\}\}/g, (_, f) => date.format(f.trim())).replace(/\{\{time:([^}]+)\}\}/g, (_, f) => (0, import_obsidian.moment)().format(f.trim())).replace(/\{\{date\}\}/g, date.format(cfg.format)).replace(/\{\{time\}\}/g, (0, import_obsidian.moment)().format("HH:mm")).replace(/\{\{title\}\}/g, title);
     await ensureFolder(app, path);
@@ -103,12 +103,12 @@ var pad = (n) => String(n).padStart(2, "0");
 function toKey(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-function fromKey(key) {
-  const [y, m, d] = key.split("-").map(Number);
+function fromKey(key2) {
+  const [y, m, d] = key2.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
-function addDays(key, n) {
-  const d = fromKey(key);
+function addDays(key2, n) {
+  const d = fromKey(key2);
   d.setDate(d.getDate() + n);
   return toKey(d);
 }
@@ -221,8 +221,8 @@ var WordTracker = class {
     this.plugin.levels.onWordsUpdated(f);
     if (prev === void 0 || !this.plugin.settings.wordCountEnabled) return;
     if (!this.isOpenInEditor(f) || this.plugin.isIndexNote(f)) return;
-    const key = todayKey();
-    const day = (_a = this.plugin.wordStats)[key] ?? (_a[key] = { added: 0, removed: 0 });
+    const key2 = todayKey();
+    const day = (_a = this.plugin.wordStats)[key2] ?? (_a[key2] = { added: 0, removed: 0 });
     const before = day.added;
     if (n > prev) day.added += n - prev;
     else day.removed += prev - n;
@@ -232,6 +232,179 @@ var WordTracker = class {
 
 // src/ascii-view.ts
 var import_obsidian3 = require("obsidian");
+
+// src/raster.ts
+var ASPECT = 1 / 0.6;
+var RAMP = " .:-=+*#%@";
+var Raster = class {
+  constructor(cols, rows) {
+    this.cols = cols;
+    this.rows = rows;
+    this.sx = 2;
+    this.sy = 3;
+    this.clipBox = null;
+    /** Scale and offset applied to every shape (x → ox + x·k). */
+    this.k = 1;
+    this.ox = 0;
+    this.oy = 0;
+    this.w = cols * this.sx;
+    this.h = rows * this.sy;
+    this.buf = new Float32Array(this.w * this.h);
+  }
+  /** World height. */
+  get height() {
+    return this.rows * ASPECT;
+  }
+  /** Draws everything after this scaled by k around (px, py), on top of the current transform. */
+  scaleAround(k, px, py) {
+    const [x, y] = this.pt(px, py);
+    this.k *= k;
+    this.ox = x - px * this.k;
+    this.oy = y - py * this.k;
+  }
+  resetTransform() {
+    this.k = 1;
+    this.ox = 0;
+    this.oy = 0;
+  }
+  pt(x, y) {
+    return [this.ox + x * this.k, this.oy + y * this.k];
+  }
+  /** Restricts drawing to a world rectangle (null = whole canvas). */
+  clip(box) {
+    this.clipBox = box;
+  }
+  /** Visits every sample inside the world bbox; `inside(x, y)` decides, `v` is written. */
+  fill(x0, y0, x1, y1, v, inside) {
+    if (this.clipBox) {
+      x0 = Math.max(x0, this.clipBox[0]);
+      y0 = Math.max(y0, this.clipBox[1]);
+      x1 = Math.min(x1, this.clipBox[2]);
+      y1 = Math.min(y1, this.clipBox[3]);
+    }
+    const i0 = Math.max(0, Math.floor(x0 * this.sx));
+    const i1 = Math.min(this.w - 1, Math.ceil(x1 * this.sx));
+    const ky = this.sy / ASPECT;
+    const j0 = Math.max(0, Math.floor(y0 * ky));
+    const j1 = Math.min(this.h - 1, Math.ceil(y1 * ky));
+    for (let j = j0; j <= j1; j++) {
+      const y = (j + 0.5) / ky;
+      if (y < y0 || y > y1) continue;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) / this.sx;
+        if (x < x0 || x > x1) continue;
+        if (inside(x, y)) this.buf[j * this.w + i] = v;
+      }
+    }
+  }
+  rect(x0, y0, x1, y1, v) {
+    [x0, y0] = this.pt(x0, y0);
+    [x1, y1] = this.pt(x1, y1);
+    this.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), v, () => true);
+  }
+  /** Rectangle outline of thickness t (inside the box). */
+  frame(x0, y0, x1, y1, t, v) {
+    this.rect(x0, y0, x1, y0 + t, v);
+    this.rect(x0, y1 - t, x1, y1, v);
+    this.rect(x0, y0, x0 + t, y1, v);
+    this.rect(x1 - t, y0, x1, y1, v);
+  }
+  ellipse(cx, cy, rx, ry, v) {
+    [cx, cy] = this.pt(cx, cy);
+    rx *= this.k;
+    ry *= this.k;
+    this.fill(cx - rx, cy - ry, cx + rx, cy + ry, v, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
+  }
+  disk(cx, cy, r, v) {
+    this.ellipse(cx, cy, r, r, v);
+  }
+  /** A thick line with round ends. */
+  capsule(a, b, r, v) {
+    const [ax, ay] = this.pt(a[0], a[1]);
+    const [bx, by] = this.pt(b[0], b[1]);
+    r *= this.k;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1e-9;
+    this.fill(Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r, v, (x, y) => {
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+      const px = ax + t * dx - x;
+      const py = ay + t * dy - y;
+      return px * px + py * py <= r * r;
+    });
+  }
+  /** A path of capsules. */
+  line(points, r, v) {
+    for (let i = 1; i < points.length; i++) this.capsule(points[i - 1], points[i], r, v);
+  }
+  /** Filled polygon (even-odd rule). */
+  poly(pts, v) {
+    pts = pts.map(([x, y]) => this.pt(x, y));
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    this.fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), v, (x, y) => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i];
+        const [xj, yj] = pts[j];
+        if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    });
+  }
+  /** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z"); px = pixel size in world units. */
+  text(s, x, y, px, v) {
+    let cx = x;
+    for (const ch of s) {
+      const g = GLYPHS[ch];
+      if (g) {
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === "1") this.rect(cx + c * px, y + r * px, cx + (c + 1) * px, y + (r + 1) * px, v);
+      }
+      cx += 4 * px;
+    }
+  }
+  /** Width of text() output in world units. */
+  static textWidth(s, px) {
+    return Math.max(0, s.length * 4 - 1) * px;
+  }
+  toString() {
+    const out = [];
+    const n = this.sx * this.sy;
+    for (let row = 0; row < this.rows; row++) {
+      let line2 = "";
+      for (let col = 0; col < this.cols; col++) {
+        let sum = 0;
+        for (let j = 0; j < this.sy; j++) {
+          const base = (row * this.sy + j) * this.w + col * this.sx;
+          for (let i = 0; i < this.sx; i++) sum += this.buf[base + i];
+        }
+        const v = sum / n;
+        line2 += RAMP[Math.min(RAMP.length - 1, Math.floor(v * RAMP.length))];
+      }
+      out.push(line2);
+    }
+    return out.join("\n");
+  }
+};
+var GLYPHS = {
+  "0": ["111", "101", "101", "101", "111"],
+  "1": ["010", "110", "010", "010", "111"],
+  "2": ["111", "001", "111", "100", "111"],
+  "3": ["111", "001", "111", "001", "111"],
+  "4": ["101", "101", "111", "001", "001"],
+  "5": ["111", "100", "111", "001", "111"],
+  "6": ["111", "100", "111", "101", "111"],
+  "7": ["111", "001", "010", "010", "010"],
+  "8": ["111", "101", "111", "101", "111"],
+  "9": ["111", "101", "111", "001", "111"],
+  ":": ["000", "010", "000", "010", "000"],
+  ".": ["000", "000", "000", "000", "010"],
+  "%": ["101", "001", "010", "100", "101"],
+  R: ["110", "101", "110", "101", "101"],
+  I: ["111", "010", "010", "010", "111"],
+  P: ["110", "101", "110", "100", "100"],
+  Z: ["111", "001", "010", "100", "111"]
+};
 
 // src/ascii.ts
 var W = 30;
@@ -277,59 +450,149 @@ function sceneFrame(kind, st, tick) {
   if (kind === "fire") return fire(st, tick);
   return owl(st, tick);
 }
-function page(c, x, y, lines, label) {
-  c.put(x, y, "  _______");
-  for (let r = 0; r < 3; r++) c.put(x, y + 1 + r, ` |${(lines[r] ?? "").padEnd(7).slice(0, 7)}|`);
-  const pad2 = Math.max(0, 7 - label.length);
-  c.put(x, y + 4, ` |${"_".repeat(Math.ceil(pad2 / 2))}${label}${"_".repeat(Math.floor(pad2 / 2))}|`);
+var OWL_COLS = 72;
+var OWL_ROWS = 30;
+function owlMood(st) {
+  if (st.typing) return "watch";
+  if (progressOf(st) >= 1 && st.today > 0) return "happy";
+  const night = st.hour >= 23 || st.hour < 6;
+  if (st.today === 0 && (st.idleDays >= 2 || night)) return "sleep";
+  return "wait";
+}
+function owlFrame(st, t, fw = -1) {
+  const r = new Raster(OWL_COLS, OWL_ROWS);
+  r.scaleAround(OWL_COLS / 64, 0, 0);
+  const p = progressOf(st);
+  const mood = fw >= 0 ? "happy" : owlMood(st);
+  const HH = OWL_ROWS * 64 * ASPECT / OWL_COLS;
+  const stars = Math.min(16, 4 + st.streak * 2);
+  for (let i = 0; i < stars; i++) {
+    const x = 2 + noise(i, 3, 11) * 60;
+    const y = 1.5 + noise(i, 5, 13) * 20;
+    if (x > 46 && y < 15) continue;
+    if (x > 11 && x < 40 && y > 1) continue;
+    const tw = noise(i, Math.floor(t / 3), 17);
+    if (tw < 0.12) continue;
+    r.disk(x, y, tw > 0.85 ? 0.55 : 0.35, tw > 0.85 ? 0.95 : 0.6);
+  }
+  if (st.streak >= 3) {
+    const k = t % 48;
+    if (k < 5) r.line([[6 + k * 5, 3 + k * 1.2], [3 + k * 5, 2 + k * 1.2]], 0.3, 0.8);
+  }
+  const mx = 54;
+  const my = 7.5;
+  const mr = 5.2;
+  r.disk(mx, my, mr, p >= 1 ? 0.7 : 0.55);
+  const off = 1.3 + Math.min(1, p) * (2 * mr - 1.3);
+  if (off < 2 * mr) r.disk(mx - off, my - 0.3, mr * 1.02, 0);
+  if (p >= 0.6) {
+    r.disk(mx + 1.6, my - 1.5, 0.9, 0.85);
+    r.disk(mx - 1.2, my + 1.8, 0.7, 0.85);
+  }
+  if (fw >= 0) {
+    for (const [bx, by, at] of [[10, 9, 0], [44, 18, 4], [36, 5, 8]]) {
+      const k = fw - at;
+      if (k < 0 || k > 7) continue;
+      const rad2 = 1 + k * 1.1;
+      const v = k < 4 ? 1 : 0.55;
+      for (let a = 0; a < 10; a++) {
+        const ang = a / 10 * Math.PI * 2 + at;
+        r.capsule([bx + Math.cos(ang) * rad2 * 0.55, by + Math.sin(ang) * rad2 * 0.55], [bx + Math.cos(ang) * rad2, by + Math.sin(ang) * rad2], 0.28, v);
+      }
+    }
+  }
+  r.poly([[-1, HH + 1], [-1, 41.5], [7, 40], [14, 41.2], [24, 40.4], [36, 42], [48, 40.6], [58, 41.6], [65, 40.2], [65, HH + 1]], 0.14);
+  r.rect(5.6, 31, 9.4, 41, 0.32);
+  r.poly([[5, 31.3], [7.5, 25.8], [10, 31.3]], 0.34);
+  r.rect(4.8, 30.8, 10.2, 31.8, 0.4);
+  if (st.today > 0) r.rect(7, 33.5, 8, 35.2, 0.95);
+  const sway = Math.sin(t / 3) * 0.6;
+  r.line([[-2, 34.5], [12, 33.2], [30, 32.2], [46, 30.4]], 1.5, 0.74);
+  r.line([[-2, 33.6], [12, 32.3], [30, 31.3], [45, 29.6]], 0.35, 0.5);
+  r.line([[38, 31.2], [46, 27.5], [50 + sway * 0.3, 25.2]], 0.6, 0.7);
+  r.line([[16, 33], [12, 37.5], [10 + sway * 0.3, 39.5]], 0.5, 0.7);
+  for (const [lx, ly, rot] of [[50.5, 24.6, -0.4], [48, 26, 0.6], [9.6, 40.2, 0.3], [12.6, 38.8, -0.5], [42, 30.2, 0.8]]) {
+    const dx = Math.cos(rot) * 1.6 + sway * 0.4;
+    const dy = Math.sin(rot) * 0.9;
+    r.capsule([lx - dx, ly - dy], [lx + dx, ly + dy], 0.75, 0.46);
+  }
+  const sx = 47.5 + sway * 0.25;
+  const sy = 29.2;
+  r.line([[46.4, 27.6], [sx + 2, sy - 0.3]], 0.13, 0.65);
+  r.line([[46.4, 27.6], [sx + 12, sy - 0.3]], 0.13, 0.65);
+  r.rect(sx, sy, sx + 14, sy + 8.6, 0.26);
+  r.capsule([sx - 0.8, sy], [sx + 14.8, sy], 0.6, 0.7);
+  r.capsule([sx - 0.8, sy + 8.6], [sx + 14.8, sy + 8.6], 0.6, 0.7);
+  const scrollCol = Math.round((sx + 7) * OWL_COLS / 64);
+  const scrollRow = Math.round((sy + 4.3) * OWL_COLS / 64 / ASPECT);
+  const cx = 25;
+  r.scaleAround(1.2, cx, 32);
+  const look = mood === "watch" ? Math.sin(t * 1.3) * 0.9 : mood === "wait" ? [0, -0.8, 0, 0.8][Math.floor(t / 14) % 4] : 0;
+  const hx = cx + look * 0.5;
+  r.poly([[cx - 2.2, 32], [cx + 2.2, 32], [cx + 1.4, 37.5], [cx - 1.4, 37.5]], 0.82);
+  r.line([[cx - 0.7, 33], [cx - 0.5, 37]], 0.18, 0.45);
+  r.line([[cx + 0.7, 33], [cx + 0.5, 37]], 0.18, 0.45);
+  r.ellipse(cx, 24.5, 7.4, 8.6, 0.86);
+  const wingUp = mood === "happy" ? t % 4 < 2 ? -1.2 : 0 : 0;
+  for (const side of [-1, 1]) {
+    const wx = cx + side * 6.2;
+    r.ellipse(wx, 25.5 + wingUp, 2.9, 6.8, 1);
+    for (let k = 0; k < 4; k++) r.capsule([wx - side * 1.4, 21.5 + k * 2.4 + wingUp], [wx + side * 0.6, 23 + k * 2.4 + wingUp], 0.18, 0.58);
+  }
+  r.ellipse(cx, 26.3, 4.7, 5.9, 0.38);
+  for (let row2 = 0; row2 < 4; row2++) {
+    const y = 22.6 + row2 * 2.3;
+    const n = row2 === 0 || row2 === 3 ? 2 : 3;
+    for (let k = 0; k < n; k++) {
+      const x = cx + (k - (n - 1) / 2) * 2.4;
+      r.line([[x - 0.8, y], [x, y + 0.8], [x + 0.8, y]], 0.17, 0.78);
+    }
+  }
+  r.ellipse(hx, 14.6, 7.6, 6.3, 0.86);
+  const tuft = mood === "sleep" ? 2.6 : mood === "watch" ? 5.6 : 4.6;
+  r.poly([[hx - 6.4, 11.2], [hx - 7.3, 11.2 - tuft], [hx - 3.3, 9.4]], 0.97);
+  r.poly([[hx + 6.4, 11.2], [hx + 7.3, 11.2 - tuft], [hx + 3.3, 9.4]], 0.97);
+  for (const side of [-1, 1]) r.disk(hx + side * 3.3, 14.7, 3.4, 0.28);
+  r.line([[hx - 0.5, 11.6], [hx, 13], [hx + 0.5, 11.6]], 0.25, 0.8);
+  const blink = mood !== "sleep" && mood !== "happy" && (t % 23 === 0 || mood === "watch" && t % 31 === 5);
+  for (const side of [-1, 1]) {
+    const ex = hx + side * 3.3;
+    const ey = 14.7;
+    if (mood === "sleep" || blink) {
+      r.line([[ex - 2, ey + 0.2], [ex, ey + 0.9], [ex + 2, ey + 0.2]], 0.32, 1);
+    } else if (mood === "happy") {
+      r.line([[ex - 1.9, ey + 0.8], [ex, ey - 0.9], [ex + 1.9, ey + 0.8]], 0.36, 1);
+    } else {
+      const er = mood === "watch" ? 2.4 : 2.1;
+      r.disk(ex, ey, er, 0);
+      const pr = mood === "watch" ? 1.3 : 1.05;
+      r.disk(ex + look * (er - pr) * 0.9, ey + 0.15, pr, 1);
+    }
+  }
+  r.poly([[hx - 1.1, 16.4], [hx + 1.1, 16.4], [hx, 19.2]], 0.3);
+  for (const side of [-1, 1]) {
+    const fx = cx + side * 2.6;
+    for (let k = -1; k <= 1; k++) r.capsule([fx + k * 0.8, 31.2], [fx + k * 1.1, 32.6], 0.22, 1);
+  }
+  if (mood === "sleep") {
+    for (let k = 0; k < 3; k++) {
+      const ph = (t + k * 5) % 15;
+      if (ph > 12) continue;
+      const pz = 0.5 + ph * 0.035;
+      r.text("Z", hx + 7 + ph * 0.45, 9 - ph * 0.55, pz, ph < 9 ? 0.95 : 0.55);
+    }
+  }
+  const rows = r.toString().split("\n");
+  const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
+  const row = rows[scrollRow];
+  if (row) {
+    const at = Math.max(0, Math.min(OWL_COLS - label.length, scrollCol - Math.floor(label.length / 2)));
+    rows[scrollRow] = row.slice(0, at) + label + row.slice(at + label.length);
+  }
+  return rows.join("\n");
 }
 function owl(st, t) {
-  const c = new Canvas();
-  const p = progressOf(st);
-  const ox = 3;
-  if (st.today === 0) {
-    const zs = ["z", "Z", "z"];
-    for (let k = 0; k < 3; k++) {
-      const phase = (t + k * 3) % 9;
-      const y = 3 - Math.floor(phase / 3);
-      if (phase < 8) c.put(ox + 8 + Math.floor(phase / 2), y, zs[k]);
-    }
-    c.put(ox, 3, " ,___,");
-    c.put(ox, 4, " (-,-)");
-    c.put(ox, 5, " /)__)");
-    c.put(ox, 6, '--"-"---');
-    page(c, ox + 12, 2, [t % 4 < 2 ? "_" : ""], "0%");
-    return c.toString();
-  }
-  if (p >= 1) {
-    const hop = t % 4 < 2 ? 0 : 1;
-    const stars = "*  +   .   *   +  .   *  ";
-    for (let x = 0; x < W; x++) {
-      const n = noise(x, Math.floor(t / 2), 7);
-      if (n > 0.86) c.put(x, n > 0.93 ? 0 : 1, stars[(x + t) % stars.length].trim() || ".");
-    }
-    c.put(ox, 2 + hop, "\\ ,___, /");
-    c.put(ox, 3 + hop, " \\(^v^)/");
-    c.put(ox, 4 + hop, "  (   )");
-    c.put(ox, 5 + hop, '   "-"');
-    c.put(0, 7, "================");
-    if (t % 6 < 4) c.put(ox + 15, 2, "\u0423\u0420\u0410!");
-    page(c, ox + 12, 3, ["~~~~~~~", "~~~~~~~", "~~~~~~~"], "100%");
-    return c.toString();
-  }
-  const blink = t % 17 === 0;
-  const fast = st.typing;
-  const eyes = blink ? "(-,-)" : fast ? "(O,O)" : t % 10 < 5 ? "(o,o)" : "(o,O)";
-  c.put(ox, 3, " ,___,");
-  c.put(ox, 4, ` ${eyes}`);
-  c.put(ox, 5, " /)__)" + (fast ? t % 2 ? "~/" : "-/" : t % 4 < 2 ? "~/" : " /"));
-  c.put(ox, 6, '--"-"---');
-  const cells = 21;
-  const filled = Math.round(p * cells);
-  const lines = [0, 1, 2].map((r) => "~".repeat(Math.max(0, Math.min(7, filled - r * 7))));
-  page(c, ox + 12, 2, lines, `${Math.round(p * 100)}%`);
-  if (fast) c.put(ox + 9, 2 + t % 2, "'");
-  return c.toString();
+  return owlFrame(st, t);
 }
 function plant(st, t) {
   const c = new Canvas();
@@ -460,6 +723,47 @@ function motivation(st, seed = 0) {
   if (p >= 0.5) return pick([`\u0411\u043E\u043B\u044C\u0448\u0435 \u043F\u043E\u043B\u043E\u0432\u0438\u043D\u044B! \u0415\u0449\u0451 ${w(rem)} \u2014 \u0438 \u0446\u0435\u043B\u044C.`, `\u0424\u0438\u043D\u0438\u0448\u043D\u0430\u044F \u043F\u0440\u044F\u043C\u0430\u044F: \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${w(rem)}.`]);
   return pick([`\u0420\u0430\u0437\u0433\u043E\u043D \u043F\u043E\u0448\u0451\u043B! \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${w(rem)}.`, `\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E. \u0414\u043E \u0446\u0435\u043B\u0438 ${w(rem)}.`, `\u041F\u0438\u0448\u0438 \u0434\u0430\u043B\u044C\u0448\u0435 \u2014 \u0435\u0449\u0451 ${w(rem)}.`]);
 }
+function owlMotivation(st, seed = 0) {
+  const p = progressOf(st);
+  const rem = Math.max(0, st.goal - st.today);
+  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS)}`;
+  const d = (n) => `${n} ${pluralRu(n, DAYS)}`;
+  const pick = (list) => list[Math.abs(seed) % list.length];
+  if (st.today === 0) {
+    if (st.streak > 0) {
+      return pick([
+        `\u0421\u0435\u0440\u0438\u044F ${d(st.streak)} \u0441\u0433\u043E\u0440\u0438\u0442 \u0432 \u043F\u043E\u043B\u043D\u043E\u0447\u044C, \u043A\u0430\u043A \u0441\u0432\u0438\u0442\u043E\u043A \u0432 \u043E\u0433\u043D\u0435 \u0418\u043D\u043D\u043E\u0441\u0430. \u0425\u0432\u0430\u0442\u0438\u0442 \u043F\u0430\u0440\u044B \u0441\u0442\u0440\u043E\u043A.`,
+        `\u0421\u043E\u0432\u0430 \u0436\u0434\u0451\u0442 \u043D\u0430 \u0432\u0435\u0442\u043A\u0435. ${d(st.streak)} \u043F\u043E\u0434\u0440\u044F\u0434 \u043F\u043E\u0437\u0430\u0434\u0438 \u2014 \u043D\u0435 \u043E\u0442\u0434\u0430\u0432\u0430\u0439 \u0438\u0445 \u0411\u0435\u043B\u0438\u0430\u0440\u0443.`,
+        `\u041A\u0441\u0430\u0440\u0434\u0430\u0441 \u043D\u0435 \u043F\u0440\u043E\u043F\u0443\u0441\u043A\u0430\u043B \u043D\u0438 \u0434\u043D\u044F \u0437\u0430\u043F\u0438\u0441\u0435\u0439. \u0422\u0432\u043E\u044F \u0441\u0435\u0440\u0438\u044F: ${d(st.streak)}.`
+      ]);
+    }
+    if (st.idleDays >= 3 && Number.isFinite(st.idleDays)) {
+      return pick([
+        `${d(st.idleDays)} \u0442\u0438\u0448\u0438\u043D\u044B. \u0414\u0430\u0436\u0435 \u0421\u043F\u044F\u0449\u0438\u0439 \u0432\u0438\u0434\u0438\u0442 \u0431\u043E\u043B\u044C\u0448\u0435 \u0441\u043D\u043E\u0432, \u0447\u0435\u043C \u0442\u044B \u043F\u0438\u0448\u0435\u0448\u044C.`,
+        `\u0421\u043E\u0432\u0430 \u0434\u0440\u0435\u043C\u043B\u0435\u0442 \u043D\u0430\u0434 \u043F\u0443\u0441\u0442\u044B\u043C \u0441\u0432\u0438\u0442\u043A\u043E\u043C \u0443\u0436\u0435 ${d(st.idleDays)}. \u0420\u0430\u0437\u0431\u0443\u0434\u0438 \u0435\u0451 \u0441\u0442\u0440\u043E\u0447\u043A\u043E\u0439.`,
+        "\u0412 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435 \u043C\u043E\u043D\u0430\u0441\u0442\u044B\u0440\u044F \u043F\u044B\u043B\u044F\u0442\u0441\u044F \u043F\u0443\u0441\u0442\u044B\u0435 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B. \u041D\u0430\u0447\u043D\u0438 \u0441 \u043E\u0434\u043D\u043E\u0433\u043E \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F."
+      ]);
+    }
+    if (st.hour >= 5 && st.hour < 12) return pick(["\u0423\u0442\u0440\u043E \u043D\u0430\u0434 \u0425\u043E\u0440\u0438\u043D\u0438\u0441\u043E\u043C \u2014 \u043B\u0443\u0447\u0448\u0435\u0435 \u0432\u0440\u0435\u043C\u044F \u0434\u043B\u044F \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u0442\u0440\u043E\u0447\u043A\u0438.", "\u041C\u0430\u0433\u0438 \u041E\u0433\u043D\u044F \u0432\u0441\u0442\u0430\u044E\u0442 \u0441 \u0440\u0430\u0441\u0441\u0432\u0435\u0442\u043E\u043C \u0438 \u0441\u0440\u0430\u0437\u0443 \u0437\u0430 \u043F\u0435\u0440\u043E. \u0410 \u0442\u044B?"]);
+    if (st.hour >= 21 || st.hour < 5) return pick(["\u041D\u043E\u0447\u044C \u0432 \u0414\u043E\u043B\u0438\u043D\u0435 \u0420\u0443\u0434\u043D\u0438\u043A\u043E\u0432. \u0417\u0430\u043F\u0438\u0448\u0438, \u0447\u0442\u043E \u0431\u044B\u043B\u043E, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0437\u0430\u0431\u044B\u043B.", "\u0421\u043E\u0432\u0430 \u043D\u0435 \u0441\u043F\u0438\u0442 \u2014 \u0438 \u0436\u0434\u0451\u0442 \u0442\u0432\u043E\u0438\u0445 \u0441\u0442\u0440\u043E\u043A \u0434\u043E \u0440\u0430\u0441\u0441\u0432\u0435\u0442\u0430."]);
+    return pick([
+      "\u0427\u0438\u0441\u0442\u044B\u0439 \u0441\u0432\u0438\u0442\u043E\u043A \u0436\u0434\u0451\u0442. \u0414\u0430\u0436\u0435 \u041C\u0438\u043B\u044C\u0442\u0435\u043D \u0441 \u0447\u0435\u0433\u043E-\u0442\u043E \u043D\u0430\u0447\u0438\u043D\u0430\u043B.",
+      "\u0421\u0432\u0438\u0442\u043E\u043A \u0441\u0430\u043C \u0441\u0435\u0431\u044F \u043D\u0435 \u043D\u0430\u043F\u0438\u0448\u0435\u0442 \u2014 \u0411\u0435\u043B\u0438\u0430\u0440 \u0442\u043E\u043B\u044C\u043A\u043E \u044D\u0442\u043E\u0433\u043E \u0438 \u0436\u0434\u0451\u0442.",
+      "\u0420\u0443\u043D\u0430 \u0431\u0435\u0437 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u044F \u2014 \u043F\u0440\u043E\u0441\u0442\u043E \u043A\u0430\u043C\u0435\u043D\u044C. \u041D\u0430\u043F\u0438\u0448\u0438 \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E."
+    ]);
+  }
+  if (st.goal <= 0) return pick([`${w(st.today)} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0425\u0440\u043E\u043D\u0438\u043A\u0438 \u041C\u0438\u0440\u0442\u0430\u043D\u044B \u043F\u043E\u043F\u043E\u043B\u043D\u044F\u044E\u0442\u0441\u044F.`, `\u0423\u0436\u0435 ${w(st.today)} \u2014 \u0441\u043E\u0432\u0430 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0443\u0445\u0430\u0435\u0442.`]);
+  if (p >= 1) {
+    if (st.today >= st.goal * 2) return pick(["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u041A\u0441\u0430\u0440\u0434\u0430\u0441 \u043F\u043E\u0437\u0430\u0432\u0438\u0434\u043E\u0432\u0430\u043B \u0431\u044B \u0442\u0430\u043A\u043E\u0439 \u0440\u0443\u043A\u043E\u043F\u0438\u0441\u0438.", `${w(st.today)} \u2014 \u0432\u0434\u0432\u043E\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 \u0446\u0435\u043B\u0438. \u042D\u0442\u043E \u0443\u0436\u0435 \u043B\u0435\u0442\u043E\u043F\u0438\u0441\u044C.`]);
+    return pick([
+      "\u0421\u0432\u0438\u0442\u043E\u043A \u0434\u043E\u043F\u0438\u0441\u0430\u043D. \u0418\u043D\u043D\u043E\u0441 \u0434\u043E\u0432\u043E\u043B\u0435\u043D, \u0441\u043E\u0432\u0430 \u0441\u043F\u043E\u043A\u043E\u0439\u043D\u0430.",
+      `\u0415\u0441\u0442\u044C ${w(st.today)}! \u0421\u0435\u0440\u0438\u044F \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u2014 \u0411\u0435\u043B\u0438\u0430\u0440 \u0432 \u044F\u0440\u043E\u0441\u0442\u0438.`,
+      "\u041D\u043E\u0440\u043C\u0430 \u0432\u0437\u044F\u0442\u0430. \u0412 \u043C\u043E\u043D\u0430\u0441\u0442\u044B\u0440\u0435 \u0442\u0430\u043A\u043E\u0435 \u043F\u0435\u0440\u0435\u043F\u0438\u0441\u0430\u043B\u0438 \u0431\u044B \u0432 \u043B\u0435\u0442\u043E\u043F\u0438\u0441\u0438."
+    ]);
+  }
+  if (p >= 0.5) return pick([`\u0411\u043E\u043B\u044C\u0448\u0435 \u043F\u043E\u043B\u043E\u0432\u0438\u043D\u044B! \u0415\u0449\u0451 ${w(rem)} \u2014 \u0438 \u0441\u0432\u0438\u0442\u043E\u043A \u0433\u043E\u0442\u043E\u0432.`, `\u0424\u0438\u043D\u0438\u0448\u043D\u0430\u044F \u043F\u0440\u044F\u043C\u0430\u044F, \u043A\u0430\u043A \u0443 \u0432\u043E\u0440\u043E\u0442 \u0421\u0442\u0430\u0440\u043E\u0433\u043E \u043B\u0430\u0433\u0435\u0440\u044F: \u0435\u0449\u0451 ${w(rem)}.`]);
+  return pick([`\u0420\u0443\u043D\u0430 \u0437\u0430\u0440\u044F\u0436\u0430\u0435\u0442\u0441\u044F. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${w(rem)}.`, `\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E, \u043F\u043E\u0441\u043B\u0443\u0448\u043D\u0438\u043A. \u0414\u043E \u0446\u0435\u043B\u0438 ${w(rem)}.`, `\u041F\u0438\u0448\u0438 \u0434\u0430\u043B\u044C\u0448\u0435 \u2014 \u0441\u043E\u0432\u0430 \u0441\u043B\u0435\u0434\u0438\u0442. \u0415\u0449\u0451 ${w(rem)}.`]);
+}
 
 // src/ascii-view.ts
 var ASCII_BLOCK = "obsorg-ascii";
@@ -538,8 +842,13 @@ var AsciiPlayer = class {
     const anim = this.scenes.animated;
     if (advance2 && anim) this.tick++;
     let frame;
+    const kind = src ? null : this.kind(st);
     const fireworks = this.fw >= 0;
-    if (fireworks) {
+    if (fireworks && kind === "owl") {
+      frame = owlFrame(st, anim ? this.tick : 0, this.fw);
+      if (advance2) this.fw++;
+      if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
+    } else if (fireworks) {
       frame = fireworkFrame(this.fw, src ? "\u0420\u0415\u041A\u041E\u0420\u0414!" : void 0);
       if (advance2) this.fw++;
       if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
@@ -550,9 +859,10 @@ var AsciiPlayer = class {
       this.pre.textContent = frame;
       this.lastFrame = frame;
     }
-    this.el.dataset.scene = fireworks ? "fireworks" : src ? src.name : this.kind(st);
+    this.el.dataset.scene = fireworks && kind !== "owl" ? "fireworks" : src ? src.name : kind;
+    this.el.toggleClass("is-celebrating", fireworks);
     const seed = Math.floor(Date.now() / PHRASE_MS) + this.clickSeed;
-    const phrase = src ? src.phrase(seed) : motivation(st, seed);
+    const phrase = src ? src.phrase(seed) : kind === "owl" ? owlMotivation(st, seed) : motivation(st, seed);
     if (phrase !== this.phrase) {
       const retype = anim && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
       this.typed = retype ? 0 : phrase.length;
@@ -658,19 +968,738 @@ var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
 };
 
 // src/workout-view.ts
+var import_obsidian5 = require("obsidian");
+
+// src/health-view.ts
 var import_obsidian4 = require("obsidian");
+
+// src/health.ts
+var DIET_HEADING = "\u041F\u0438\u0442\u0430\u043D\u0438\u0435";
+var DIET_RE = /питани|еда(?![а-яё])|диет|рацион|калори|food|meal|diet|nutrition/i;
+var NUM = "\\d+(?:[.,]\\d+)?";
+var num = (s) => parseFloat(s.replace(",", "."));
+var key = (s) => s.toLowerCase().replace(/ё/g, "\u0435").replace(/[*_`]/g, "").trim();
+var NOT_EXERCISE = /^(вес|масса|weight|калори|ккал|kcal|calori|белк|белок|жир|углев|вода|water|бжу|pfc|завтрак|обед|ужин|перекус|полдник|еда|питани|рацион)/i;
+var WEIGHT_RE = new RegExp(`^\\s*(?:[-*+]\\s+)?(?:\\[[xX]\\]\\s+)?(?:\\*\\*)?(\u0432\u0435\u0441 \u0442\u0435\u043B\u0430|\u0432\u0435\u0441|\u043C\u0430\u0441\u0441\u0430 \u0442\u0435\u043B\u0430|\u043C\u0430\u0441\u0441\u0430|body weight|weight)(?:\\*\\*)?\\s*[:=]\\s*(?:\\*\\*)?(${NUM})\\s*(?:\u043A\u0433|kg)?(?:\\*\\*)?\\s*$`, "iu");
+var LINE_RE = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[([^\]]?)\]\s+)?(.+?)\s*:\s*(.+)$/u;
+var KCAL_RE = new RegExp(`(${NUM})\\s*(?:\u043A\u043A\u0430\u043B|kcal|\u043A\u0430\u043B(?:\u043E\u0440\u0438[\u044F\u0438\u0439\u0435]+)?|cal)(?![\u0430-\u044F\u0451a-z])`, "giu");
+function macro(text, letters, words) {
+  const a = text.match(new RegExp(`(?<![\u0430-\u044F\u0451a-z])(?:${letters}|${words})[\u0430-\u044F\u0451a-z]*\\s*[:\\-=]?\\s*(${NUM})\\s*(?:\u0433|g)?(?![\\d])`, "iu"));
+  if (a) return num(a[1]);
+  const b = text.match(new RegExp(`(${NUM})\\s*(?:\u0433|g)\\s*(?:${words})`, "iu"));
+  return b ? num(b[1]) : void 0;
+}
+function waterOf(text) {
+  const m = text.match(new RegExp(`(${NUM})\\s*(\u043B|l|\u043B\u0438\u0442\u0440[\u0430-\u044F\u0451]*|\u043C\u043B|ml|\u0441\u0442\u0430\u043A\u0430\u043D[\u0430-\u044F\u0451]*|glass(?:es)?)?(?![\u0430-\u044F\u0451a-z])`, "iu"));
+  if (!m) return void 0;
+  const v = num(m[1]);
+  const u = (m[2] ?? "").toLowerCase();
+  if (/^(мл|ml)/.test(u)) return v / 1e3;
+  if (/^(стакан|glass)/.test(u)) return v * 0.25;
+  if (u) return v;
+  return v >= 50 ? v / 1e3 : v;
+}
+function emptyDay(d) {
+  return d.weight === void 0 && d.kcal === void 0 && d.protein === void 0 && d.water === void 0 && !d.meals.length;
+}
+function parseHealth(text, heading = DIET_HEADING) {
+  const lines = text.split(/\r?\n/);
+  const want = key(heading);
+  const out = { meals: [] };
+  let i = 0;
+  if (lines[0]?.trim() === "---") {
+    const end = lines.findIndex((l, k) => k > 0 && /^(---|\.\.\.)\s*$/.test(l));
+    if (end > 0) i = end + 1;
+  }
+  let section = 0;
+  let fence = "";
+  let kcalSum = 0;
+  const sums = { protein: 0, fat: 0, carbs: 0 };
+  const totals = {};
+  let water = 0;
+  for (; i < lines.length; i++) {
+    const raw = lines[i];
+    const f = raw.match(/^\s*(```+|~~~+)/);
+    if (f) {
+      if (!fence) fence = f[1][0];
+      else if (f[1][0] === fence) fence = "";
+      continue;
+    }
+    if (fence) continue;
+    const h = raw.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (h) {
+      if (section && h[1].length <= section) section = 0;
+      const title = key(h[2]);
+      if (want && title.includes(want) || DIET_RE.test(title)) section = h[1].length;
+      continue;
+    }
+    const w = raw.match(WEIGHT_RE);
+    if (w) {
+      const v = num(w[2]);
+      if (v >= 20 && v <= 400) out.weight = v;
+      continue;
+    }
+    const m = raw.match(LINE_RE);
+    if (m && m[1] !== void 0 && m[1].trim() === "") continue;
+    const name = m ? key(m[2]) : "";
+    const rest = m ? m[3] : raw;
+    if (/^(вода|water)/.test(name)) {
+      const v = waterOf(rest);
+      if (v && v < 20) water += v;
+      continue;
+    }
+    if (/^(калори|ккал|kcal|calori|энерги)/.test(name)) {
+      const v = rest.match(new RegExp(NUM));
+      if (v) totals.kcal = num(v[0]);
+      continue;
+    }
+    if (/^(бжу|pfc)/.test(name)) {
+      const v = rest.match(new RegExp(`(${NUM})\\s*/\\s*(${NUM})\\s*/\\s*(${NUM})`));
+      if (v) [totals.protein, totals.fat, totals.carbs] = [num(v[1]), num(v[2]), num(v[3])];
+      continue;
+    }
+    const totalOf = (re, k) => {
+      if (!re.test(name)) return false;
+      const v = rest.match(new RegExp(NUM));
+      if (v) totals[k] = num(v[0]);
+      return true;
+    };
+    if (totalOf(/^(белк|белок|protein)/, "protein") || totalOf(/^(жир|fat)/, "fat") || totalOf(/^(углев|carb)/, "carbs")) continue;
+    let kcal = 0;
+    for (const k of raw.matchAll(KCAL_RE)) kcal += num(k[1]);
+    if (!section && !kcal) continue;
+    kcalSum += kcal;
+    const p = macro(raw, "\u0431", "\u0431\u0435\u043B\u043A|\u0431\u0435\u043B\u043E\u043A|protein");
+    const fa = macro(raw, "\u0436", "\u0436\u0438\u0440|fat");
+    const c = macro(raw, "\u0443", "\u0443\u0433\u043B\u0435\u0432|carb");
+    if (p) sums.protein += p;
+    if (fa) sums.fat += fa;
+    if (c) sums.carbs += c;
+    if (section && /^\s*(?:[-*+]|\d+[.)])\s+/.test(raw)) {
+      const label = m ? m[2].replace(/[*_`]/g, "").trim() : raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[xX]\]\s+)?/, "").trim();
+      const body = m ? rest.trim() : "";
+      if (label) out.meals.push({ name: label.length > 40 ? label.slice(0, 40) + "\u2026" : label, text: body, kcal: kcal || void 0, line: i });
+    }
+  }
+  const pick = (t, s) => t !== void 0 ? t : s > 0 ? Math.round(s * 10) / 10 : void 0;
+  out.kcal = pick(totals.kcal, kcalSum);
+  out.protein = pick(totals.protein, sums.protein);
+  out.fat = pick(totals.fat, sums.fat);
+  out.carbs = pick(totals.carbs, sums.carbs);
+  if (water > 0) out.water = Math.round(water * 100) / 100;
+  return out;
+}
+function formatMeal(name, what, kcal, p, f, c) {
+  const parts = [what.trim()].filter(Boolean);
+  if (kcal) parts.push(`${kcal} \u043A\u043A\u0430\u043B`);
+  const m = [p ? `\u0411 ${p}` : "", f ? `\u0416 ${f}` : "", c ? `\u0423 ${c}` : ""].filter(Boolean).join(" ");
+  if (m) parts.push(m);
+  return `- ${name.trim() || "\u0415\u0434\u0430"}: ${parts.join(" \xB7 ") || "\u2014"}`;
+}
+function setWeightLine(text, heading, value, insert) {
+  const v = String(Math.round(value * 10) / 10).replace(".", ",");
+  const lines = text.split("\n");
+  const i = lines.findIndex((l) => WEIGHT_RE.test(l));
+  if (i >= 0) {
+    lines[i] = lines[i].replace(new RegExp(`(\\s*[:=]\\s*(?:\\*\\*)?)${NUM}`), `$1${v}`);
+    return lines.join("\n");
+  }
+  return insert(text, heading, `- \u0412\u0435\u0441 \u0442\u0435\u043B\u0430: ${v} \u043A\u0433`);
+}
+function daysBetween(a, b) {
+  return Math.round((fromKey(b).getTime() - fromKey(a).getTime()) / 864e5);
+}
+var r1 = (x) => Math.round(x * 10) / 10;
+function weightStats(log2, today, goal = 0) {
+  const points = Object.keys(log2).filter((k) => k <= today && log2[k].weight !== void 0).sort().map((date) => ({ date, w: log2[date].weight }));
+  if (!points.length) return null;
+  const last = points[points.length - 1];
+  const before = (days) => {
+    const lim = addDays(last.date, -days);
+    for (let i = points.length - 1; i >= 0; i--) if (points[i].date <= lim) return points[i];
+    return void 0;
+  };
+  const b7 = before(7);
+  const b30 = before(30);
+  const min = points.reduce((a, b) => b.w < a.w ? b : a);
+  const max = points.reduce((a, b) => b.w > a.w ? b : a);
+  const st = {
+    current: last.w,
+    date: last.date,
+    first: points[0],
+    min,
+    max,
+    change7: b7 ? r1(last.w - b7.w) : void 0,
+    change30: b30 ? r1(last.w - b30.w) : void 0,
+    points,
+    idle: daysBetween(last.date, today)
+  };
+  if (goal > 0) {
+    st.goal = goal;
+    st.toGoal = r1(last.w - goal);
+    const span = points[0].w - goal;
+    st.progress = Math.abs(span) < 0.05 ? 1 : Math.max(0, Math.min(1, (points[0].w - last.w) / span));
+  }
+  return st;
+}
+var ate = (d) => !!d && (d.kcal !== void 0 || d.meals.length > 0);
+function dietStats(log2, today, goals) {
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = addDays(today, -i);
+    const d = log2[date];
+    days.push({ date, kcal: d?.kcal, protein: d?.protein, water: d?.water });
+  }
+  const last7 = days.slice(-7);
+  const avg = (k2) => {
+    const v = last7.map((d) => d[k2]).filter((x) => x !== void 0);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : void 0;
+  };
+  let streak = 0;
+  let k = ate(log2[today]) ? today : addDays(today, -1);
+  while (ate(log2[k]) && streak < 1e4) {
+    streak++;
+    k = addDays(k, -1);
+  }
+  const withKcal = last7.filter((d) => d.kcal !== void 0);
+  return {
+    today: log2[today] ?? { meals: [] },
+    days,
+    avgKcal: avg("kcal"),
+    avgProtein: avg("protein"),
+    avgWater: avg("water"),
+    logged7: withKcal.length,
+    streak,
+    onGoal7: goals.kcal > 0 ? withKcal.filter((d) => Math.abs(d.kcal - goals.kcal) <= goals.kcal * 0.1).length : 0,
+    goals
+  };
+}
+function formatDelta(v) {
+  if (v === void 0) return "\u2014";
+  const s = Math.abs(v).toFixed(1).replace(".", ",");
+  return v > 0 ? `+${s} \u043A\u0433` : v < 0 ? `\u2212${s} \u043A\u0433` : "0 \u043A\u0433";
+}
+var formatKg = (v) => `${String(r1(v)).replace(".", ",")} \u043A\u0433`;
+var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+function bodyPhrase(w, d, seed = 0, wantDown = true) {
+  const pick = (l) => l[Math.abs(seed) % l.length];
+  const lines = [];
+  if (w && w.change7 !== void 0 && Math.abs(w.change7) >= 0.2) {
+    const good = wantDown ? w.change7 < 0 : w.change7 > 0;
+    const kg = formatDelta(w.change7);
+    lines.push(
+      ...good ? [`${kg} \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E. \u0421\u043A\u043E\u0440\u043E \u0434\u043E\u0441\u043F\u0435\u0445\u0438 \u0441\u0442\u0440\u0430\u0436\u0430 \u0441\u044F\u0434\u0443\u0442 \u043A\u0430\u043A \u0432\u043B\u0438\u0442\u044B\u0435.`, `${kg} \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E \u2014 \u0413\u043E\u0440\u043D \u0431\u044B \u0443\u0432\u0430\u0436\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0445\u043C\u044B\u043A\u043D\u0443\u043B.`, `\u0412\u0435\u0441\u044B \u043D\u0430 \u0442\u0432\u043E\u0435\u0439 \u0441\u0442\u043E\u0440\u043E\u043D\u0435: ${kg}. \u0418\u043D\u043D\u043E\u0441 \u0432\u0438\u0434\u0438\u0442.`] : [`${kg} \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E. \u041F\u043E\u0445\u043E\u0436\u0435, \u043A\u0442\u043E-\u0442\u043E \u0437\u0430\u0447\u0430\u0441\u0442\u0438\u043B \u043A \u043A\u043E\u0442\u043B\u0443 \u0421\u043D\u0430\u0444\u0430.`, `${kg}. \u0411\u0435\u043B\u0438\u0430\u0440 \u0440\u0430\u0434\u0443\u0435\u0442\u0441\u044F \u043A\u0430\u0436\u0434\u043E\u043C\u0443 \u043B\u0438\u0448\u043D\u0435\u043C\u0443 \u043A\u0443\u0441\u043A\u0443 \u043C\u044F\u0441\u0430.`]
+    );
+  }
+  if (w && w.goal !== void 0 && w.toGoal !== void 0 && Math.abs(w.toGoal) <= 0.3) lines.push("\u0426\u0435\u043B\u044C \u043F\u043E \u0432\u0435\u0441\u0443 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442\u0430. \u0414\u0430\u0436\u0435 \u041A\u0441\u0430\u0440\u0434\u0430\u0441 \u0437\u0430\u043F\u0438\u0441\u0430\u043B \u0431\u044B \u044D\u0442\u043E \u0432 \u0441\u0432\u043E\u0438 \u0441\u0432\u0438\u0442\u043A\u0438.");
+  const t = d.today;
+  if (d.goals.kcal > 0 && t.kcal !== void 0 && t.kcal > d.goals.kcal * 1.15) {
+    lines.push(`${Math.round(t.kcal - d.goals.kcal)} \u043A\u043A\u0430\u043B \u0441\u0432\u0435\u0440\u0445 \u043D\u043E\u0440\u043C\u044B. \u041F\u0438\u0440, \u043A\u0430\u043A \u0432 \u0437\u0430\u043C\u043A\u0435 \u0440\u0443\u0434\u043D\u044B\u0445 \u0431\u0430\u0440\u043E\u043D\u043E\u0432.`, "\u0421\u0442\u043E\u043B\u044C\u043A\u043E \u043C\u044F\u0441\u043D\u043E\u0433\u043E \u0440\u0430\u0433\u0443 \u0434\u0430\u0436\u0435 \u0421\u043D\u0430\u0444 \u0437\u0430 \u0440\u0430\u0437 \u043D\u0435 \u0432\u0430\u0440\u0438\u0442.");
+  }
+  if (d.goals.water > 0 && (t.water ?? 0) < d.goals.water / 2 && (/* @__PURE__ */ new Date()).getHours() >= 15) lines.push("\u041F\u0435\u0439 \u0432\u043E\u0434\u0443, \u0430 \u043D\u0435 \u0431\u043E\u043B\u043E\u0442\u043D\u0438\u043A. \u0414\u043E \u043D\u043E\u0440\u043C\u044B \u0435\u0449\u0451 \u0434\u0430\u043B\u0435\u043A\u043E.");
+  if (w && w.idle >= 7) lines.push(`${w.idle} ${pluralRu(w.idle, DAYS2)} \u0431\u0435\u0437 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F. \u0412\u0435\u0441\u044B \u0432 \u0421\u0442\u0430\u0440\u043E\u043C \u043B\u0430\u0433\u0435\u0440\u0435 \u043F\u043E\u043A\u0440\u044B\u043B\u0438\u0441\u044C \u043F\u044B\u043B\u044C\u044E.`);
+  if (!lines.length) {
+    if (ate(t)) lines.push("\u0420\u0430\u0446\u0438\u043E\u043D \u0437\u0430\u043F\u0438\u0441\u0430\u043D. \u0425\u043E\u0440\u043E\u0448\u0438\u0439 \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u043A \u0437\u043D\u0430\u0435\u0442, \u0447\u0435\u043C \u043A\u043E\u0440\u043C\u0438\u0442\u0441\u044F.", "\u0415\u0434\u0430 \u0443\u0447\u0442\u0435\u043D\u0430 \u2014 \u0441\u0438\u043B\u044B \u0431\u0443\u0434\u0443\u0442 \u0438 \u0434\u043B\u044F \u043C\u0435\u0447\u0430, \u0438 \u0434\u043B\u044F \u043F\u0435\u0440\u0430.");
+    else lines.push("\u0417\u0430\u043F\u0438\u0448\u0438, \u0447\u0442\u043E \u0435\u043B \u0441\u0435\u0433\u043E\u0434\u043D\u044F, \u2014 \u0434\u0430\u0436\u0435 \u0440\u0443\u0434\u043E\u043A\u043E\u043F\u0430\u043C \u0432 \u0448\u0430\u0445\u0442\u0435 \u0441\u0447\u0438\u0442\u0430\u043B\u0438 \u043F\u0430\u0451\u043A.", "\u041F\u0443\u0441\u0442\u043E\u0439 \u043B\u0438\u0441\u0442 \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u041F\u0438\u0442\u0430\u043D\u0438\u0435\xBB. \u0427\u0442\u043E \u0431\u044B\u043B\u043E \u043D\u0430 \u0437\u0430\u0432\u0442\u0440\u0430\u043A?");
+  }
+  return pick(lines);
+}
+
+// src/health-view.ts
+var KEY = "YYYY-MM-DD";
+var SVG_NS = "http://www.w3.org/2000/svg";
+var DAYS3 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var kg1 = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+var int = (v) => Math.round(v).toLocaleString("ru-RU");
+function svg(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) el.setAttribute(k, String(attrs[k]));
+  return el;
+}
+function countUp(el, to, animate, fmt3) {
+  if (!animate || !Number.isFinite(to)) {
+    el.textContent = fmt3(to);
+    return;
+  }
+  const t0 = performance.now();
+  const from = to * 0.9;
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / 700);
+    el.textContent = fmt3(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    if (k < 1 && el.isConnected) requestAnimationFrame(tick);
+  };
+  el.textContent = fmt3(from);
+  requestAnimationFrame(tick);
+}
+function disabledCard(root, p) {
+  const card = root.createDiv({ cls: "fh-card" });
+  card.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0441 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B" });
+  card.createDiv({ cls: "fh-muted", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0438\u0445 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 ObsOrg \u2192 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435\xBB." });
+  const b = card.createEl("button", { cls: "mod-cta", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C" });
+  b.addEventListener("click", async () => {
+    p.settings.healthEnabled = true;
+    await p.saveSettings();
+  });
+}
+function addButton(parent, icon, text, onClick, cta = true) {
+  const b = parent.createEl("button", { cls: (cta ? "mod-cta " : "") + "fh-stats-add" });
+  (0, import_obsidian4.setIcon)(b.createSpan(), icon);
+  b.createSpan({ text });
+  b.addEventListener("click", onClick);
+  return b;
+}
+function wantsDown(w) {
+  return !w || w.goal === void 0 || w.goal <= w.first.w;
+}
+var chartDays = 90;
+function renderWeight(root, p, anim) {
+  const tr = p.workouts;
+  if (!tr.healthOn) return disabledCard(root, p);
+  const w = tr.weight();
+  const d = tr.diet();
+  const down = wantsDown(w);
+  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
+  const head = hero.createDiv({ cls: "fh-row-between" });
+  const t = head.createDiv({ cls: "fh-title fh-stats-title" });
+  (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-body-icon" }), "scale");
+  t.createSpan({ text: "\u0412\u0435\u0441 \u0442\u0435\u043B\u0430" });
+  addButton(head, "plus", "\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F", () => new WeightModal(p, w?.current).open());
+  if (!w) {
+    hero.createDiv({ cls: "fh-muted fh-body-empty", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u0443 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: 72,4\xBB \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F\xBB." });
+    return;
+  }
+  const big = hero.createDiv({ cls: "fh-body-big" });
+  countUp(big.createSpan({ cls: "fh-body-num" }), w.current, anim, kg1);
+  big.createSpan({ cls: "fh-body-unit", text: "\u043A\u0433" });
+  hero.createDiv({ cls: "fh-muted fh-body-when", text: w.idle === 0 ? "\u0441\u0435\u0433\u043E\u0434\u043D\u044F" : w.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${w.idle} ${pluralRu(w.idle, DAYS3)} \u043D\u0430\u0437\u0430\u0434` });
+  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4), down) });
+  const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
+  const tile = (label, value, tone2, tip, i) => {
+    const el = tiles.createDiv({ cls: `fh-stats-tile ${tone2 ? "is-" + tone2 : ""}` });
+    el.style.setProperty("--i", String(i));
+    (0, import_obsidian4.setTooltip)(el, tip);
+    el.createDiv({ cls: "fh-stats-num fh-body-delta", text: value });
+    el.createDiv({ cls: "fh-stats-label", text: label });
+  };
+  const tone = (v) => v === void 0 || Math.abs(v) < 0.1 ? "" : v < 0 === down ? "good" : "bad";
+  tile("\u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E", formatDelta(w.change7), tone(w.change7), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043D\u0435\u0434\u0435\u043B\u044E \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 0);
+  tile("\u0437\u0430 \u043C\u0435\u0441\u044F\u0446", formatDelta(w.change30), tone(w.change30), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043C\u0435\u0441\u044F\u0446 \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 1);
+  const total = Math.round((w.current - w.first.w) * 10) / 10;
+  tile("\u0441 \u043D\u0430\u0447\u0430\u043B\u0430", formatDelta(total), tone(total), `\u0421 ${(0, import_obsidian4.moment)(w.first.date, KEY).format("D MMMM YYYY")}: ${formatKg(w.first.w)}`, 2);
+  if (w.goal !== void 0) tile("\u0434\u043E \u0446\u0435\u043B\u0438", w.toGoal === 0 ? "\u2713" : formatKg(Math.abs(w.toGoal)), "", `\u0426\u0435\u043B\u044C ${formatKg(w.goal)}`, 3);
+  else tile("\u043C\u0438\u043D / \u043C\u0430\u043A\u0441", `${kg1(w.min.w)} / ${kg1(w.max.w)}`, "", "\u041C\u0438\u043D\u0438\u043C\u0443\u043C \u0438 \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 3);
+  if (w.goal !== void 0) {
+    const g = hero.createDiv({ cls: "fh-body-goal" });
+    const labels = g.createDiv({ cls: "fh-row-between fh-muted" });
+    labels.createSpan({ text: `\u0441\u0442\u0430\u0440\u0442 ${formatKg(w.first.w)}` });
+    labels.createSpan({ text: `${Math.round((w.progress ?? 0) * 100)}% \u043F\u0443\u0442\u0438` });
+    labels.createSpan({ text: `\u0446\u0435\u043B\u044C ${formatKg(w.goal)}` });
+    const fill = g.createDiv({ cls: "fh-body-goal-bar" }).createDiv({ cls: "fh-body-goal-fill" });
+    const pct = `${Math.round((w.progress ?? 0) * 100)}%`;
+    if (anim) {
+      fill.style.width = "0%";
+      window.setTimeout(() => fill.style.width = pct, 120);
+    } else fill.style.width = pct;
+  }
+  const card = root.createDiv({ cls: "fh-card fh-body-chart-card" });
+  const ch = card.createDiv({ cls: "fh-row-between" });
+  ch.createDiv({ cls: "fh-title", text: "\u0414\u0438\u043D\u0430\u043C\u0438\u043A\u0430" });
+  const per = ch.createDiv({ cls: "fh-seg fh-seg-small" });
+  for (const [n, label] of [[30, "30 \u0434\u043D"], [90, "90 \u0434\u043D"], [0, "\u0432\u0441\u0451"]]) {
+    const b = per.createEl("button", { cls: "fh-seg-btn" + (chartDays === n ? " is-active" : ""), text: label });
+    b.addEventListener("click", () => {
+      chartDays = n;
+      root.dispatchEvent(new CustomEvent("fh-stats-rerender"));
+    });
+  }
+  weightChart(card.createDiv({ cls: "fh-body-chart" }), w, chartDays, anim);
+  const rec = root.createDiv({ cls: "fh-card" });
+  rec.createDiv({ cls: "fh-title", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F" });
+  const list = rec.createDiv({ cls: "fh-stats-entries" });
+  const pts = w.points.slice(-10).reverse();
+  pts.forEach((pt, i) => {
+    const prev = w.points[w.points.length - 2 - i];
+    const row = list.createDiv({ cls: "fh-stats-entry" });
+    row.style.setProperty("--i", String(i));
+    row.createSpan({ cls: "fh-stats-entry-name", text: (0, import_obsidian4.moment)(pt.date, KEY).format("D MMMM, dd") });
+    row.createSpan({ cls: "fh-stats-entry-sets", text: formatKg(pt.w) });
+    if (prev) {
+      const dv = Math.round((pt.w - prev.w) * 10) / 10;
+      row.createSpan({ cls: `fh-body-d ${dv === 0 ? "" : dv < 0 === down ? "is-good" : "is-bad"}`, text: formatDelta(dv) });
+    }
+    row.addEventListener("click", () => void tr.openDay(pt.date));
+  });
+}
+function weightChart(el, w, days, anim) {
+  const from = days ? (0, import_obsidian4.moment)().subtract(days, "days").format(KEY) : w.points[0].date;
+  let pts = w.points.filter((x) => x.date >= from);
+  if (pts.length < 2) pts = w.points.slice(-2);
+  if (pts.length < 2) {
+    el.createDiv({ cls: "fh-muted", text: "\u0414\u043B\u044F \u0433\u0440\u0430\u0444\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u043E \u0445\u043E\u0442\u044F \u0431\u044B \u0434\u0432\u0430 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F." });
+    return;
+  }
+  const W2 = 320;
+  const H2 = 140;
+  const pad2 = { l: 34, r: 8, t: 10, b: 20 };
+  const t0 = (0, import_obsidian4.moment)(pts[0].date, KEY).valueOf();
+  const t1 = Math.max(t0 + 864e5, (0, import_obsidian4.moment)(pts[pts.length - 1].date, KEY).valueOf());
+  const vals = pts.map((x) => x.w);
+  if (w.goal !== void 0) vals.push(w.goal);
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  if (hi - lo < 1) {
+    lo -= 0.5;
+    hi += 0.5;
+  }
+  const m = (hi - lo) * 0.12;
+  lo -= m;
+  hi += m;
+  const X = (date) => pad2.l + ((0, import_obsidian4.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad2.l - pad2.r);
+  const Y = (v) => pad2.t + (1 - (v - lo) / (hi - lo)) * (H2 - pad2.t - pad2.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
+  for (let k = 0; k <= 3; k++) {
+    const v = lo + (hi - lo) * k / 3;
+    s.appendChild(svg("line", { x1: pad2.l, x2: W2 - pad2.r, y1: Y(v), y2: Y(v), class: "fh-wchart-grid" }));
+    const tx = svg("text", { x: pad2.l - 4, y: Y(v) + 3, class: "fh-wchart-label", "text-anchor": "end" });
+    tx.textContent = kg1(v);
+    s.appendChild(tx);
+  }
+  for (const [date, anchor] of [[pts[0].date, "start"], [pts[pts.length - 1].date, "end"]]) {
+    const tx = svg("text", { x: X(date), y: H2 - 5, class: "fh-wchart-label", "text-anchor": anchor });
+    tx.textContent = (0, import_obsidian4.moment)(date, KEY).format("D MMM");
+    s.appendChild(tx);
+  }
+  if (w.goal !== void 0) {
+    s.appendChild(svg("line", { x1: pad2.l, x2: W2 - pad2.r, y1: Y(w.goal), y2: Y(w.goal), class: "fh-wchart-goal" }));
+    const gt = svg("text", { x: W2 - pad2.r, y: Y(w.goal) - 3, class: "fh-wchart-label is-goal", "text-anchor": "end" });
+    gt.textContent = `\u0446\u0435\u043B\u044C ${kg1(w.goal)}`;
+    s.appendChild(gt);
+  }
+  const line2 = pts.map((x, i) => `${i ? "L" : "M"}${X(x.date).toFixed(1)},${Y(x.w).toFixed(1)}`).join(" ");
+  const base = Y(lo);
+  s.appendChild(svg("path", { d: `${line2} L${X(pts[pts.length - 1].date).toFixed(1)},${base} L${X(pts[0].date).toFixed(1)},${base} Z`, class: "fh-wchart-area" }));
+  s.appendChild(svg("path", { d: line2, class: "fh-wchart-line", pathLength: 1 }));
+  pts.forEach((x, i) => {
+    const c = svg("circle", { cx: X(x.date), cy: Y(x.w), r: i === pts.length - 1 ? 3.6 : 2.2, class: "fh-wchart-dot" + (i === pts.length - 1 ? " is-last" : "") });
+    c.style.setProperty("--i", String(i));
+    const title = svg("title", {});
+    title.textContent = `${(0, import_obsidian4.moment)(x.date, KEY).format("D MMMM")}: ${formatKg(x.w)}`;
+    c.appendChild(title);
+    s.appendChild(c);
+  });
+  el.appendChild(s);
+}
+function renderDiet(root, p, anim) {
+  const tr = p.workouts;
+  if (!tr.healthOn) return disabledCard(root, p);
+  const d = tr.diet();
+  const w = tr.weight();
+  const t = d.today;
+  const g = d.goals;
+  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
+  const head = hero.createDiv({ cls: "fh-row-between" });
+  const title = head.createDiv({ cls: "fh-title fh-stats-title" });
+  (0, import_obsidian4.setIcon)(title.createSpan({ cls: "fh-body-icon" }), "utensils");
+  title.createSpan({ text: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" });
+  const btns = head.createDiv({ cls: "fh-body-btns" });
+  addButton(btns, "droplet", "250 \u043C\u043B", () => void addWater(p, 250), false);
+  addButton(btns, "plus", "\u0415\u0434\u0430", () => new MealModal(p).open());
+  const bars = hero.createDiv({ cls: "fh-macros" });
+  const bar = (label, v, goal, unit, cls, i) => {
+    const row = bars.createDiv({ cls: `fh-macro ${cls}` });
+    row.style.setProperty("--i", String(i));
+    row.createSpan({ cls: "fh-macro-label", text: label });
+    const track = row.createDiv({ cls: "fh-macro-bar" });
+    const fill = track.createDiv({ cls: "fh-macro-fill" });
+    const val = v ?? 0;
+    const over = goal > 0 && val > goal * 1.1 && cls === "is-kcal";
+    row.toggleClass("is-over", over);
+    row.toggleClass("is-done", goal > 0 && val >= goal * 0.9 && !over);
+    const pct = goal > 0 ? Math.min(100, val / goal * 100) : val > 0 ? 100 : 0;
+    if (anim) {
+      fill.style.width = "0%";
+      window.setTimeout(() => fill.style.width = `${pct}%`, 120 + i * 80);
+    } else fill.style.width = `${pct}%`;
+    row.createSpan({ cls: "fh-macro-val", text: `${unit === "\u043B" ? kg1(val) : int(val)}${goal > 0 ? ` / ${unit === "\u043B" ? kg1(goal) : int(goal)}` : ""} ${unit}` });
+  };
+  bar("\u041A\u0430\u043B\u043E\u0440\u0438\u0438", t.kcal, g.kcal, "\u043A\u043A\u0430\u043B", "is-kcal", 0);
+  bar("\u0411\u0435\u043B\u043A\u0438", t.protein, g.protein, "\u0433", "is-protein", 1);
+  if (t.fat !== void 0 || t.carbs !== void 0) {
+    bar("\u0416\u0438\u0440\u044B", t.fat, 0, "\u0433", "is-fat", 2);
+    bar("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B", t.carbs, 0, "\u0433", "is-carbs", 3);
+  }
+  bar("\u0412\u043E\u0434\u0430", t.water, g.water, "\u043B", "is-water", 4);
+  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4) + 1, wantsDown(w)) });
+  const meals = root.createDiv({ cls: "fh-card" });
+  const mh = meals.createDiv({ cls: "fh-row-between" });
+  mh.createDiv({ cls: "fh-title", text: "\u041F\u0440\u0438\u0451\u043C\u044B \u043F\u0438\u0449\u0438" });
+  const open = mh.createEl("button", { cls: "fh-stats-link", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0434\u043D\u044F" });
+  open.addEventListener("click", () => void tr.openDay(todayKey()));
+  if (!t.meals.length) {
+    meals.createDiv({ cls: "fh-muted", text: `\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u041F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C \xAB## ${p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F: \xAB- \u041E\u0431\u0435\u0434: \u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439 \xB7 650 \u043A\u043A\u0430\u043B \xB7 \u0411 45\xBB.` });
+  } else {
+    const list = meals.createDiv({ cls: "fh-stats-entries" });
+    t.meals.forEach((m, i) => {
+      const row = list.createDiv({ cls: "fh-stats-entry" });
+      row.style.setProperty("--i", String(i));
+      row.createSpan({ cls: "fh-stats-entry-name", text: m.name });
+      const what = m.text.replace(/\d+(?:[.,]\d+)?\s*(?:ккал|kcal)/giu, "").replace(/\s*[·,]\s*(?=[·,]|$)/g, "").replace(/\s*·\s*/g, " \xB7 ").replace(/^[\s·,]+|[\s·,]+$/g, "");
+      if (what) row.createSpan({ cls: "fh-muted fh-meal-what", text: what });
+      if (m.kcal) row.createSpan({ cls: "fh-stats-entry-sets", text: `${int(m.kcal)} \u043A\u043A\u0430\u043B` });
+      row.addEventListener("click", () => void tr.openDay(todayKey(), m.line));
+    });
+  }
+  const hist = root.createDiv({ cls: "fh-card" });
+  hist.createDiv({ cls: "fh-title", text: "14 \u0434\u043D\u0435\u0439" });
+  kcalChart(hist.createDiv({ cls: "fh-kcal-chart" }), d.days, g.kcal, (date) => void tr.openDay(date));
+  const tiles = root.createDiv({ cls: "fh-card fh-stats-tiles fh-diet-tiles" });
+  const tile = (label, value, tip, i) => {
+    const el = tiles.createDiv({ cls: "fh-stats-tile" });
+    el.style.setProperty("--i", String(i));
+    (0, import_obsidian4.setTooltip)(el, tip);
+    el.createDiv({ cls: "fh-stats-num", text: value });
+    el.createDiv({ cls: "fh-stats-label", text: label });
+  };
+  tile("\u043A\u043A\u0430\u043B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgKcal !== void 0 ? int(d.avgKcal) : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 0);
+  tile("\u0431\u0435\u043B\u043E\u043A \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgProtein !== void 0 ? `${int(d.avgProtein)} \u0433` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 1);
+  tile("\u0432\u043E\u0434\u044B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgWater !== void 0 ? `${kg1(d.avgWater)} \u043B` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 2);
+  tile(g.kcal > 0 ? "\u0434\u043D\u0435\u0439 \u0432 \u043D\u043E\u0440\u043C\u0435" : "\u0434\u043D\u0435\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E", g.kcal > 0 ? `${d.onGoal7}/${d.logged7}` : `${d.logged7}/7`, g.kcal > 0 ? "\u0414\u043D\u0435\u0439 \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E, \u043A\u043E\u0433\u0434\u0430 \u043A\u0430\u043B\u043E\u0440\u0438\u0438 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \xB110 % \u043E\u0442 \u043D\u043E\u0440\u043C\u044B" : "\u0414\u043D\u0435\u0439 \u0441 \u043A\u0430\u043B\u043E\u0440\u0438\u044F\u043C\u0438 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 7", 3);
+  if (d.streak > 1) tiles.createDiv({ cls: "fh-stats-idle fh-diet-streak", text: `\u0420\u0430\u0446\u0438\u043E\u043D \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442\u0441\u044F ${d.streak} ${pluralRu(d.streak, DAYS3)} \u043F\u043E\u0434\u0440\u044F\u0434` });
+}
+function kcalChart(el, days, goal, open) {
+  const W2 = 320;
+  const H2 = 120;
+  const pad2 = { l: 4, r: 4, t: 8, b: 18 };
+  const max = Math.max(goal * 1.25, ...days.map((d) => d.kcal ?? 0), 1);
+  const bw = (W2 - pad2.l - pad2.r) / days.length;
+  const Y = (v) => pad2.t + (1 - v / max) * (H2 - pad2.t - pad2.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-kchart" });
+  days.forEach((d, i) => {
+    const x = pad2.l + i * bw + bw * 0.15;
+    const v = d.kcal ?? 0;
+    const cls = !d.kcal ? "is-empty" : goal > 0 ? v > goal * 1.1 ? "is-over" : v >= goal * 0.9 ? "is-ok" : "is-under" : "is-ok";
+    const h = d.kcal ? Math.max(2, H2 - pad2.b - Y(v)) : 2;
+    const r = svg("rect", { x, y: H2 - pad2.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
+    r.style.setProperty("--i", String(i));
+    const t = svg("title", {});
+    t.textContent = `${(0, import_obsidian4.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
+    r.appendChild(t);
+    r.addEventListener("click", () => open(d.date));
+    s.appendChild(r);
+    if (i % 2 === days.length % 2 || i === days.length - 1) {
+      const tx = svg("text", { x: x + bw * 0.35, y: H2 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
+      tx.textContent = (0, import_obsidian4.moment)(d.date, KEY).format("D");
+      s.appendChild(tx);
+    }
+  });
+  if (goal > 0) {
+    s.appendChild(svg("line", { x1: pad2.l, x2: W2 - pad2.r, y1: Y(goal), y2: Y(goal), class: "fh-wchart-goal" }));
+  }
+  el.appendChild(s);
+}
+async function addWater(p, ml) {
+  try {
+    await p.workouts.addLine(todayKey(), p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", `- \u0412\u043E\u0434\u0430: ${ml} \u043C\u043B`);
+    new import_obsidian4.Notice(`\u0412\u043E\u0434\u0430 +${ml} \u043C\u043B`);
+  } catch (e) {
+    console.error(e);
+    new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u043E\u0434\u0443");
+  }
+}
+var WeightModal = class extends import_obsidian4.Modal {
+  constructor(plugin, last) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.last = last;
+  }
+  onOpen() {
+    this.titleEl.setText("\u0412\u0435\u0441 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
+    const { contentEl } = this;
+    contentEl.addClass("fh-wo-modal");
+    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
+    const l = form.createEl("label", { cls: "fh-wo-field is-wide" });
+    l.createSpan({ cls: "fh-wo-label", text: "\u0412\u0435\u0441, \u043A\u0433" });
+    const input = l.createEl("input", { type: "number", attr: { step: "0.1", min: "20", max: "400", inputmode: "decimal", placeholder: "72,4" } });
+    if (this.last) input.value = String(this.last);
+    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: "\u0417\u0430\u043F\u0438\u0448\u0435\u0442\u0441\u044F \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u043E\u0439 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: \u2026\xBB. \u0415\u0441\u043B\u0438 \u0432\u044B \u0443\u0436\u0435 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043B\u0438\u0441\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F, \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0437\u0430\u043C\u0435\u043D\u0438\u0442\u0441\u044F." });
+    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
+    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
+    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
+    const submit = async () => {
+      const v = parseFloat(input.value.replace(",", "."));
+      if (!(v >= 20 && v <= 400)) return new import_obsidian4.Notice("\u0412\u0435\u0441 \u2014 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 20 \u0434\u043E 400");
+      ok.disabled = true;
+      try {
+        await this.plugin.workouts.setWeight(todayKey(), v);
+        new import_obsidian4.Notice(`\u0412\u0435\u0441 ${formatKg(v)} \u0437\u0430\u043F\u0438\u0441\u0430\u043D`);
+        this.close();
+      } catch (e) {
+        console.error(e);
+        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441");
+        ok.disabled = false;
+      }
+    };
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    ok.addEventListener("click", () => void submit());
+    window.setTimeout(() => input.select(), 30);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+var MEALS = ["\u0417\u0430\u0432\u0442\u0440\u0430\u043A", "\u041E\u0431\u0435\u0434", "\u0423\u0436\u0438\u043D", "\u041F\u0435\u0440\u0435\u043A\u0443\u0441"];
+var MealModal = class extends import_obsidian4.Modal {
+  constructor(plugin) {
+    super(plugin.app);
+    this.plugin = plugin;
+  }
+  onOpen() {
+    this.titleEl.setText("\u0415\u0434\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
+    const { contentEl } = this;
+    contentEl.addClass("fh-wo-modal");
+    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
+    const field = (label, cls = "") => {
+      const l = form.createEl("label", { cls: `fh-wo-field ${cls}` });
+      l.createSpan({ cls: "fh-wo-label", text: label });
+      return l;
+    };
+    const mealSel = field("\u041F\u0440\u0438\u0451\u043C", "is-half").createEl("select");
+    for (const m of MEALS) mealSel.createEl("option", { text: m, attr: { value: m } });
+    const h = (/* @__PURE__ */ new Date()).getHours();
+    mealSel.value = h < 11 ? "\u0417\u0430\u0432\u0442\u0440\u0430\u043A" : h < 16 ? "\u041E\u0431\u0435\u0434" : h < 21 ? "\u0423\u0436\u0438\u043D" : "\u041F\u0435\u0440\u0435\u043A\u0443\u0441";
+    const kcalIn = field("\u041A\u043A\u0430\u043B", "is-half").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "650" } });
+    const whatIn = field("\u0427\u0442\u043E \u0435\u043B\u0438", "is-wide").createEl("input", { type: "text", attr: { placeholder: "\u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439", autocomplete: "off" } });
+    const pIn = field("\u0411\u0435\u043B\u043A\u0438, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const fIn = field("\u0416\u0438\u0440\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const cIn = field("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const log2 = this.plugin.workouts.healthLog();
+    const seen = /* @__PURE__ */ new Set();
+    const recent = [];
+    for (const k of Object.keys(log2).sort().reverse()) {
+      for (const m of log2[k].meals) {
+        const id = (m.text || m.name).toLowerCase();
+        if (!m.text || seen.has(id)) continue;
+        seen.add(id);
+        recent.push(m);
+      }
+      if (recent.length >= 8) break;
+    }
+    if (recent.length) {
+      const chips = contentEl.createDiv({ cls: "fh-wo-chips" });
+      chips.createSpan({ cls: "fh-muted", text: "\u041D\u0435\u0434\u0430\u0432\u043D\u0435\u0435:" });
+      for (const m of recent.slice(0, 8)) {
+        const what = m.text.split(/\s*[·,]\s*/)[0];
+        const b = chips.createEl("button", { cls: "fh-wo-chip", text: what.length > 24 ? what.slice(0, 24) + "\u2026" : what, attr: { type: "button" } });
+        (0, import_obsidian4.setTooltip)(b, `${m.name}: ${m.text}`);
+        b.addEventListener("click", () => {
+          whatIn.value = what;
+          kcalIn.value = m.kcal ? String(m.kcal) : "";
+          const g = (re) => m.text.match(re)?.[1] ?? "";
+          pIn.value = g(/(?<![а-яё])б\s*[:\-]?\s*(\d+)/iu);
+          fIn.value = g(/(?<![а-яё])ж\s*[:\-]?\s*(\d+)/iu);
+          cIn.value = g(/(?<![а-яё])у\s*[:\-]?\s*(\d+)/iu);
+          update();
+        });
+      }
+    }
+    const preview = contentEl.createDiv({ cls: "fh-wo-preview" });
+    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: `\u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043F\u0430\u0434\u0451\u0442 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u043F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB${this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB.` });
+    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
+    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
+    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
+    const n = (i) => Math.round(Number(i.value)) || void 0;
+    const line2 = () => whatIn.value.trim() || n(kcalIn) ? formatMeal(mealSel.value, whatIn.value.replace(/[\n:]/g, " "), n(kcalIn), n(pIn), n(fIn), n(cIn)) : null;
+    const update = () => {
+      const l = line2();
+      preview.setText(l ?? "\u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435, \u0447\u0442\u043E \u0435\u043B\u0438, \u0438\u043B\u0438 \u043A\u0430\u043B\u043E\u0440\u0438\u0438");
+      preview.toggleClass("is-empty", !l);
+      ok.disabled = !l;
+    };
+    const submit = async () => {
+      const l = line2();
+      if (!l) return;
+      ok.disabled = true;
+      try {
+        await this.plugin.workouts.addLine(todayKey(), this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", l);
+        new import_obsidian4.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
+        this.close();
+      } catch (e) {
+        console.error(e);
+        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C");
+        ok.disabled = false;
+      }
+    };
+    [whatIn, kcalIn, pIn, fIn, cIn].forEach((i) => i.addEventListener("input", update));
+    mealSel.addEventListener("change", update);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    ok.addEventListener("click", () => void submit());
+    update();
+    window.setTimeout(() => whatIn.focus(), 30);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+function renderDayHealth(el, p, date) {
+  if (!p.workouts.healthOn) return;
+  const h = p.workouts.healthLog()[date];
+  if (!h) return;
+  const parts = [];
+  if (h.weight !== void 0) parts.push(`\u0432\u0435\u0441 ${formatKg(h.weight)}`);
+  if (h.kcal !== void 0) parts.push(`${int(h.kcal)} \u043A\u043A\u0430\u043B`);
+  if (h.protein !== void 0) parts.push(`\u0431\u0435\u043B\u043E\u043A ${int(h.protein)} \u0433`);
+  if (h.water !== void 0) parts.push(`\u0432\u043E\u0434\u0430 ${kg1(h.water)} \u043B`);
+  if (parts.length) {
+    const line2 = el.createDiv({ cls: "fh-detail-line" });
+    (0, import_obsidian4.setIcon)(line2.createSpan({ cls: "fh-icon" }), "utensils");
+    line2.createSpan({ text: parts.join(" \xB7 ") });
+  }
+  if (h.meals.length) {
+    el.createDiv({ cls: "fh-subtitle", text: `\u041F\u0438\u0442\u0430\u043D\u0438\u0435 (${h.meals.length})` });
+    const list = el.createEl("ul", { cls: "fh-note-list fh-train-list" });
+    h.meals.forEach((m, i) => {
+      const li = list.createEl("li");
+      li.style.setProperty("--i", String(i));
+      const a = li.createEl("a", { cls: "internal-link", text: m.name });
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        void p.workouts.openDay(date, m.line);
+      });
+      if (m.text) li.createSpan({ cls: "fh-muted", text: ` ${m.text}` });
+    });
+  }
+}
+function terminalBody(p) {
+  if (!p.workouts.healthOn) return [];
+  const w = p.workouts.weight();
+  const d = p.workouts.diet();
+  const rows = [];
+  if (w) rows.push(["\u0412\u0415\u0421", `${kg1(w.current)} \u041A\u0413 (${formatDelta(w.change7).toUpperCase()} \u0417\u0410 \u041D\u0415\u0414.)`]);
+  if (w?.goal !== void 0) rows.push(["\u0414\u041E \u0426\u0415\u041B\u0418", `${kg1(Math.abs(w.toGoal))} \u041A\u0413`]);
+  const t = d.today;
+  if (t.kcal !== void 0 || d.goals.kcal) rows.push(["\u041A\u041A\u0410\u041B \u0421\u0415\u0413\u041E\u0414\u041D\u042F", `${int(t.kcal ?? 0)}${d.goals.kcal ? ` / ${int(d.goals.kcal)}` : ""}`]);
+  if (t.protein !== void 0) rows.push(["\u0411\u0415\u041B\u041E\u041A", `${int(t.protein)} \u0413`]);
+  if (t.water !== void 0 || d.goals.water) rows.push(["\u0412\u041E\u0414\u0410", `${kg1(t.water ?? 0)}${d.goals.water ? ` / ${kg1(d.goals.water)}` : ""} \u041B`]);
+  return rows;
+}
 
 // src/workout.ts
 var DEFAULT_HEADING = "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430";
 var SECTION_RE = /трениров|спорт|упражнен|зал(?![а-яё])|кач|workout|training|exercise|gym/i;
 var TAG_RE = /#(?:тренировка|спорт|workout|training)(?![\p{L}\p{N}_/-])/iu;
 var SET_WORD = "(?:\u0437\u0430\u0445\u043E\u0434|\u043F\u043E\u0434\u0445\u043E\u0434|\u0441\u0435\u0442|\u0440\u0430\u0443\u043D\u0434|\u043A\u0440\u0443\u0433)[\u0430-\u044F\u0451]*|sets?";
-var NUM = "\\d+(?:[.,]\\d+)?";
+var NUM2 = "\\d+(?:[.,]\\d+)?";
 var UNIT = "(?:\u0440\u0430\u0437[\u0430]?|\u043F\u043E\u0432\u0442[\u0430-\u044F\u0451]*|reps?|\u0441\u0435\u043A[\u0430-\u044F\u0451]*|\u0441(?![\u0430-\u044F\u0451])|s(?![a-z])|sec[a-z]*|\u043C\u0438\u043D[\u0430-\u044F\u0451]*|min[a-z]*|\u0447(?:\u0430\u0441[\u0430-\u044F\u0451]*)?(?![\u0430-\u044F\u0451])|h(?![a-z])|\u043A\u043C|km|\u043C\u0435\u0442\u0440[\u0430-\u044F\u0451]*|\u043C(?![\u0430-\u044F\u0451])|m(?![a-z]))";
 function exerciseKey(name) {
   return name.toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ").trim();
 }
-var num = (s) => parseFloat(s.replace(",", "."));
+var num2 = (s) => parseFloat(s.replace(",", "."));
 function unitOf(word) {
   const w = (word ?? "").toLowerCase();
   if (!w || /^(раз|повт|rep)/.test(w)) return ["reps", 1];
@@ -683,40 +1712,40 @@ function unitOf(word) {
 function parseAmount(rest, inSection) {
   let s = rest.toLowerCase().replace(/ё/g, "\u0435").replace(/[  ]/g, " ").trim();
   let weight;
-  s = s.replace(new RegExp(`(?:[@+]\\s*)?(${NUM})\\s*(?:\u043A\u0433|kg)(?![\u0430-\u044F\u0451a-z])|@\\s*(${NUM})`, "u"), (_, a, b) => {
-    weight = num(a ?? b ?? "0");
+  s = s.replace(new RegExp(`(?:[@+]\\s*)?(${NUM2})\\s*(?:\u043A\u0433|kg)(?![\u0430-\u044F\u0451a-z])|@\\s*(${NUM2})`, "u"), (_, a, b) => {
+    weight = num2(a ?? b ?? "0");
     return " ";
   });
   s = s.replace(/[·|]/g, " ").replace(/\s+/g, " ").trim();
   const unitAfter = (tail) => unitOf(tail.match(new RegExp(`^\\s*(${UNIT})`, "u"))?.[1]);
-  let m = s.match(new RegExp(`^(?:(?:${SET_WORD})\\s*:?\\s*)?(\\d{1,2})\\s*(?:(?:${SET_WORD})\\s*)?(?:\u043F\u043E|x|\u0445|\xD7|\\*)\\s*(${NUM})(.*)$`, "u"));
+  let m = s.match(new RegExp(`^(?:(?:${SET_WORD})\\s*:?\\s*)?(\\d{1,2})\\s*(?:(?:${SET_WORD})\\s*)?(?:\u043F\u043E|x|\u0445|\xD7|\\*)\\s*(${NUM2})(.*)$`, "u"));
   if (m) {
     const n = parseInt(m[1], 10);
     const [unit, k] = unitAfter(m[3]);
-    const amount = num(m[2]) * k;
+    const amount = num2(m[2]) * k;
     if (n < 1 || n > 50 || !(amount > 0)) return null;
     return { sets: Array(n).fill(amount), unit, weight };
   }
   const sep = inSection ? "[+/,;]" : "[+/]";
-  m = s.match(new RegExp(`^(${NUM}(?:\\s*${sep}\\s*${NUM})+)\\s*(${UNIT})?(?![\u0430-\u044F\u0451a-z\\d])`, "u"));
+  m = s.match(new RegExp(`^(${NUM2}(?:\\s*${sep}\\s*${NUM2})+)\\s*(${UNIT})?(?![\u0430-\u044F\u0451a-z\\d])`, "u"));
   if (m && (inSection || /[+/]/.test(m[1]))) {
     const [unit, k] = unitOf(m[2]);
-    const sets = m[1].split(new RegExp(sep)).map((x) => num(x.trim()) * k).filter((x) => x > 0);
+    const sets = m[1].split(new RegExp(sep)).map((x) => num2(x.trim()) * k).filter((x) => x > 0);
     if (sets.length < 2 || sets.length > 50) return null;
     return { sets, unit, weight };
   }
   if (!inSection) return null;
   m = s.match(/^(\d{1,2}):([0-5]\d)(?![\d:])/);
   if (m) return { sets: [parseInt(m[1], 10) * 60 + parseInt(m[2], 10)], unit: "sec", weight };
-  m = s.match(new RegExp(`^(${NUM})\\s*(${UNIT})?(?![\u0430-\u044F\u0451a-z\\d])`, "u"));
+  m = s.match(new RegExp(`^(${NUM2})\\s*(${UNIT})?(?![\u0430-\u044F\u0451a-z\\d])`, "u"));
   if (m) {
     const [unit, k] = unitOf(m[2]);
-    const amount = num(m[1]) * k;
+    const amount = num2(m[1]) * k;
     return amount > 0 ? { sets: [amount], unit, weight } : null;
   }
   return null;
 }
-var LINE_RE = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[([^\]]?)\]\s+)?(.+?)\s*:\s*(.+)$/u;
+var LINE_RE2 = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[([^\]]?)\]\s+)?(.+?)\s*:\s*(.+)$/u;
 function parseWorkouts(text, heading = DEFAULT_HEADING) {
   const out = [];
   const lines = text.split(/\r?\n/);
@@ -745,7 +1774,7 @@ function parseWorkouts(text, heading = DEFAULT_HEADING) {
       if (want && title.includes(want) || SECTION_RE.test(title)) section = level;
       continue;
     }
-    const m = raw.match(LINE_RE);
+    const m = raw.match(LINE_RE2);
     if (!m) continue;
     if (m[1] !== void 0 && m[1].trim() === "") continue;
     let name = m[2].replace(/[*_`]/g, "").replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").trim();
@@ -755,7 +1784,7 @@ function parseWorkouts(text, heading = DEFAULT_HEADING) {
       name = name.replace(TAG_RE, "").trim();
       rest = rest.replace(TAG_RE, "").trim();
     }
-    if (!name || name.length > 40 || !/\p{L}/u.test(name) || /^https?$/i.test(name)) continue;
+    if (!name || name.length > 40 || !/\p{L}/u.test(name) || /^https?$/i.test(name) || NOT_EXERCISE.test(name.replace(/ё/g, "\u0435"))) continue;
     const amount = parseAmount(rest, section > 0 || tagged);
     if (!amount) continue;
     out.push({ name, key: exerciseKey(name), line: i, ...amount });
@@ -801,23 +1830,23 @@ ${line2}
 `;
 }
 var WEEKS = 8;
-function weekStart(key) {
-  const d = fromKey(key);
-  return addDays(key, -((d.getDay() + 6) % 7));
+function weekStart(key2) {
+  const d = fromKey(key2);
+  return addDays(key2, -((d.getDay() + 6) % 7));
 }
-function daysBetween(a, b) {
+function daysBetween2(a, b) {
   return Math.round((fromKey(b).getTime() - fromKey(a).getTime()) / 864e5);
 }
 function workoutStats(log2, today, rest = 2) {
   rest = Math.max(0, Math.floor(rest));
   const dates = Object.keys(log2).filter((k) => k <= today && log2[k]?.length).sort();
   const last = dates[dates.length - 1];
-  const idle = last ? daysBetween(last, today) : Infinity;
+  const idle = last ? daysBetween2(last, today) : Infinity;
   let streak = 0;
   let bestStreak = 0;
   let run = 0;
   for (let i = 0; i < dates.length; i++) {
-    run = i > 0 && daysBetween(dates[i - 1], dates[i]) <= rest + 1 ? run + 1 : 1;
+    run = i > 0 && daysBetween2(dates[i - 1], dates[i]) <= rest + 1 ? run + 1 : 1;
     bestStreak = Math.max(bestStreak, run);
   }
   if (last && idle <= rest + 1) streak = run;
@@ -837,11 +1866,11 @@ function workoutStats(log2, today, rest = 2) {
       perDay.set(e.key, d);
     }
     const wi = weekStarts.indexOf(weekStart(date));
-    for (const [key, d] of perDay) {
-      let x = byKey.get(key);
+    for (const [key2, d] of perDay) {
+      let x = byKey.get(key2);
       if (!x) {
-        x = { key, name: d.name, unit: d.unit, days: 0, sets: 0, total: 0, bestSet: 0, bestDay: { date, total: 0 }, bestWeight: 0, weeks: Array(WEEKS).fill(0), thisWeek: 0, lastWeek: 0, recent: [], first: date, last: date, prToday: false };
-        byKey.set(key, x);
+        x = { key: key2, name: d.name, unit: d.unit, days: 0, sets: 0, total: 0, bestSet: 0, bestDay: { date, total: 0 }, bestWeight: 0, weeks: Array(WEEKS).fill(0), thisWeek: 0, lastWeek: 0, recent: [], first: date, last: date, prToday: false };
+        byKey.set(key2, x);
       }
       const bestSet = Math.max(...d.sets);
       if (date === today && x.days > 0) {
@@ -856,7 +1885,7 @@ function workoutStats(log2, today, rest = 2) {
       if (d.total > x.bestDay.total) x.bestDay = { date, total: d.total };
       x.bestWeight = Math.max(x.bestWeight, d.weight ?? 0);
       if (wi >= 0) x.weeks[wi] += d.total;
-      const ago = daysBetween(date, today);
+      const ago = daysBetween2(date, today);
       if (ago < 7) x.thisWeek += d.total;
       else if (ago < 14) x.lastWeek += d.total;
       x.recent.unshift({ date, total: d.total, sets: d.sets, weight: d.weight });
@@ -955,7 +1984,7 @@ function campFrame(st, t) {
   if (st.records.length && t % 4 < 3) c.put(fx - 1, 1, "*REC*");
   return c.toString();
 }
-var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var DAYS4 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var TIMES = ["\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A"];
 var NEVER = [
   "\u041A\u043E\u0441\u0442\u0451\u0440 \u0435\u0449\u0451 \u043D\u0435 \u0440\u0430\u0437\u0432\u0435\u0434\u0451\u043D. \u0417\u0430\u043F\u0438\u0448\u0438 \u043F\u0435\u0440\u0432\u0443\u044E \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F.",
@@ -1010,7 +2039,7 @@ function splitLines(text) {
 }
 function trainingPhrase(st, seed = 0, custom = {}) {
   const pick = (list) => list[Math.abs(seed) % list.length];
-  const fill = (s) => s.replace(/\{n\}/g, String(st.streak)).replace(/\{i\}/g, Number.isFinite(st.idle) ? String(st.idle) : "\u043C\u043D\u043E\u0433\u043E").replace(/\{дней\}/g, pluralRu(Number.isFinite(st.idle) && /\{i\}/.test(s) ? st.idle : st.streak, DAYS2)).replace(/\{w\}/g, `${st.week} ${pluralRu(st.week, TIMES)}`).replace(/\{ex\}/g, st.records[Math.abs(seed) % Math.max(1, st.records.length)] ?? "");
+  const fill = (s) => s.replace(/\{n\}/g, String(st.streak)).replace(/\{i\}/g, Number.isFinite(st.idle) ? String(st.idle) : "\u043C\u043D\u043E\u0433\u043E").replace(/\{дней\}/g, pluralRu(Number.isFinite(st.idle) && /\{i\}/.test(s) ? st.idle : st.streak, DAYS4)).replace(/\{w\}/g, `${st.week} ${pluralRu(st.week, TIMES)}`).replace(/\{ex\}/g, st.records[Math.abs(seed) % Math.max(1, st.records.length)] ?? "");
   const good = [...custom.good ?? [], ...GOOD];
   const lazy = [...custom.lazy ?? [], ...LAZY];
   if (st.days === 0) return fill(pick(NEVER));
@@ -1022,9 +2051,9 @@ function trainingPhrase(st, seed = 0, custom = {}) {
 
 // src/workout-view.ts
 var VIEW_TYPE_STATS = "folder-hub-stats";
-var KEY = "YYYY-MM-DD";
-var SVG_NS = "http://www.w3.org/2000/svg";
-var DAYS3 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var KEY2 = "YYYY-MM-DD";
+var SVG_NS2 = "http://www.w3.org/2000/svg";
+var DAYS5 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var TIMES2 = ["\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A"];
 var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var BLOCKS = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
@@ -1054,11 +2083,18 @@ var WorkoutTracker = class {
   get enabled() {
     return this.plugin.settings.workoutsEnabled;
   }
+  get healthOn() {
+    return this.plugin.settings.healthEnabled;
+  }
+  /** Daily notes are read when either workouts or weight & food are on. */
+  get reading() {
+    return this.enabled || this.healthOn;
+  }
   /** Call once the workspace is ready. */
   start() {
     const p = this.plugin;
     const onFile = (f) => {
-      if (f instanceof import_obsidian4.TFile && f.extension === "md") this.queue(f);
+      if (f instanceof import_obsidian5.TFile && f.extension === "md") this.queue(f);
     };
     p.registerEvent(p.app.vault.on("modify", onFile));
     p.registerEvent(p.app.vault.on("create", onFile));
@@ -1070,7 +2106,7 @@ var WorkoutTracker = class {
     p.registerEvent(
       p.app.vault.on("rename", (f, old) => {
         const had = this.notes.delete(old);
-        if (f instanceof import_obsidian4.TFile && f.extension === "md" && this.dateOf(f)) this.queue(f);
+        if (f instanceof import_obsidian5.TFile && f.extension === "md" && this.dateOf(f)) this.queue(f);
         else if (had) this.changed();
       })
     );
@@ -1094,7 +2130,7 @@ var WorkoutTracker = class {
   signature() {
     const s = this.plugin.settings;
     const cfg = dailyConfig(this.plugin.app, s);
-    return JSON.stringify([cfg.folder, cfg.format, s.workoutHeading, s.workoutsEnabled]);
+    return JSON.stringify([cfg.folder, cfg.format, s.workoutHeading, s.workoutsEnabled, s.healthEnabled, s.dietHeading]);
   }
   onChange(fn) {
     this.listeners.add(fn);
@@ -1107,14 +2143,14 @@ var WorkoutTracker = class {
     if (cfg.folder) rel = rel.startsWith(cfg.folder + "/") ? rel.slice(cfg.folder.length + 1) : "";
     for (const cand of [rel, file.basename]) {
       if (!cand) continue;
-      const m = (0, import_obsidian4.moment)(cand, cfg.format, true);
-      if (m.isValid()) return m.format(KEY);
+      const m = (0, import_obsidian5.moment)(cand, cfg.format, true);
+      if (m.isValid()) return m.format(KEY2);
     }
-    return /^\d{4}-\d{2}-\d{2}$/.test(file.basename) && (0, import_obsidian4.moment)(file.basename, KEY, true).isValid() ? file.basename : null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(file.basename) && (0, import_obsidian5.moment)(file.basename, KEY2, true).isValid() ? file.basename : null;
   }
   async reindex() {
     this.notes.clear();
-    if (this.enabled) {
+    if (this.reading) {
       const files = this.plugin.app.vault.getMarkdownFiles();
       for (const f of files) {
         const date = this.dateOf(f);
@@ -1127,12 +2163,15 @@ var WorkoutTracker = class {
   }
   async read(f, date) {
     const text = await this.plugin.app.vault.cachedRead(f);
-    const entries = parseWorkouts(text, this.plugin.settings.workoutHeading);
-    if (entries.length) this.notes.set(f.path, { mtime: f.stat.mtime, date, entries });
+    const s = this.plugin.settings;
+    const entries = s.workoutsEnabled ? parseWorkouts(text, s.workoutHeading) : [];
+    const h = s.healthEnabled ? parseHealth(text, s.dietHeading) : null;
+    const health = h && !emptyDay(h) ? h : null;
+    if (entries.length || health) this.notes.set(f.path, { mtime: f.stat.mtime, date, entries, health });
     else this.notes.delete(f.path);
   }
   queue(file) {
-    if (!this.ready || !this.enabled) return;
+    if (!this.ready || !this.reading) return;
     if (!this.dateOf(file) && !this.notes.has(file.path)) return;
     const now = Date.now();
     if (!this.queued.size) this.firstQueued = now;
@@ -1153,12 +2192,13 @@ var WorkoutTracker = class {
     let touched = false;
     for (const path of paths) {
       const f = this.plugin.app.vault.getAbstractFileByPath(path);
-      if (!(f instanceof import_obsidian4.TFile)) continue;
+      if (!(f instanceof import_obsidian5.TFile)) continue;
       const date = this.dateOf(f);
-      const before = JSON.stringify(this.notes.get(path)?.entries ?? []);
+      const snap = () => JSON.stringify([this.notes.get(path)?.entries ?? [], this.notes.get(path)?.health ?? null]);
+      const before = snap();
       if (date) await this.read(f, date);
       else this.notes.delete(path);
-      if (JSON.stringify(this.notes.get(path)?.entries ?? []) !== before) touched = true;
+      if (snap() !== before) touched = true;
     }
     if (touched) this.changed();
   }
@@ -1168,7 +2208,7 @@ var WorkoutTracker = class {
       const now = this.stats().records;
       const fresh = now.filter((r) => !this.records.has(r));
       if (fresh.length) {
-        new import_obsidian4.Notice(`\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434: ${fresh.join(", ")}!`);
+        new import_obsidian5.Notice(`\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434: ${fresh.join(", ")}!`);
         this.plugin.ascii.celebrateSource("camp");
       }
       this.records = new Set(now);
@@ -1181,10 +2221,46 @@ var WorkoutTracker = class {
     this.plugin.profile.scheduleRefresh();
     this.plugin.survivor.trainingChanged();
   }
+  healthLog() {
+    var _a;
+    const out = {};
+    for (const n of this.notes.values()) {
+      if (!n.health) continue;
+      const d = out[_a = n.date] ?? (out[_a] = { meals: [] });
+      const h = n.health;
+      if (h.weight !== void 0) d.weight = h.weight;
+      for (const k of ["kcal", "protein", "fat", "carbs", "water"]) if (h[k] !== void 0) d[k] = (d[k] ?? 0) + h[k];
+      d.meals.push(...h.meals);
+    }
+    return out;
+  }
+  weight() {
+    return weightStats(this.healthLog(), todayKey(), this.plugin.settings.weightGoal);
+  }
+  diet() {
+    const s = this.plugin.settings;
+    return dietStats(this.healthLog(), todayKey(), { kcal: s.calorieGoal, protein: s.proteinGoal, water: s.waterGoal });
+  }
+  /** Writes today's weight (replacing an earlier value of the day). */
+  async setWeight(date, kg) {
+    const p = this.plugin;
+    const file = await ensureDaily(p.app, p.settings, date);
+    await p.app.vault.process(file, (text) => setWeightLine(text, p.settings.dietHeading, kg, insertWorkoutLine));
+    await this.refresh(file);
+    return file;
+  }
+  /** Appends a line under a heading of the day's note. */
+  async addLine(date, heading, line2) {
+    const p = this.plugin;
+    const file = await ensureDaily(p.app, p.settings, date);
+    await p.app.vault.process(file, (text) => insertWorkoutLine(text, heading, line2));
+    await this.refresh(file);
+    return file;
+  }
   log() {
     var _a;
     const out = {};
-    for (const n of this.notes.values()) (out[_a = n.date] ?? (out[_a] = [])).push(...n.entries);
+    for (const n of this.notes.values()) if (n.entries.length) (out[_a = n.date] ?? (out[_a] = [])).push(...n.entries);
     return out;
   }
   stats() {
@@ -1200,7 +2276,7 @@ var WorkoutTracker = class {
     for (const [path, n] of this.notes) {
       if (n.date !== date) continue;
       const f = this.plugin.app.vault.getAbstractFileByPath(path);
-      if (f instanceof import_obsidian4.TFile) return f;
+      if (f instanceof import_obsidian5.TFile) return f;
     }
     return findDaily(this.plugin.app, this.plugin.settings, date);
   }
@@ -1235,7 +2311,7 @@ function summarize(entries, max = 4) {
   if (entries.length > max) parts.push(`\u0435\u0449\u0451 ${entries.length - max}`);
   return parts.join(" \xB7 ");
 }
-function countUp(el, to, animate, fmt3 = (n) => Math.round(n).toLocaleString("ru-RU")) {
+function countUp2(el, to, animate, fmt3 = (n) => Math.round(n).toLocaleString("ru-RU")) {
   if (!animate || !Number.isFinite(to) || to <= 0) {
     el.textContent = Number.isFinite(to) ? fmt3(to) : "\u2014";
     return;
@@ -1251,18 +2327,18 @@ function countUp(el, to, animate, fmt3 = (n) => Math.round(n).toLocaleString("ru
   requestAnimationFrame(tick);
 }
 function weekLabel(i) {
-  const start = (0, import_obsidian4.moment)().startOf("isoWeek").subtract(WEEKS - 1 - i, "weeks");
+  const start = (0, import_obsidian5.moment)().startOf("isoWeek").subtract(WEEKS - 1 - i, "weeks");
   return `\u043D\u0435\u0434\u0435\u043B\u044F \u0441 ${start.format("D MMM")}`;
 }
 function weekBars(parent, x) {
   const max = Math.max(...x.weeks, 1);
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${WEEKS * 10} 32`);
-  svg.setAttribute("class", "fh-wk-bars");
-  svg.setAttribute("preserveAspectRatio", "none");
+  const svg2 = document.createElementNS(SVG_NS2, "svg");
+  svg2.setAttribute("viewBox", `0 0 ${WEEKS * 10} 32`);
+  svg2.setAttribute("class", "fh-wk-bars");
+  svg2.setAttribute("preserveAspectRatio", "none");
   x.weeks.forEach((v, i) => {
     const h = v > 0 ? Math.max(2, v / max * 30) : 1;
-    const r = document.createElementNS(SVG_NS, "rect");
+    const r = document.createElementNS(SVG_NS2, "rect");
     r.setAttribute("x", String(i * 10 + 1.5));
     r.setAttribute("y", String(32 - h));
     r.setAttribute("width", "7");
@@ -1270,12 +2346,12 @@ function weekBars(parent, x) {
     r.setAttribute("rx", "1.5");
     r.setAttribute("class", i === WEEKS - 1 ? "is-now" : v > 0 ? "" : "is-empty");
     r.style.setProperty("--i", String(i));
-    const title = document.createElementNS(SVG_NS, "title");
+    const title = document.createElementNS(SVG_NS2, "title");
     title.textContent = `${weekLabel(i)}: ${formatAmount(v, x.unit)}`;
     r.appendChild(title);
-    svg.appendChild(r);
+    svg2.appendChild(r);
   });
-  parent.appendChild(svg);
+  parent.appendChild(svg2);
 }
 function trend(x) {
   const a = x.thisWeek;
@@ -1298,7 +2374,7 @@ function fireState(st) {
   return { label: "\u0433\u043E\u0440\u0438\u0442", cls: "is-lit" };
 }
 var UNIT_LABEL = { reps: "\u0440\u0430\u0437", sec: "\u0441\u0435\u043A", min: "\u043C\u0438\u043D", m: "\u043C", km: "\u043A\u043C" };
-var AddWorkoutModal = class extends import_obsidian4.Modal {
+var AddWorkoutModal = class extends import_obsidian5.Modal {
   constructor(plugin, date = todayKey(), preset) {
     super(plugin.app);
     this.plugin = plugin;
@@ -1310,7 +2386,7 @@ var AddWorkoutModal = class extends import_obsidian4.Modal {
     const st = tr.stats();
     const { contentEl } = this;
     contentEl.addClass("fh-wo-modal");
-    const d = (0, import_obsidian4.moment)(this.date, KEY);
+    const d = (0, import_obsidian5.moment)(this.date, KEY2);
     this.titleEl.setText(this.date === todayKey() ? "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" : `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u2014 ${d.format("D MMMM")}`);
     const form = contentEl.createEl("form", { cls: "fh-wo-form" });
     const field = (label, cls = "") => {
@@ -1333,7 +2409,7 @@ var AddWorkoutModal = class extends import_obsidian4.Modal {
       for (const x of st.exercises.slice(0, 8)) {
         const last = x.recent[0];
         const b = chips.createEl("button", { cls: "fh-wo-chip", text: x.name, attr: { type: "button" } });
-        (0, import_obsidian4.setTooltip)(b, `\u0412 \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u0440\u0430\u0437: ${formatSets(last.sets, x.unit, last.weight)}`);
+        (0, import_obsidian5.setTooltip)(b, `\u0412 \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u0440\u0430\u0437: ${formatSets(last.sets, x.unit, last.weight)}`);
         b.addEventListener("click", () => {
           nameIn.value = x.name;
           setsIn.value = String(last.sets.length);
@@ -1383,11 +2459,11 @@ var AddWorkoutModal = class extends import_obsidian4.Modal {
       ok.disabled = true;
       try {
         await tr.add(this.date, l);
-        new import_obsidian4.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
+        new import_obsidian5.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
         this.close();
       } catch (e) {
         console.error(e);
-        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443");
+        new import_obsidian5.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443");
         ok.disabled = false;
       }
     };
@@ -1406,12 +2482,58 @@ var AddWorkoutModal = class extends import_obsidian4.Modal {
     this.contentEl.empty();
   }
 };
-var StatsView = class extends import_obsidian4.ItemView {
+var SECTIONS = [
+  ["train", "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "dumbbell"],
+  ["weight", "\u0412\u0435\u0441", "scale"],
+  ["diet", "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", "utensils"]
+];
+var sectionOf = /* @__PURE__ */ new Map();
+var StatsPanel = class {
+  constructor(plugin, root, key2) {
+    this.plugin = plugin;
+    this.root = root;
+    this.key = key2;
+    this.rendered = false;
+    root.addEventListener("fh-stats-rerender", () => this.render());
+  }
+  get section() {
+    return sectionOf.get(this.key) ?? "train";
+  }
+  render() {
+    const p = this.plugin;
+    const root = this.root;
+    const scroller = root.closest(".view-content") ?? root;
+    const scroll = scroller.scrollTop;
+    root.empty();
+    root.addClass("fh-stats");
+    const animated = p.settings.animations && !p.motionReduced();
+    const anim = animated && !this.rendered;
+    root.toggleClass("fh-no-anim", !animated);
+    root.toggleClass("fh-stats-live", this.rendered);
+    this.rendered = true;
+    const seg = root.createDiv({ cls: "fh-seg" });
+    for (const [id, label, icon] of SECTIONS) {
+      const b = seg.createEl("button", { cls: "fh-seg-btn" + (id === this.section ? " is-active" : "") });
+      (0, import_obsidian5.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
+      b.createSpan({ text: label });
+      b.addEventListener("click", () => {
+        if (id === this.section) return;
+        sectionOf.set(this.key, id);
+        this.rendered = false;
+        this.render();
+      });
+    }
+    if (this.section === "weight") renderWeight(root, p, anim);
+    else if (this.section === "diet") renderDiet(root, p, anim);
+    else renderTrain(root, p, anim);
+    scroller.scrollTop = scroll;
+  }
+};
+var StatsView = class extends import_obsidian5.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
     this.unsub = null;
-    this.rendered = false;
   }
   getViewType() {
     return VIEW_TYPE_STATS;
@@ -1422,10 +2544,9 @@ var StatsView = class extends import_obsidian4.ItemView {
   getIcon() {
     return "dumbbell";
   }
-  get animated() {
-    return this.plugin.settings.animations && !this.plugin.motionReduced();
-  }
   async onOpen() {
+    this.contentEl.addClass("fh-cal");
+    this.panel = new StatsPanel(this.plugin, this.contentEl, "view");
     this.render();
     let t = null;
     this.unsub = this.plugin.workouts.onChange(() => {
@@ -1453,156 +2574,149 @@ var StatsView = class extends import_obsidian4.ItemView {
     this.contentEl.empty();
   }
   render() {
-    const p = this.plugin;
-    const tr = p.workouts;
-    const root = this.contentEl;
-    const scroll = root.scrollTop;
-    root.empty();
-    root.addClass("fh-cal", "fh-stats");
-    const anim = this.animated && !this.rendered;
-    root.toggleClass("fh-no-anim", !this.animated);
-    root.toggleClass("fh-stats-live", this.rendered);
-    this.rendered = true;
-    if (!tr.enabled) {
-      const card = root.createDiv({ cls: "fh-card" });
-      card.createDiv({ cls: "fh-title", text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B" });
-      card.createDiv({ cls: "fh-muted", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0438\u0445 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 ObsOrg \u2192 \xAB\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438\xBB." });
-      const b = card.createEl("button", { cls: "mod-cta", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C" });
-      b.addEventListener("click", async () => {
-        p.settings.workoutsEnabled = true;
-        await p.saveSettings();
-      });
-      return;
-    }
-    const st = tr.stats();
-    const fire2 = fireState(st);
-    const hero = root.createDiv({ cls: `fh-card fh-stats-hero ${fire2.cls}` });
-    const head = hero.createDiv({ cls: "fh-row-between" });
-    const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-    (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
-    t.createSpan({ text: `\u041A\u043E\u0441\u0442\u0451\u0440 ${fire2.label}` });
-    const add2 = head.createEl("button", { cls: "mod-cta fh-stats-add" });
-    (0, import_obsidian4.setIcon)(add2.createSpan(), "plus");
-    add2.createSpan({ text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430" });
-    add2.addEventListener("click", () => new AddWorkoutModal(p).open());
-    new AsciiPlayer(hero.createDiv({ cls: "fh-camp-wrap" }), p.ascii, { source: tr.source, key: "stats-camp", cls: "fh-camp" });
-    const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
-    const tile = (label, value, sub, tip, i) => {
-      const el = tiles.createDiv({ cls: "fh-stats-tile" });
-      el.style.setProperty("--i", String(i));
-      (0, import_obsidian4.setTooltip)(el, tip);
-      countUp(el.createDiv({ cls: "fh-stats-num" }), value, anim);
-      el.createDiv({ cls: "fh-stats-label", text: label });
-      el.createDiv({ cls: "fh-muted", text: sub });
-    };
-    tile("\u0441\u0435\u0440\u0438\u044F", st.streak, pluralRu(st.streak, TIMES2), `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u043F\u043E\u0434\u0440\u044F\u0434 \u0441 \u043F\u0435\u0440\u0435\u0440\u044B\u0432\u0430\u043C\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${st.rest} ${pluralRu(st.rest, DAYS3)}`, 0);
-    tile("\u0437\u0430 7 \u0434\u043D\u0435\u0439", st.week, pluralRu(st.week, DAYS3), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044E\u044E \u043D\u0435\u0434\u0435\u043B\u044E", 1);
-    tile("\u0432\u0441\u0435\u0433\u043E", st.days, pluralRu(st.days, TIMES2), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 2);
-    tile("\u043B\u0443\u0447\u0448\u0430\u044F \u0441\u0435\u0440\u0438\u044F", st.bestStreak, pluralRu(st.bestStreak, TIMES2), "\u0421\u0430\u043C\u0430\u044F \u0434\u043B\u0438\u043D\u043D\u0430\u044F \u0441\u0435\u0440\u0438\u044F", 3);
-    if (st.idle > 0 && Number.isFinite(st.idle)) {
-      hero.createDiv({ cls: "fh-stats-idle", text: `\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 ${st.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${st.idle} ${pluralRu(st.idle, DAYS3)} \u043D\u0430\u0437\u0430\u0434`}` });
-    }
-    const today = root.createDiv({ cls: "fh-card fh-stats-today" });
-    const th = today.createDiv({ cls: "fh-row-between" });
-    th.createDiv({ cls: "fh-title", text: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" });
-    const open = th.createEl("button", { cls: "fh-stats-link", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0434\u043D\u044F" });
-    open.addEventListener("click", () => void tr.openDay(todayKey()));
-    if (!st.todayEntries.length) {
-      today.createDiv({ cls: "fh-muted", text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0435\u0449\u0451 \u043D\u0435 \u0431\u044B\u043B\u043E. \u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0435\u0451 \u0441\u0442\u0440\u043E\u043A\u043E\u0439 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \xAB- \u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: \u0417\u0430\u0445\u043E\u0434\u043E\u0432 3 \u043F\u043E 15\xBB, \u0438\u043B\u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0432\u044B\u0448\u0435." });
-    } else {
-      const list = today.createDiv({ cls: "fh-stats-entries" });
-      st.todayEntries.forEach((e, i) => {
-        const row = list.createDiv({ cls: "fh-stats-entry" });
-        row.style.setProperty("--i", String(i));
-        row.createSpan({ cls: "fh-stats-entry-name", text: e.name });
-        row.createSpan({ cls: "fh-stats-entry-sets", text: formatSets(e.sets, e.unit, e.weight) });
-        if (st.records.includes(e.name)) row.createSpan({ cls: "fh-stats-pr", text: "\u0440\u0435\u043A\u043E\u0440\u0434" });
-        row.addEventListener("click", () => void tr.openDay(todayKey(), e.line));
-      });
-    }
-    const act = root.createDiv({ cls: "fh-card fh-stats-activity" });
-    act.createDiv({ cls: "fh-title", text: "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C" });
-    const log2 = tr.log();
-    const grid = act.createDiv({ cls: "fh-act-grid" });
-    const weeks = 12;
-    const start = (0, import_obsidian4.moment)().startOf("isoWeek").subtract(weeks - 1, "weeks");
-    const todayK = todayKey();
-    for (let w2 = 0, i = 0; w2 < weeks; w2++) {
-      const col = grid.createDiv({ cls: "fh-act-col" });
-      for (let d = 0; d < 7; d++, i++) {
-        const k = start.clone().add(w2 * 7 + d, "days").format(KEY);
-        const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log2[k])}` });
-        cell.style.setProperty("--i", String(i));
-        if (k > todayK) cell.addClass("is-future");
-        if (k === todayK) cell.addClass("is-today");
-        const entries = log2[k];
-        (0, import_obsidian4.setTooltip)(cell, `${(0, import_obsidian4.moment)(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
-        if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
-      }
-    }
-    const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
-    ex.createDiv({ cls: "fh-title", text: `\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F${st.exercises.length ? ` \xB7 ${st.exercises.length}` : ""}` });
-    if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u043E\u0439 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438." });
-    st.exercises.slice(0, 30).forEach((x, i) => {
-      const row = ex.createDiv({ cls: "fh-ex" + (x.prToday ? " is-pr" : "") });
-      row.style.setProperty("--i", String(i));
-      const top = row.createDiv({ cls: "fh-ex-top" });
-      const name = top.createDiv({ cls: "fh-ex-name", text: x.name });
-      if (x.prToday) name.createSpan({ cls: "fh-stats-pr", text: "\u0440\u0435\u043A\u043E\u0440\u0434" });
-      const tr0 = trend(x);
-      const trendEl = top.createDiv({ cls: `fh-ex-trend ${tr0.cls}`, text: tr0.text });
-      (0, import_obsidian4.setTooltip)(trendEl, tr0.tip);
-      const mid = row.createDiv({ cls: "fh-ex-mid" });
-      weekBars(mid, x);
-      const nums = mid.createDiv({ cls: "fh-ex-nums" });
-      const num2 = (label, value, tip) => {
-        const n = nums.createDiv({ cls: "fh-ex-num" });
-        n.createDiv({ cls: "fh-ex-num-v", text: value });
-        n.createDiv({ cls: "fh-ex-num-l", text: label });
-        if (tip) (0, import_obsidian4.setTooltip)(n, tip);
-      };
-      num2("\u0432\u0441\u0435\u0433\u043E", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["\u0437\u0430\u0445\u043E\u0434", "\u0437\u0430\u0445\u043E\u0434\u0430", "\u0437\u0430\u0445\u043E\u0434\u043E\u0432"])} \u0437\u0430 ${x.days} ${pluralRu(x.days, DAYS3)}`);
-      num2("\u043B\u0443\u0447\u0448\u0438\u0439 \u0437\u0430\u0445\u043E\u0434", formatAmount(x.bestSet, x.unit));
-      num2("\u043B\u0443\u0447\u0448\u0438\u0439 \u0434\u0435\u043D\u044C", formatAmount(x.bestDay.total, x.unit), (0, import_obsidian4.moment)(x.bestDay.date, KEY).format("D MMMM YYYY"));
-      if (x.bestWeight) num2("\u043C\u0430\u043A\u0441. \u0432\u0435\u0441", `${x.bestWeight} \u043A\u0433`);
-      const recent = row.createDiv({ cls: "fh-ex-recent" });
-      for (const r of x.recent.slice(0, 4)) {
-        const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${(0, import_obsidian4.moment)(r.date, KEY).format("D MMM")} \xB7 ${formatSets(r.sets, x.unit, r.weight)}` });
-        chip.addEventListener("click", () => void tr.openDay(r.date));
-      }
-      const more = recent.createEl("button", { cls: "fh-ex-again", attr: { "aria-label": "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" } });
-      (0, import_obsidian4.setIcon)(more, "plus");
-      more.addEventListener("click", () => new AddWorkoutModal(p, todayKey(), x.name).open());
-    });
-    const days = Object.keys(log2).filter((k) => k <= todayK).sort().reverse().slice(0, 10);
-    if (days.length) {
-      const rec = root.createDiv({ cls: "fh-card fh-stats-recent" });
-      rec.createDiv({ cls: "fh-title", text: "\u041D\u0435\u0434\u0430\u0432\u043D\u0438\u0435 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438" });
-      const list = rec.createEl("ul", { cls: "fh-note-list fh-stats-days" });
-      days.forEach((k, i) => {
-        const li = list.createEl("li");
-        li.style.setProperty("--i", String(i));
-        const a = li.createEl("a", { cls: "internal-link", text: (0, import_obsidian4.moment)(k, KEY).format("D MMMM, dd") });
-        a.addEventListener("click", (e) => {
-          e.preventDefault();
-          void tr.openDay(k);
-        });
-        li.createSpan({ cls: "fh-muted", text: ` \u2014 ${summarize(log2[k])}` });
-      });
-    }
-    const w = root.createDiv({ cls: "fh-card fh-stats-writing" });
-    w.createDiv({ cls: "fh-title", text: "\u041F\u0438\u0441\u044C\u043C\u043E" });
-    const words = p.wordStats[todayK]?.added ?? 0;
-    const goal = p.settings.dailyGoal;
-    const streak = computeStreak(p.wordStats, todayK, goal);
-    let week = 0;
-    for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
-    const wl = w.createDiv({ cls: "fh-stats-wrow" });
-    wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS2)}` });
-    wl.createSpan({ cls: "fh-muted", text: `\u0417\u0430 \u043D\u0435\u0434\u0435\u043B\u044E ${week.toLocaleString("ru-RU")} \xB7 \u0441\u0435\u0440\u0438\u044F ${streak} ${pluralRu(streak, DAYS3)}` });
-    root.scrollTop = scroll;
+    this.panel.render();
   }
 };
+function renderTrain(root, p, anim) {
+  const tr = p.workouts;
+  if (!tr.enabled) {
+    const card = root.createDiv({ cls: "fh-card" });
+    card.createDiv({ cls: "fh-title", text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B" });
+    card.createDiv({ cls: "fh-muted", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0438\u0445 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 ObsOrg \u2192 \xAB\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438\xBB." });
+    const b = card.createEl("button", { cls: "mod-cta", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C" });
+    b.addEventListener("click", async () => {
+      p.settings.workoutsEnabled = true;
+      await p.saveSettings();
+    });
+    return;
+  }
+  const st = tr.stats();
+  const fire2 = fireState(st);
+  const hero = root.createDiv({ cls: `fh-card fh-stats-hero ${fire2.cls}` });
+  const head = hero.createDiv({ cls: "fh-row-between" });
+  const t = head.createDiv({ cls: "fh-title fh-stats-title" });
+  (0, import_obsidian5.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
+  t.createSpan({ text: `\u041A\u043E\u0441\u0442\u0451\u0440 ${fire2.label}` });
+  const add2 = head.createEl("button", { cls: "mod-cta fh-stats-add" });
+  (0, import_obsidian5.setIcon)(add2.createSpan(), "plus");
+  add2.createSpan({ text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430" });
+  add2.addEventListener("click", () => new AddWorkoutModal(p).open());
+  new AsciiPlayer(hero.createDiv({ cls: "fh-camp-wrap" }), p.ascii, { source: tr.source, key: "stats-camp", cls: "fh-camp" });
+  const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
+  const tile = (label, value, sub, tip, i) => {
+    const el = tiles.createDiv({ cls: "fh-stats-tile" });
+    el.style.setProperty("--i", String(i));
+    (0, import_obsidian5.setTooltip)(el, tip);
+    countUp2(el.createDiv({ cls: "fh-stats-num" }), value, anim);
+    el.createDiv({ cls: "fh-stats-label", text: label });
+    el.createDiv({ cls: "fh-muted", text: sub });
+  };
+  tile("\u0441\u0435\u0440\u0438\u044F", st.streak, pluralRu(st.streak, TIMES2), `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u043F\u043E\u0434\u0440\u044F\u0434 \u0441 \u043F\u0435\u0440\u0435\u0440\u044B\u0432\u0430\u043C\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${st.rest} ${pluralRu(st.rest, DAYS5)}`, 0);
+  tile("\u0437\u0430 7 \u0434\u043D\u0435\u0439", st.week, pluralRu(st.week, DAYS5), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044E\u044E \u043D\u0435\u0434\u0435\u043B\u044E", 1);
+  tile("\u0432\u0441\u0435\u0433\u043E", st.days, pluralRu(st.days, TIMES2), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 2);
+  tile("\u043B\u0443\u0447\u0448\u0430\u044F \u0441\u0435\u0440\u0438\u044F", st.bestStreak, pluralRu(st.bestStreak, TIMES2), "\u0421\u0430\u043C\u0430\u044F \u0434\u043B\u0438\u043D\u043D\u0430\u044F \u0441\u0435\u0440\u0438\u044F", 3);
+  if (st.idle > 0 && Number.isFinite(st.idle)) {
+    hero.createDiv({ cls: "fh-stats-idle", text: `\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 ${st.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${st.idle} ${pluralRu(st.idle, DAYS5)} \u043D\u0430\u0437\u0430\u0434`}` });
+  }
+  const today = root.createDiv({ cls: "fh-card fh-stats-today" });
+  const th = today.createDiv({ cls: "fh-row-between" });
+  th.createDiv({ cls: "fh-title", text: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" });
+  const open = th.createEl("button", { cls: "fh-stats-link", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0434\u043D\u044F" });
+  open.addEventListener("click", () => void tr.openDay(todayKey()));
+  if (!st.todayEntries.length) {
+    today.createDiv({ cls: "fh-muted", text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0435\u0449\u0451 \u043D\u0435 \u0431\u044B\u043B\u043E. \u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0435\u0451 \u0441\u0442\u0440\u043E\u043A\u043E\u0439 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \xAB- \u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: \u0417\u0430\u0445\u043E\u0434\u043E\u0432 3 \u043F\u043E 15\xBB, \u0438\u043B\u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0432\u044B\u0448\u0435." });
+  } else {
+    const list = today.createDiv({ cls: "fh-stats-entries" });
+    st.todayEntries.forEach((e, i) => {
+      const row = list.createDiv({ cls: "fh-stats-entry" });
+      row.style.setProperty("--i", String(i));
+      row.createSpan({ cls: "fh-stats-entry-name", text: e.name });
+      row.createSpan({ cls: "fh-stats-entry-sets", text: formatSets(e.sets, e.unit, e.weight) });
+      if (st.records.includes(e.name)) row.createSpan({ cls: "fh-stats-pr", text: "\u0440\u0435\u043A\u043E\u0440\u0434" });
+      row.addEventListener("click", () => void tr.openDay(todayKey(), e.line));
+    });
+  }
+  const act = root.createDiv({ cls: "fh-card fh-stats-activity" });
+  act.createDiv({ cls: "fh-title", text: "\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u044C" });
+  const log2 = tr.log();
+  const grid = act.createDiv({ cls: "fh-act-grid" });
+  const weeks = 12;
+  const start = (0, import_obsidian5.moment)().startOf("isoWeek").subtract(weeks - 1, "weeks");
+  const todayK = todayKey();
+  for (let w2 = 0, i = 0; w2 < weeks; w2++) {
+    const col = grid.createDiv({ cls: "fh-act-col" });
+    for (let d = 0; d < 7; d++, i++) {
+      const k = start.clone().add(w2 * 7 + d, "days").format(KEY2);
+      const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log2[k])}` });
+      cell.style.setProperty("--i", String(i));
+      if (k > todayK) cell.addClass("is-future");
+      if (k === todayK) cell.addClass("is-today");
+      const entries = log2[k];
+      (0, import_obsidian5.setTooltip)(cell, `${(0, import_obsidian5.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
+      if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
+    }
+  }
+  const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
+  ex.createDiv({ cls: "fh-title", text: `\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F${st.exercises.length ? ` \xB7 ${st.exercises.length}` : ""}` });
+  if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u043E\u0439 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438." });
+  st.exercises.slice(0, 30).forEach((x, i) => {
+    const row = ex.createDiv({ cls: "fh-ex" + (x.prToday ? " is-pr" : "") });
+    row.style.setProperty("--i", String(i));
+    const top = row.createDiv({ cls: "fh-ex-top" });
+    const name = top.createDiv({ cls: "fh-ex-name", text: x.name });
+    if (x.prToday) name.createSpan({ cls: "fh-stats-pr", text: "\u0440\u0435\u043A\u043E\u0440\u0434" });
+    const tr0 = trend(x);
+    const trendEl = top.createDiv({ cls: `fh-ex-trend ${tr0.cls}`, text: tr0.text });
+    (0, import_obsidian5.setTooltip)(trendEl, tr0.tip);
+    const mid = row.createDiv({ cls: "fh-ex-mid" });
+    weekBars(mid, x);
+    const nums = mid.createDiv({ cls: "fh-ex-nums" });
+    const num3 = (label, value, tip) => {
+      const n = nums.createDiv({ cls: "fh-ex-num" });
+      n.createDiv({ cls: "fh-ex-num-v", text: value });
+      n.createDiv({ cls: "fh-ex-num-l", text: label });
+      if (tip) (0, import_obsidian5.setTooltip)(n, tip);
+    };
+    num3("\u0432\u0441\u0435\u0433\u043E", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["\u0437\u0430\u0445\u043E\u0434", "\u0437\u0430\u0445\u043E\u0434\u0430", "\u0437\u0430\u0445\u043E\u0434\u043E\u0432"])} \u0437\u0430 ${x.days} ${pluralRu(x.days, DAYS5)}`);
+    num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0437\u0430\u0445\u043E\u0434", formatAmount(x.bestSet, x.unit));
+    num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0434\u0435\u043D\u044C", formatAmount(x.bestDay.total, x.unit), (0, import_obsidian5.moment)(x.bestDay.date, KEY2).format("D MMMM YYYY"));
+    if (x.bestWeight) num3("\u043C\u0430\u043A\u0441. \u0432\u0435\u0441", `${x.bestWeight} \u043A\u0433`);
+    const recent = row.createDiv({ cls: "fh-ex-recent" });
+    for (const r of x.recent.slice(0, 4)) {
+      const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${(0, import_obsidian5.moment)(r.date, KEY2).format("D MMM")} \xB7 ${formatSets(r.sets, x.unit, r.weight)}` });
+      chip.addEventListener("click", () => void tr.openDay(r.date));
+    }
+    const more = recent.createEl("button", { cls: "fh-ex-again", attr: { "aria-label": "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" } });
+    (0, import_obsidian5.setIcon)(more, "plus");
+    more.addEventListener("click", () => new AddWorkoutModal(p, todayKey(), x.name).open());
+  });
+  const days = Object.keys(log2).filter((k) => k <= todayK).sort().reverse().slice(0, 10);
+  if (days.length) {
+    const rec = root.createDiv({ cls: "fh-card fh-stats-recent" });
+    rec.createDiv({ cls: "fh-title", text: "\u041D\u0435\u0434\u0430\u0432\u043D\u0438\u0435 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438" });
+    const list = rec.createEl("ul", { cls: "fh-note-list fh-stats-days" });
+    days.forEach((k, i) => {
+      const li = list.createEl("li");
+      li.style.setProperty("--i", String(i));
+      const a = li.createEl("a", { cls: "internal-link", text: (0, import_obsidian5.moment)(k, KEY2).format("D MMMM, dd") });
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        void tr.openDay(k);
+      });
+      li.createSpan({ cls: "fh-muted", text: ` \u2014 ${summarize(log2[k])}` });
+    });
+  }
+  const w = root.createDiv({ cls: "fh-card fh-stats-writing" });
+  w.createDiv({ cls: "fh-title", text: "\u041F\u0438\u0441\u044C\u043C\u043E" });
+  const words = p.wordStats[todayK]?.added ?? 0;
+  const goal = p.settings.dailyGoal;
+  const streak = computeStreak(p.wordStats, todayK, goal);
+  let week = 0;
+  for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
+  const wl = w.createDiv({ cls: "fh-stats-wrow" });
+  wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS2)}` });
+  wl.createSpan({ cls: "fh-muted", text: `\u0417\u0430 \u043D\u0435\u0434\u0435\u043B\u044E ${week.toLocaleString("ru-RU")} \xB7 \u0441\u0435\u0440\u0438\u044F ${streak} ${pluralRu(streak, DAYS5)}` });
+}
 function renderTrainCard(card, plugin) {
   const tr = plugin.workouts;
   const st = tr.stats();
@@ -1611,14 +2725,14 @@ function renderTrainCard(card, plugin) {
   card.className = `fh-card fh-train-card ${fire2.cls}`;
   const head = card.createDiv({ cls: "fh-row-between" });
   const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
+  (0, import_obsidian5.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
   t.createSpan({ text: st.streak ? `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \xB7 \u0441\u0435\u0440\u0438\u044F ${st.streak}` : "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438" });
   const btns = head.createDiv({ cls: "fh-train-btns" });
   const add2 = btns.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443" } });
-  (0, import_obsidian4.setIcon)(add2, "plus");
+  (0, import_obsidian5.setIcon)(add2, "plus");
   add2.addEventListener("click", () => new AddWorkoutModal(plugin).open());
   const stats = btns.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430" } });
-  (0, import_obsidian4.setIcon)(stats, "bar-chart-3");
+  (0, import_obsidian5.setIcon)(stats, "bar-chart-3");
   stats.addEventListener("click", () => void plugin.activateStats());
   new AsciiPlayer(card, plugin.ascii, { source: tr.source, key: "calendar-camp", cls: "fh-camp" });
   card.createDiv({ cls: "fh-muted fh-train-today", text: st.todayEntries.length ? `\u0421\u0435\u0433\u043E\u0434\u043D\u044F: ${summarize(st.todayEntries, 3)}` : `\u041A\u043E\u0441\u0442\u0451\u0440 ${fire2.label}` });
@@ -1630,7 +2744,7 @@ function renderDayWorkouts(el, plugin, date) {
   if (!entries?.length) {
     if (date === todayKey()) {
       const b = el.createEl("button", { cls: "fh-train-add" });
-      (0, import_obsidian4.setIcon)(b.createSpan(), "dumbbell");
+      (0, import_obsidian5.setIcon)(b.createSpan(), "dumbbell");
       b.createSpan({ text: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443" });
       b.addEventListener("click", () => new AddWorkoutModal(plugin, date).open());
     }
@@ -1669,14 +2783,24 @@ function renderTraining(body, plugin) {
     ["\u0417\u0410 7 \u0414\u041D\u0415\u0419", `${st.week}/7`],
     ["\u0412\u0421\u0415\u0413\u041E", String(st.days)],
     ["\u041B\u0423\u0427\u0428\u0410\u042F \u0421\u0415\u0420\u0418\u042F", String(st.bestStreak)],
-    ["\u041F\u0420\u041E\u0421\u0422\u041E\u0419", !Number.isFinite(st.idle) ? "\u2014" : st.idle === 0 ? "\u041D\u0415\u0422" : `${st.idle} ${pluralRu(st.idle, DAYS3).toUpperCase()}`],
-    ["\u041E\u0422\u0414\u042B\u0425 \u041C\u0415\u0416\u0414\u0423", `\u0414\u041E ${st.rest} ${pluralRu(st.rest, DAYS3).toUpperCase()}`]
+    ["\u041F\u0420\u041E\u0421\u0422\u041E\u0419", !Number.isFinite(st.idle) ? "\u2014" : st.idle === 0 ? "\u041D\u0415\u0422" : `${st.idle} ${pluralRu(st.idle, DAYS5).toUpperCase()}`],
+    ["\u041E\u0422\u0414\u042B\u0425 \u041C\u0415\u0416\u0414\u0423", `\u0414\u041E ${st.rest} ${pluralRu(st.rest, DAYS5).toUpperCase()}`]
   ];
   const tbl = right.createDiv({ cls: "fh-term-inv" });
   for (const [k, v] of rows) {
     const row = tbl.createDiv({ cls: "fh-term-inv-row fh-term-train-row" });
     row.createSpan({ cls: "fh-term-inv-name", text: k });
     row.createSpan({ cls: "fh-term-inv-count", text: v });
+  }
+  const body2 = terminalBody(plugin);
+  if (body2.length) {
+    right.createDiv({ cls: "fh-term-h", text: "\u0422\u0415\u041B\u041E" });
+    const t2 = right.createDiv({ cls: "fh-term-inv" });
+    for (const [k, v] of body2) {
+      const row = t2.createDiv({ cls: "fh-term-inv-row fh-term-train-row" });
+      row.createSpan({ cls: "fh-term-inv-name", text: k });
+      row.createSpan({ cls: "fh-term-inv-count", text: v });
+    }
   }
   const add2 = right.createEl("button", { cls: "fh-term-action fh-term-train-add", text: "+ \u0417\u0410\u041F\u0418\u0421\u0410\u0422\u042C \u0422\u0420\u0415\u041D\u0418\u0420\u041E\u0412\u041A\u0423" });
   add2.addEventListener("click", (e) => {
@@ -1708,25 +2832,27 @@ function renderTraining(body, plugin) {
 }
 
 // src/calendar-view.ts
+var calendarTab = "cal";
 var VIEW_TYPE_CALENDAR = "folder-hub-calendar";
-var KEY2 = "YYYY-MM-DD";
-var SVG_NS2 = "http://www.w3.org/2000/svg";
+var KEY3 = "YYYY-MM-DD";
+var SVG_NS3 = "http://www.w3.org/2000/svg";
 var RING_R = 46;
 var RING_C = 2 * Math.PI * RING_R;
 var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
-var DAYS4 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var DAYS6 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var NOTES = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
-var CalendarView = class extends import_obsidian5.ItemView {
+var CalendarView = class extends import_obsidian6.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.month = (0, import_obsidian5.moment)().startOf("month");
+    this.month = (0, import_obsidian6.moment)().startOf("month");
     this.selected = todayKey();
     this.lastToday = todayKey();
     this.shownToday = 0;
     this.branchesEl = null;
     this.cells = /* @__PURE__ */ new Map();
     this.trainEl = null;
+    this.stats = null;
   }
   getViewType() {
     return VIEW_TYPE_CALENDAR;
@@ -1747,7 +2873,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
         if (todayKey() !== this.lastToday) {
           this.lastToday = todayKey();
           this.selected = this.lastToday;
-          this.month = (0, import_obsidian5.moment)().startOf("month");
+          this.month = (0, import_obsidian6.moment)().startOf("month");
           this.render();
         }
       }, 6e4)
@@ -1767,6 +2893,10 @@ var CalendarView = class extends import_obsidian5.ItemView {
     this.registerEvent(this.app.vault.on("delete", refreshMonth));
     this.registerEvent(this.app.vault.on("rename", refreshMonth));
     const off = this.plugin.workouts.onChange(() => {
+      if (calendarTab === "stats") {
+        this.stats?.render();
+        return;
+      }
       if (this.trainEl?.isConnected) renderTrainCard(this.trainEl, this.plugin);
       refreshMonth();
       this.renderDetails(false);
@@ -1782,6 +2912,26 @@ var CalendarView = class extends import_obsidian5.ItemView {
     root.empty();
     root.addClass("fh-cal");
     root.toggleClass("fh-no-anim", !this.animated);
+    this.stats = null;
+    const p = this.plugin;
+    if (p.settings.workoutsEnabled || p.settings.healthEnabled) {
+      const tabs = root.createDiv({ cls: "fh-seg fh-cal-tabs" });
+      for (const [id, label, icon] of [["cal", "\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C", "calendar-days"], ["stats", "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430", "bar-chart-3"]]) {
+        const b = tabs.createEl("button", { cls: "fh-seg-btn" + (calendarTab === id ? " is-active" : "") });
+        (0, import_obsidian6.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
+        b.createSpan({ text: label });
+        b.addEventListener("click", () => {
+          if (calendarTab === id) return;
+          calendarTab = id;
+          this.render();
+        });
+      }
+      if (calendarTab === "stats") {
+        this.stats = new StatsPanel(p, root.createDiv({ cls: "fh-cal-stats" }), "calendar");
+        this.stats.render();
+        return;
+      }
+    } else calendarTab = "cal";
     this.renderToday(root.createDiv({ cls: "fh-card fh-today" }));
     if (this.plugin.settings.asciiScene !== "off") new AsciiPlayer(root.createDiv({ cls: "fh-card fh-ascii-card" }), this.plugin.ascii, { key: "calendar" });
     this.trainEl = null;
@@ -1804,10 +2954,10 @@ var CalendarView = class extends import_obsidian5.ItemView {
     const goal = this.plugin.settings.dailyGoal;
     const day = this.plugin.tracker.today();
     this.ringWrap = card.createDiv({ cls: "fh-ring" });
-    const svg = document.createElementNS(SVG_NS2, "svg");
-    svg.setAttribute("viewBox", "0 0 112 112");
-    const track = document.createElementNS(SVG_NS2, "circle");
-    const fg = document.createElementNS(SVG_NS2, "circle");
+    const svg2 = document.createElementNS(SVG_NS3, "svg");
+    svg2.setAttribute("viewBox", "0 0 112 112");
+    const track = document.createElementNS(SVG_NS3, "circle");
+    const fg = document.createElementNS(SVG_NS3, "circle");
     for (const c of [track, fg]) {
       c.setAttribute("cx", "56");
       c.setAttribute("cy", "56");
@@ -1817,8 +2967,8 @@ var CalendarView = class extends import_obsidian5.ItemView {
     fg.setAttribute("class", "fh-ring-fg");
     fg.style.strokeDasharray = String(RING_C);
     fg.style.strokeDashoffset = String(RING_C);
-    svg.append(track, fg);
-    this.ringWrap.appendChild(svg);
+    svg2.append(track, fg);
+    this.ringWrap.appendChild(svg2);
     this.ringFg = fg;
     const center = this.ringWrap.createDiv({ cls: "fh-ring-center" });
     this.numEl = center.createDiv({ cls: "fh-ring-num", text: "0" });
@@ -1831,6 +2981,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
   }
   /** Updates the ring, number and meta in place (called on every save). */
   updateToday(added = this.plugin.tracker.today().added, goal = this.plugin.settings.dailyGoal) {
+    if (this.stats) return;
     if (!this.numEl) return;
     const day = this.plugin.tracker.today();
     const progress = goal > 0 ? Math.min(1, added / goal) : added > 0 ? 1 : 0;
@@ -1843,7 +2994,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
     this.metaEl.empty();
     if (goal > 0 && added >= goal) {
       const b = this.metaEl.createDiv({ cls: "fh-badge" });
-      (0, import_obsidian5.setIcon)(b.createSpan(), "check-circle");
+      (0, import_obsidian6.setIcon)(b.createSpan(), "check-circle");
       b.createSpan({ text: "\u0426\u0435\u043B\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430" });
     } else if (goal > 0) {
       this.metaEl.createDiv({
@@ -1853,7 +3004,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
     }
     const st = this.metaEl.createDiv({ cls: "fh-streak" + (streak > 0 ? " is-active" : "") });
     st.createSpan({ cls: "fh-flame", text: "\u{1F525}" });
-    st.createSpan({ text: streak > 0 ? `${streak} ${pluralRu(streak, DAYS4)} \u043F\u043E\u0434\u0440\u044F\u0434` : "\u0421\u0435\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0447\u0430\u0442\u0430" });
+    st.createSpan({ text: streak > 0 ? `${streak} ${pluralRu(streak, DAYS6)} \u043F\u043E\u0434\u0440\u044F\u0434` : "\u0421\u0435\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0447\u0430\u0442\u0430" });
     if (day.removed > 0) {
       this.metaEl.createDiv({ cls: "fh-muted", text: `\u0423\u0434\u0430\u043B\u0435\u043D\u043E: ${day.removed.toLocaleString()}` });
     }
@@ -1863,6 +3014,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
     if (this.selected === todayKey()) this.renderDetails(false);
   }
   celebrate() {
+    if (this.stats) return;
     if (!this.ringWrap) return;
     this.ringWrap.removeClass("is-celebrating");
     void this.ringWrap.offsetWidth;
@@ -1899,6 +3051,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
   }
   /** Single-series bar chart of the last 7 days, with a goal reference line. */
   renderWeek(initial) {
+    if (this.stats) return;
     const goal = this.plugin.settings.dailyGoal;
     const today = todayKey();
     const keys = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -1920,7 +3073,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
         col.addEventListener("click", () => this.select(k));
         labels.createDiv({
           cls: "fh-bar-label" + (k === today ? " is-today" : ""),
-          text: (0, import_obsidian5.moment)(k, KEY2).format("dd")
+          text: (0, import_obsidian6.moment)(k, KEY3).format("dd")
         });
       });
     }
@@ -1928,18 +3081,19 @@ var CalendarView = class extends import_obsidian5.ItemView {
     const line2 = this.weekEl.querySelector(".fh-goal-line");
     if (line2) {
       line2.style.bottom = `${goal / max * 100}%`;
-      (0, import_obsidian5.setTooltip)(line2, `\u0426\u0435\u043B\u044C: ${goal.toLocaleString()}`);
+      (0, import_obsidian6.setTooltip)(line2, `\u0426\u0435\u043B\u044C: ${goal.toLocaleString()}`);
     }
     this.weekEl.querySelectorAll(".fh-bar-col").forEach((col, i) => {
       const v = values[i];
       const bar = col.querySelector(".fh-bar");
       bar.style.height = v > 0 ? `max(4px, ${v / max * 100}%)` : "0";
       bar.toggleClass("is-done", goal > 0 && v >= goal);
-      (0, import_obsidian5.setTooltip)(col, `${(0, import_obsidian5.moment)(keys[i], KEY2).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS3)}`);
+      (0, import_obsidian6.setTooltip)(col, `${(0, import_obsidian6.moment)(keys[i], KEY3).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS3)}`);
     });
   }
   /** Top-level branches with their level and XP bar. */
   renderBranches(initial = false) {
+    if (this.stats) return;
     const el = this.branchesEl;
     if (!el) return;
     const list = this.plugin.settings.branchLevels ? this.plugin.levels.topBranches().slice(0, 10) : [];
@@ -1964,7 +3118,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
         fill.style.width = pct;
       }
       row.createSpan({ cls: "fh-muted fh-branch-xp", text: `${b.info.xp.toLocaleString()} XP` });
-      (0, import_obsidian5.setTooltip)(
+      (0, import_obsidian6.setTooltip)(
         row,
         `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${b.info.level}: ${b.info.xp.toLocaleString()} / ${b.info.next.toLocaleString()} XP \xB7 ${b.notes} ${pluralRu(b.notes, NOTES)} \xB7 ${b.words.toLocaleString()} ${pluralRu(b.words, WORDS3)}`
       );
@@ -1977,10 +3131,10 @@ var CalendarView = class extends import_obsidian5.ItemView {
   renderMonthHeader(card) {
     const head = card.createDiv({ cls: "fh-month-head" });
     const prev = head.createEl("button", { cls: "clickable-icon fh-nav", attr: { "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446" } });
-    (0, import_obsidian5.setIcon)(prev, "chevron-left");
+    (0, import_obsidian6.setIcon)(prev, "chevron-left");
     head.createDiv({ cls: "fh-month-title" });
     const next = head.createEl("button", { cls: "clickable-icon fh-nav", attr: { "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446" } });
-    (0, import_obsidian5.setIcon)(next, "chevron-right");
+    (0, import_obsidian6.setIcon)(next, "chevron-right");
     const todayBtn = head.createEl("button", { cls: "fh-today-btn", text: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" });
     prev.addEventListener("click", () => {
       this.month = this.month.clone().subtract(1, "month");
@@ -1991,7 +3145,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
       this.renderMonth("left");
     });
     todayBtn.addEventListener("click", () => {
-      const target = (0, import_obsidian5.moment)().startOf("month");
+      const target = (0, import_obsidian6.moment)().startOf("month");
       const dir = target.isSame(this.month) ? "none" : target.isAfter(this.month) ? "left" : "right";
       this.month = target;
       this.select(todayKey());
@@ -1999,6 +3153,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
     });
   }
   renderMonth(dir) {
+    if (this.stats) return;
     if (!this.gridWrap) return;
     const title = this.contentEl.querySelector(".fh-month-title");
     const label = this.month.format("MMMM YYYY");
@@ -2018,16 +3173,16 @@ var CalendarView = class extends import_obsidian5.ItemView {
     }
     let i = 0;
     for (const d = start.clone(); d.isSameOrBefore(end, "day"); d.add(1, "day"), i++) {
-      const key = d.format(KEY2);
-      const words = this.plugin.wordStats[key]?.added ?? 0;
-      const created = createdByDay.get(key)?.length ?? 0;
+      const key2 = d.format(KEY3);
+      const words = this.plugin.wordStats[key2]?.added ?? 0;
+      const created = createdByDay.get(key2)?.length ?? 0;
       const cell = grid.createEl("button", { cls: "fh-day" });
       cell.style.setProperty("--i", String(i));
       cell.createSpan({ cls: "fh-day-num", text: String(d.date()) });
       if (d.month() !== monthIdx) cell.addClass("is-other");
-      if (key === today) cell.addClass("is-today");
-      if (key === this.selected) cell.addClass("is-selected");
-      if (findDaily(this.app, this.plugin.settings, key)) cell.addClass("has-daily");
+      if (key2 === today) cell.addClass("is-today");
+      if (key2 === this.selected) cell.addClass("is-selected");
+      if (findDaily(this.app, this.plugin.settings, key2)) cell.addClass("has-daily");
       if (created > 0) {
         const dots = cell.createDiv({ cls: "fh-dots" });
         for (let k = 0; k < Math.min(3, created); k++) dots.createSpan();
@@ -2035,51 +3190,52 @@ var CalendarView = class extends import_obsidian5.ItemView {
       this.applyHeat(cell, words);
       const parts = [`${d.format("D MMMM")}: ${words.toLocaleString()} ${pluralRu(words, WORDS3)}`];
       if (created) parts.push(`${created} ${pluralRu(created, NOTES)} \u0441\u043E\u0437\u0434\u0430\u043D\u043E`);
-      const wo = workouts[key];
+      const wo = workouts[key2];
       if (wo?.length) {
         cell.addClass("has-workout");
-        (0, import_obsidian5.setIcon)(cell.createSpan({ cls: "fh-day-train" }), "flame");
+        (0, import_obsidian6.setIcon)(cell.createSpan({ cls: "fh-day-train" }), "flame");
         parts.push(`\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430: ${summarize(wo, 3)}`);
       }
-      (0, import_obsidian5.setTooltip)(cell, parts.join(" \xB7 "));
+      (0, import_obsidian6.setTooltip)(cell, parts.join(" \xB7 "));
       cell.addEventListener("click", () => {
-        if (this.selected === key) void this.openDay(key);
-        else this.select(key);
+        if (this.selected === key2) void this.openDay(key2);
+        else this.select(key2);
       });
-      this.cells.set(key, cell);
+      this.cells.set(key2, cell);
     }
   }
   applyHeat(cell, words) {
     for (let l = 0; l <= 4; l++) cell.removeClass(`fh-heat-${l}`);
     cell.addClass(`fh-heat-${heatLevel(words, this.plugin.settings.dailyGoal)}`);
   }
-  select(key) {
+  select(key2) {
     this.cells.get(this.selected)?.removeClass("is-selected");
-    this.selected = key;
-    const cell = this.cells.get(key);
+    this.selected = key2;
+    const cell = this.cells.get(key2);
     if (cell) {
       cell.addClass("is-selected");
     } else {
-      const m = (0, import_obsidian5.moment)(key, KEY2).startOf("month");
+      const m = (0, import_obsidian6.moment)(key2, KEY3).startOf("month");
       const dir = m.isAfter(this.month) ? "left" : "right";
       this.month = m;
       this.renderMonth(dir);
     }
     this.renderDetails();
   }
-  async openDay(key) {
-    await openDaily(this.app, this.plugin.settings, key);
+  async openDay(key2) {
+    await openDaily(this.app, this.plugin.settings, key2);
     this.renderMonth("none");
     this.renderDetails(false);
   }
   renderDetails(animate = true) {
+    if (this.stats) return;
     const el = this.detailsEl;
     if (!el) return;
-    const key = this.selected;
-    const date = (0, import_obsidian5.moment)(key, KEY2);
-    const stat = this.plugin.wordStats[key] ?? { added: 0, removed: 0 };
-    const created = this.createdNotesByDay().get(key) ?? [];
-    const daily = findDaily(this.app, this.plugin.settings, key);
+    const key2 = this.selected;
+    const date = (0, import_obsidian6.moment)(key2, KEY3);
+    const stat = this.plugin.wordStats[key2] ?? { added: 0, removed: 0 };
+    const created = this.createdNotesByDay().get(key2) ?? [];
+    const daily = findDaily(this.app, this.plugin.settings, key2);
     el.empty();
     if (animate) {
       el.removeClass("fh-fade");
@@ -2089,14 +3245,15 @@ var CalendarView = class extends import_obsidian5.ItemView {
     const title = date.format("D MMMM YYYY, dddd");
     el.createDiv({ cls: "fh-title", text: title.charAt(0).toUpperCase() + title.slice(1) });
     const line2 = el.createDiv({ cls: "fh-detail-line" });
-    (0, import_obsidian5.setIcon)(line2.createSpan({ cls: "fh-icon" }), "pencil");
+    (0, import_obsidian6.setIcon)(line2.createSpan({ cls: "fh-icon" }), "pencil");
     line2.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS3)} \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E` });
     if (stat.removed) line2.createSpan({ cls: "fh-muted", text: ` \xB7 ${stat.removed.toLocaleString()} \u0443\u0434\u0430\u043B\u0435\u043D\u043E` });
-    renderDayWorkouts(el, this.plugin, key);
+    renderDayWorkouts(el, this.plugin, key2);
+    renderDayHealth(el, this.plugin, key2);
     const btn = el.createEl("button", { cls: "mod-cta fh-daily-btn" });
-    (0, import_obsidian5.setIcon)(btn.createSpan(), daily ? "file-text" : "file-plus");
+    (0, import_obsidian6.setIcon)(btn.createSpan(), daily ? "file-text" : "file-plus");
     btn.createSpan({ text: daily ? "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F" });
-    btn.addEventListener("click", () => void this.openDay(key));
+    btn.addEventListener("click", () => void this.openDay(key2));
     if (created.length) {
       el.createDiv({ cls: "fh-subtitle", text: `\u041D\u043E\u0432\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 (${created.length})` });
       const list = el.createEl("ul", { cls: "fh-note-list" });
@@ -2126,7 +3283,7 @@ var CalendarView = class extends import_obsidian5.ItemView {
 };
 
 // src/branch-levels.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/levels.ts
 var XP_PER_NOTE = 25;
@@ -2161,7 +3318,7 @@ function stripLevelFence(lines) {
 // src/branch-levels.ts
 var NOTES2 = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
 var WORDS4 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
-var LevelCard = class extends import_obsidian6.MarkdownRenderChild {
+var LevelCard = class extends import_obsidian7.MarkdownRenderChild {
   constructor(el, levels, sourcePath) {
     super(el);
     this.levels = levels;
@@ -2177,7 +3334,7 @@ var LevelCard = class extends import_obsidian6.MarkdownRenderChild {
   }
   update() {
     const file = this.levels.plugin.app.vault.getAbstractFileByPath(this.sourcePath);
-    const folder = file instanceof import_obsidian6.TFile ? file.parent : null;
+    const folder = file instanceof import_obsidian7.TFile ? file.parent : null;
     const el = this.containerEl;
     el.toggleClass("fh-no-anim", !this.levels.plugin.settings.animations);
     if (!folder || folder.isRoot()) {
@@ -2253,9 +3410,9 @@ var BranchLevels = class {
     let complete = this.plugin.tracker.ready;
     const walk = (dir) => {
       for (const child of dir.children) {
-        if (child instanceof import_obsidian6.TFolder) {
+        if (child instanceof import_obsidian7.TFolder) {
           if (!this.plugin.isExcluded(child)) walk(child);
-        } else if (child instanceof import_obsidian6.TFile && child.extension === "md" && !this.plugin.isIndexNote(child)) {
+        } else if (child instanceof import_obsidian7.TFile && child.extension === "md" && !this.plugin.isIndexNote(child)) {
           notes++;
           const w = this.plugin.tracker.wordsOf(child.path);
           if (w === void 0) complete = false;
@@ -2271,7 +3428,7 @@ var BranchLevels = class {
     const out = [];
     const walk = (dir) => {
       for (const child of dir.children) {
-        if (!(child instanceof import_obsidian6.TFolder) || this.plugin.isExcluded(child)) continue;
+        if (!(child instanceof import_obsidian7.TFolder) || this.plugin.isExcluded(child)) continue;
         if (this.plugin.findIndex(child)) out.push(this.stats(child));
         else walk(child);
       }
@@ -2298,7 +3455,7 @@ var BranchLevels = class {
       const prev = this.lastLevels.get(dir.path);
       this.lastLevels.set(dir.path, level);
       if (prev !== void 0 && level > prev) {
-        new import_obsidian6.Notice(`\u2B06 \u0412\u0435\u0442\u043A\u0430 \xAB${dir.name}\xBB \u0434\u043E\u0441\u0442\u0438\u0433\u043B\u0430 ${level}-\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F!`, 6e3);
+        new import_obsidian7.Notice(`\u2B06 \u0412\u0435\u0442\u043A\u0430 \xAB${dir.name}\xBB \u0434\u043E\u0441\u0442\u0438\u0433\u043B\u0430 ${level}-\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F!`, 6e3);
         this.plugin.graphFx.burst(index.path);
       }
     }
@@ -2317,12 +3474,12 @@ var BranchLevels = class {
     this.plugin.profile.scheduleRefresh();
   }
   indexFolders() {
-    return this.plugin.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian6.TFolder && !f.isRoot() && !!this.plugin.findIndex(f));
+    return this.plugin.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian7.TFolder && !f.isRoot() && !!this.plugin.findIndex(f));
   }
 };
 
 // src/profile-view.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 
 // src/profile.ts
 var clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -2408,153 +3565,7 @@ function formatBytes(b) {
 }
 
 // src/survivor-view.ts
-var import_obsidian7 = require("obsidian");
-
-// src/raster.ts
-var ASPECT = 1 / 0.6;
-var RAMP = " .:-=+*#%@";
-var Raster = class {
-  constructor(cols, rows) {
-    this.cols = cols;
-    this.rows = rows;
-    this.sx = 2;
-    this.sy = 3;
-    this.clipBox = null;
-    this.w = cols * this.sx;
-    this.h = rows * this.sy;
-    this.buf = new Float32Array(this.w * this.h);
-  }
-  /** World height. */
-  get height() {
-    return this.rows * ASPECT;
-  }
-  /** Restricts drawing to a world rectangle (null = whole canvas). */
-  clip(box) {
-    this.clipBox = box;
-  }
-  /** Visits every sample inside the world bbox; `inside(x, y)` decides, `v` is written. */
-  fill(x0, y0, x1, y1, v, inside) {
-    if (this.clipBox) {
-      x0 = Math.max(x0, this.clipBox[0]);
-      y0 = Math.max(y0, this.clipBox[1]);
-      x1 = Math.min(x1, this.clipBox[2]);
-      y1 = Math.min(y1, this.clipBox[3]);
-    }
-    const i0 = Math.max(0, Math.floor(x0 * this.sx));
-    const i1 = Math.min(this.w - 1, Math.ceil(x1 * this.sx));
-    const ky = this.sy / ASPECT;
-    const j0 = Math.max(0, Math.floor(y0 * ky));
-    const j1 = Math.min(this.h - 1, Math.ceil(y1 * ky));
-    for (let j = j0; j <= j1; j++) {
-      const y = (j + 0.5) / ky;
-      if (y < y0 || y > y1) continue;
-      for (let i = i0; i <= i1; i++) {
-        const x = (i + 0.5) / this.sx;
-        if (x < x0 || x > x1) continue;
-        if (inside(x, y)) this.buf[j * this.w + i] = v;
-      }
-    }
-  }
-  rect(x0, y0, x1, y1, v) {
-    this.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), v, () => true);
-  }
-  /** Rectangle outline of thickness t (inside the box). */
-  frame(x0, y0, x1, y1, t, v) {
-    this.rect(x0, y0, x1, y0 + t, v);
-    this.rect(x0, y1 - t, x1, y1, v);
-    this.rect(x0, y0, x0 + t, y1, v);
-    this.rect(x1 - t, y0, x1, y1, v);
-  }
-  ellipse(cx, cy, rx, ry, v) {
-    this.fill(cx - rx, cy - ry, cx + rx, cy + ry, v, (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1);
-  }
-  disk(cx, cy, r, v) {
-    this.ellipse(cx, cy, r, r, v);
-  }
-  /** A thick line with round ends. */
-  capsule(a, b, r, v) {
-    const [ax, ay] = a;
-    const [bx, by] = b;
-    const dx = bx - ax;
-    const dy = by - ay;
-    const len2 = dx * dx + dy * dy || 1e-9;
-    this.fill(Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r, v, (x, y) => {
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
-      const px = ax + t * dx - x;
-      const py = ay + t * dy - y;
-      return px * px + py * py <= r * r;
-    });
-  }
-  /** A path of capsules. */
-  line(points, r, v) {
-    for (let i = 1; i < points.length; i++) this.capsule(points[i - 1], points[i], r, v);
-  }
-  /** Filled polygon (even-odd rule). */
-  poly(pts, v) {
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    this.fill(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), v, (x, y) => {
-      let inside = false;
-      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [xi, yi] = pts[i];
-        const [xj, yj] = pts[j];
-        if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    });
-  }
-  /** Text in a 3×5 pixel font (digits, ":", ".", "R", "I", "P", "Z"); px = pixel size in world units. */
-  text(s, x, y, px, v) {
-    let cx = x;
-    for (const ch of s) {
-      const g = GLYPHS[ch];
-      if (g) {
-        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r][c] === "1") this.rect(cx + c * px, y + r * px, cx + (c + 1) * px, y + (r + 1) * px, v);
-      }
-      cx += 4 * px;
-    }
-  }
-  /** Width of text() output in world units. */
-  static textWidth(s, px) {
-    return Math.max(0, s.length * 4 - 1) * px;
-  }
-  toString() {
-    const out = [];
-    const n = this.sx * this.sy;
-    for (let row = 0; row < this.rows; row++) {
-      let line2 = "";
-      for (let col = 0; col < this.cols; col++) {
-        let sum = 0;
-        for (let j = 0; j < this.sy; j++) {
-          const base = (row * this.sy + j) * this.w + col * this.sx;
-          for (let i = 0; i < this.sx; i++) sum += this.buf[base + i];
-        }
-        const v = sum / n;
-        line2 += RAMP[Math.min(RAMP.length - 1, Math.floor(v * RAMP.length))];
-      }
-      out.push(line2);
-    }
-    return out.join("\n");
-  }
-};
-var GLYPHS = {
-  "0": ["111", "101", "101", "101", "111"],
-  "1": ["010", "110", "010", "010", "111"],
-  "2": ["111", "001", "111", "100", "111"],
-  "3": ["111", "001", "111", "001", "111"],
-  "4": ["101", "101", "111", "001", "001"],
-  "5": ["111", "100", "111", "001", "111"],
-  "6": ["111", "100", "111", "101", "111"],
-  "7": ["111", "001", "010", "010", "010"],
-  "8": ["111", "101", "111", "101", "111"],
-  "9": ["111", "101", "111", "001", "111"],
-  ":": ["000", "010", "000", "010", "000"],
-  ".": ["000", "000", "000", "000", "010"],
-  R: ["110", "101", "110", "101", "101"],
-  I: ["111", "010", "010", "010", "111"],
-  P: ["110", "101", "110", "100", "100"],
-  Z: ["111", "001", "010", "100", "111"]
-};
+var import_obsidian8 = require("obsidian");
 
 // src/survivor.ts
 var HOUR = 36e5;
@@ -2900,9 +3911,9 @@ function eat(s, words, goal, now) {
   }
   const g = goal > 0 ? goal : 500;
   const food = words * (80 / g) * (1 + 0.04 * skillLevel(s.xp.write));
-  const ate = Math.min(n.hunger, food);
-  n.hunger -= ate;
-  n.stuffed = clamp2(n.stuffed + (food - ate) * 0.5);
+  const ate2 = Math.min(n.hunger, food);
+  n.hunger -= ate2;
+  n.stuffed = clamp2(n.stuffed + (food - ate2) * 0.5);
   n.boredom = clamp2(n.boredom - words / g * 25);
   const hour = new Date(now).getHours();
   if (inSleepHours(s, hour)) n.fatigue = clamp2(n.fatigue + words * 0.02);
@@ -3352,7 +4363,7 @@ var SurvivorManager = class {
     p.app.workspace.onLayoutReady(() => {
       p.registerEvent(
         p.app.vault.on("create", (f) => {
-          if (!(f instanceof import_obsidian7.TFile) || f.extension !== "md") return;
+          if (!(f instanceof import_obsidian8.TFile) || f.extension !== "md") return;
           const now = Date.now();
           const burst = now - this.lastCreate < 3e3;
           this.lastCreate = now;
@@ -3389,9 +4400,9 @@ var SurvivorManager = class {
     const dead = !!s.dead;
     const hib = s.hibernating;
     fn(s);
-    if (!dead && s.dead) new import_obsidian7.Notice(`\u{1F480} ${s.name} \u0443\u043C\u0435\u0440 \u043E\u0442 ${s.dead.cause}. \u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u2192 \u0416\u0418\u041B\u0415\u0426.`, 1e4);
-    else if (!hib && s.hibernating) new import_obsidian7.Notice(`\u{1F4A4} ${s.name} \u0432\u043F\u0430\u043B \u0432 \u0441\u043F\u044F\u0447\u043A\u0443 \u043E\u0442 \u0433\u043E\u043B\u043E\u0434\u0430 \u0438 \u0442\u043E\u0441\u043A\u0438. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443!`, 1e4);
-    else if (hib && !s.hibernating) new import_obsidian7.Notice(`\u2600 ${s.name} \u043F\u0440\u043E\u0441\u043D\u0443\u043B\u0441\u044F!`);
+    if (!dead && s.dead) new import_obsidian8.Notice(`\u{1F480} ${s.name} \u0443\u043C\u0435\u0440 \u043E\u0442 ${s.dead.cause}. \u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u2192 \u0416\u0418\u041B\u0415\u0426.`, 1e4);
+    else if (!hib && s.hibernating) new import_obsidian8.Notice(`\u{1F4A4} ${s.name} \u0432\u043F\u0430\u043B \u0432 \u0441\u043F\u044F\u0447\u043A\u0443 \u043E\u0442 \u0433\u043E\u043B\u043E\u0434\u0430 \u0438 \u0442\u043E\u0441\u043A\u0438. \u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443!`, 1e4);
+    else if (hib && !s.hibernating) new import_obsidian8.Notice(`\u2600 ${s.name} \u043F\u0440\u043E\u0441\u043D\u0443\u043B\u0441\u044F!`);
     if (save) this.saveSoon();
     this.refresh();
   }
@@ -3497,7 +4508,7 @@ var LifePanel = class {
     if (!ms.length) this.list.createDiv({ cls: "fh-term-note", text: s.dead ? "\u2014" : "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u0431\u0435\u0441\u043F\u043E\u043A\u043E\u0438\u0442." });
     for (const md of ms) {
       const row = this.list.createDiv({ cls: `fh-life-moodle is-l${md.level} ${md.good ? "is-good" : "is-bad"}`, attr: { tabindex: "0" } });
-      (0, import_obsidian7.setIcon)(row.createSpan({ cls: "fh-life-moodle-icon" }), ICONS[md.id] ?? "circle");
+      (0, import_obsidian8.setIcon)(row.createSpan({ cls: "fh-life-moodle-icon" }), ICONS[md.id] ?? "circle");
       row.createSpan({ cls: "fh-life-moodle-name", text: md.name });
       row.createSpan({ cls: "fh-life-moodle-lv", text: (md.good ? "\u25B2" : "\u25BC").repeat(md.level) });
       const pick = () => {
@@ -3693,7 +4704,7 @@ var KINDS = [
   { key: "other", name: "\u041F\u0440\u043E\u0447\u0435\u0435", icon: "box", ext: [] }
 ];
 var DAY2 = 24 * 60 * 60 * 1e3;
-var ProfileCard = class extends import_obsidian8.MarkdownRenderChild {
+var ProfileCard = class extends import_obsidian9.MarkdownRenderChild {
   constructor(el, manager, options, exit) {
     super(el);
     this.manager = manager;
@@ -3864,7 +4875,7 @@ var ProfileCard = class extends import_obsidian8.MarkdownRenderChild {
     const moods = left.createDiv({ cls: "fh-term-moods" });
     for (const m of d.profile.moods) {
       const chip = moods.createDiv({ cls: `fh-term-mood is-${m.tone}`, attr: { "aria-label": m.desc } });
-      (0, import_obsidian8.setIcon)(chip.createSpan({ cls: "fh-term-mood-icon" }), m.icon);
+      (0, import_obsidian9.setIcon)(chip.createSpan({ cls: "fh-term-mood-icon" }), m.icon);
       chip.createSpan({ text: m.name });
     }
     if (p.settings.asciiScene !== "off" || this.options["\u0441\u0446\u0435\u043D\u0430"]) {
@@ -3921,7 +4932,7 @@ var ProfileCard = class extends import_obsidian8.MarkdownRenderChild {
     if (!d.profile.traits.length) traits.createDiv({ cls: "fh-term-note", text: "\u0427\u0435\u0440\u0442\u044B \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F, \u043A\u043E\u0433\u0434\u0430 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u043F\u043E\u0434\u0440\u0430\u0441\u0442\u0451\u0442." });
     for (const t of [...d.profile.traits].sort((a, b) => Number(b.positive) - Number(a.positive))) {
       const chip = traits.createDiv({ cls: `fh-term-trait ${t.positive ? "is-good" : "is-bad"}`, attr: { "aria-label": t.desc } });
-      (0, import_obsidian8.setIcon)(chip.createSpan({ cls: "fh-term-trait-icon" }), t.icon);
+      (0, import_obsidian9.setIcon)(chip.createSpan({ cls: "fh-term-trait-icon" }), t.icon);
       chip.createSpan({ text: t.name });
     }
   }
@@ -3933,7 +4944,7 @@ var ProfileCard = class extends import_obsidian8.MarkdownRenderChild {
       if (!r.count) continue;
       total += r.bytes;
       const row = table.createDiv({ cls: "fh-term-inv-row" });
-      (0, import_obsidian8.setIcon)(row.createSpan({ cls: "fh-term-inv-icon" }), r.icon);
+      (0, import_obsidian9.setIcon)(row.createSpan({ cls: "fh-term-inv-icon" }), r.icon);
       row.createSpan({ cls: "fh-term-inv-name", text: r.name });
       row.createSpan({ cls: "fh-term-inv-count", text: `\xD7${r.count.toLocaleString("ru-RU")}` });
       row.createSpan({ cls: "fh-term-inv-weight", text: formatBytes(r.bytes) });
@@ -3998,7 +5009,7 @@ var ProfileCard = class extends import_obsidian8.MarkdownRenderChild {
     await leaf.openFile(file, { eState: { line: line2 } });
   }
 };
-var TerminalModal = class extends import_obsidian8.Modal {
+var TerminalModal = class extends import_obsidian9.Modal {
   constructor(manager, options) {
     super(manager.plugin.app);
     this.manager = manager;
@@ -4012,18 +5023,18 @@ var TerminalModal = class extends import_obsidian8.Modal {
     this.contentEl.empty();
     this.card = new ProfileCard(this.contentEl.createDiv({ cls: "fh-term-host" }), this.manager, this.options, () => this.close());
     this.card.load();
-    const key = (fn) => () => {
+    const key2 = (fn) => () => {
       const a = document.activeElement;
       if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return true;
       fn();
       return false;
     };
-    this.scope.register([], "ArrowRight", key(() => this.card?.step(1)));
-    this.scope.register([], "ArrowLeft", key(() => this.card?.step(-1)));
-    this.scope.register([], "e", key(() => this.card?.step(1)));
-    this.scope.register([], "q", key(() => this.card?.step(-1)));
-    TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), key(() => this.card?.go(tab))));
-    if (this.manager.plugin.settings.ownerMonitor && import_obsidian8.Platform.isDesktopApp && this.modalEl.requestFullscreen) {
+    this.scope.register([], "ArrowRight", key2(() => this.card?.step(1)));
+    this.scope.register([], "ArrowLeft", key2(() => this.card?.step(-1)));
+    this.scope.register([], "e", key2(() => this.card?.step(1)));
+    this.scope.register([], "q", key2(() => this.card?.step(-1)));
+    TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), key2(() => this.card?.go(tab))));
+    if (this.manager.plugin.settings.ownerMonitor && import_obsidian9.Platform.isDesktopApp && this.modalEl.requestFullscreen) {
       this.monitor = true;
       this.modalEl.requestFullscreen().catch(() => this.monitor = false);
     }
@@ -4077,7 +5088,7 @@ var OwnerProfile = class {
   }
   pagePath() {
     const raw = (this.plugin.settings.ownerPage || "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446.md").trim();
-    return (0, import_obsidian8.normalizePath)(raw.endsWith(".md") ? raw : `${raw}.md`);
+    return (0, import_obsidian9.normalizePath)(raw.endsWith(".md") ? raw : `${raw}.md`);
   }
   /** Opens the owner page (creating it the first time) in reading view. */
   async open(newLeaf = false) {
@@ -4088,10 +5099,10 @@ var OwnerProfile = class {
       const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
       if (dir && !vault.getAbstractFileByPath(dir)) await vault.createFolder(dir);
       file = await vault.create(path, ["---", "cssclasses:", "  - obsorg-owner-page", "---", "", "```" + PROFILE_BLOCK, "```", ""].join("\n"));
-      new import_obsidian8.Notice("ObsOrg: \u0441\u043E\u0437\u0434\u0430\u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430");
+      new import_obsidian9.Notice("ObsOrg: \u0441\u043E\u0437\u0434\u0430\u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430");
     }
-    if (!(file instanceof import_obsidian8.TFile)) {
-      new import_obsidian8.Notice(`ObsOrg: \xAB${path}\xBB \u2014 \u044D\u0442\u043E \u043F\u0430\u043F\u043A\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u043F\u0443\u0442\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445`);
+    if (!(file instanceof import_obsidian9.TFile)) {
+      new import_obsidian9.Notice(`ObsOrg: \xAB${path}\xBB \u2014 \u044D\u0442\u043E \u043F\u0430\u043F\u043A\u0430, \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u043F\u0443\u0442\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445`);
       return;
     }
     const shown = workspace.getLeavesOfType("markdown").find((l) => l.view.file?.path === path);
@@ -4106,14 +5117,14 @@ var OwnerProfile = class {
   async collect() {
     const p = this.plugin;
     const { vault, metadataCache } = p.app;
-    const page2 = this.pagePath();
+    const page = this.pagePath();
     const now = Date.now();
     const dayStart = window.moment().startOf("day").valueOf();
     const inFolder = (f) => {
       for (let dir = f.parent; dir && !dir.isRoot(); dir = dir.parent) if (p.isExcluded(dir)) return false;
       return true;
     };
-    const all = vault.getFiles().filter((f) => f.path !== page2 && inFolder(f));
+    const all = vault.getFiles().filter((f) => f.path !== page && inFolder(f));
     const notes = all.filter((f) => f.extension === "md" && !p.isIndexNote(f));
     const noteSet = new Set(notes.map((f) => f.path));
     let words = 0;
@@ -4164,7 +5175,7 @@ var OwnerProfile = class {
       if (f.stat.ctime >= dayStart) createdToday++;
       const cache = metadataCache.getFileCache(f);
       if (!cache) continue;
-      for (const t of (0, import_obsidian8.getAllTags)(cache) ?? []) tags.add(t.toLowerCase());
+      for (const t of (0, import_obsidian9.getAllTags)(cache) ?? []) tags.add(t.toLowerCase());
       const open = [];
       for (const li of cache.listItems ?? []) {
         if (li.task === void 0) continue;
@@ -4204,7 +5215,7 @@ var OwnerProfile = class {
     const journal = [...notes].sort((a, b) => b.stat.mtime - a.stat.mtime).slice(0, 8);
     const locations = [];
     for (const child of vault.getRoot().children) {
-      if (!(child instanceof import_obsidian8.TFolder) || p.isExcluded(child) || child.name.startsWith(".")) continue;
+      if (!(child instanceof import_obsidian9.TFolder) || p.isExcluded(child) || child.name.startsWith(".")) continue;
       let n = 0;
       let last = 0;
       const prefix = child.path + "/";
@@ -4270,14 +5281,14 @@ function parseOptions(src) {
 }
 function crystal(level) {
   const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 100 120");
-  svg.setAttribute("class", "fh-term-crystal");
+  const svg2 = document.createElementNS(ns, "svg");
+  svg2.setAttribute("viewBox", "0 0 100 120");
+  svg2.setAttribute("class", "fh-term-crystal");
   const poly = (pts, cls) => {
     const el = document.createElementNS(ns, "polygon");
     el.setAttribute("points", pts);
     el.setAttribute("class", cls);
-    svg.appendChild(el);
+    svg2.appendChild(el);
   };
   const line2 = (x1, y1, x2, y2) => {
     const el = document.createElementNS(ns, "line");
@@ -4286,7 +5297,7 @@ function crystal(level) {
     el.setAttribute("x2", String(x2));
     el.setAttribute("y2", String(y2));
     el.setAttribute("class", "fh-term-crystal-facet");
-    svg.appendChild(el);
+    svg2.appendChild(el);
   };
   poly("50,4 86,34 74,104 26,104 14,34", "fh-term-crystal-body");
   poly("50,4 62,40 50,104 38,40", "fh-term-crystal-core");
@@ -4299,11 +5310,11 @@ function crystal(level) {
     [14, 34, 26, 104]
   ];
   facets.slice(0, Math.min(facets.length, 2 + Math.floor(level / 3))).forEach((f) => line2(...f));
-  return svg;
+  return svg2;
 }
 
 // src/graph.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 
 // src/skilltree.ts
 var DIRECTIONS = {
@@ -4843,10 +5854,10 @@ function stepBubbles(bubbles, dt, o) {
     const cell = minGap;
     const grid = /* @__PURE__ */ new Map();
     b.notes.forEach((p, i) => {
-      const key = `${Math.floor(p.rx / cell)},${Math.floor(p.ry / cell)}`;
-      const list = grid.get(key);
+      const key2 = `${Math.floor(p.rx / cell)},${Math.floor(p.ry / cell)}`;
+      const list = grid.get(key2);
       if (list) list.push(i);
-      else grid.set(key, [i]);
+      else grid.set(key2, [i]);
     });
     for (let i = 0; i < n; i++) {
       const p = b.notes[i];
@@ -4995,7 +6006,7 @@ var GraphTree = class {
     const p = this.plugin;
     p.registerEvent(this.app.workspace.on("layout-change", () => this.scan()));
     const onTreeChange = (f) => {
-      if (f instanceof import_obsidian9.TFolder || f instanceof import_obsidian9.TFile && f.extension === "md") {
+      if (f instanceof import_obsidian10.TFolder || f instanceof import_obsidian10.TFile && f.extension === "md") {
         this.depthCache = null;
         this.posCache = null;
         this.refreshSoon();
@@ -5327,11 +6338,11 @@ var GraphTree = class {
     this.scan();
     const s = this.plugin.settings;
     if (!this.originals.size) {
-      new import_obsidian9.Notice("ObsOrg: \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0433\u0440\u0430\u0444, \u0447\u0442\u043E\u0431\u044B \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0442\u044C \u0435\u0433\u043E.");
+      new import_obsidian10.Notice("ObsOrg: \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0433\u0440\u0430\u0444, \u0447\u0442\u043E\u0431\u044B \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0442\u044C \u0435\u0433\u043E.");
       return;
     }
     if (!this.canSort()) {
-      new import_obsidian9.Notice("ObsOrg: \u043D\u0435\u0447\u0435\u0433\u043E \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u2014 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0434\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043C\u043E\u0434\u0443\u043B\u0438.");
+      new import_obsidian10.Notice("ObsOrg: \u043D\u0435\u0447\u0435\u0433\u043E \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u2014 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0434\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043C\u043E\u0434\u0443\u043B\u0438.");
       return;
     }
     if (this.bubblesOn()) {
@@ -5350,7 +6361,7 @@ var GraphTree = class {
         st.still = 0;
       }
       if (s.skillTreeEnabled) for (const r of this.originals.keys()) this.sortOne(r);
-      new import_obsidian9.Notice("ObsOrg: \u043C\u043E\u0434\u0443\u043B\u0438 \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B.");
+      new import_obsidian10.Notice("ObsOrg: \u043C\u043E\u0434\u0443\u043B\u0438 \u0440\u0430\u0437\u043B\u043E\u0436\u0435\u043D\u044B.");
       return;
     }
     for (const r of this.originals.keys()) this.sortOne(r);
@@ -5439,7 +6450,7 @@ var GraphTree = class {
       r.changed?.();
     } catch {
     }
-    if (!quiet) new import_obsidian9.Notice(
+    if (!quiet) new import_obsidian10.Notice(
       keep.size ? `ObsOrg: \u0433\u0440\u0430\u0444 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0435\u043D \u2014 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u044B, \u043D\u0430 \u043C\u0435\u0441\u0442\u0435 \u0434\u0435\u0440\u0436\u0430\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E ${keep.size} \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432 \u043C\u043E\u0434\u0443\u043B\u0435\u0439.` : "ObsOrg: \u0433\u0440\u0430\u0444 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0435\u043D \u2014 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0441\u043D\u043E\u0432\u0430 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u044B."
     );
   }
@@ -5586,10 +6597,10 @@ var GraphTree = class {
   /** Folder tree of index notes; folders without an index are skipped through. */
   buildTree() {
     const build = (folder) => {
-      const childNodes = folder.children.filter((c) => c instanceof import_obsidian9.TFolder && !this.plugin.isExcluded(c)).flatMap(build);
+      const childNodes = folder.children.filter((c) => c instanceof import_obsidian10.TFolder && !this.plugin.isExcluded(c)).flatMap(build);
       const index = folder.isRoot() ? null : this.plugin.findIndex(folder);
       if (!index) return childNodes;
-      const files = folder.children.filter((c) => c instanceof import_obsidian9.TFile && c !== index).map((f) => f.path);
+      const files = folder.children.filter((c) => c instanceof import_obsidian10.TFile && c !== index).map((f) => f.path);
       return [{ id: index.path, name: folder.name, children: childNodes, files }];
     };
     return build(this.app.vault.getRoot());
@@ -5597,8 +6608,8 @@ var GraphTree = class {
   layoutOptions() {
     const s = this.plugin.settings;
     const directions = {};
-    for (const [name, key] of Object.entries(s.branchDirections)) {
-      if (DIRECTIONS[key]) directions[name] = DIRECTIONS[key].deg;
+    for (const [name, key2] of Object.entries(s.branchDirections)) {
+      if (DIRECTIONS[key2]) directions[name] = DIRECTIONS[key2].deg;
     }
     return {
       style: s.skillTreeStyle,
@@ -5707,7 +6718,7 @@ var GraphTree = class {
     };
     const isIndex = (id) => {
       const f = this.app.vault.getAbstractFileByPath(id);
-      return f instanceof import_obsidian9.TFile && this.plugin.isIndexNote(f);
+      return f instanceof import_obsidian10.TFile && this.plugin.isIndexNote(f);
     };
     const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
     const infos = /* @__PURE__ */ new Map();
@@ -5755,14 +6766,14 @@ var GraphTree = class {
     };
     const roots = [...infos.values()].filter((i) => !i.parent);
     roots.forEach(arrange);
-    const key = [
+    const key2 = [
       modules.version,
       s.moduleSize,
       s.moduleGap,
       nodeById.size,
       [...infos.values()].map((i) => `${i.id}:${Math.round(i.R)}:${i.anchor}:${i.parent?.id ?? ""}`).join(",")
     ].join("|");
-    if (this.modLayout && this.modLayout.key === key && this.modLayout.base === base) return this.modLayout.target;
+    if (this.modLayout && this.modLayout.key === key2 && this.modLayout.base === base) return this.modLayout.target;
     const circles = roots.map((info) => {
       const start = modules.centers.get(info.id) ?? info.c0;
       return { x: start.x, y: start.y, r: info.R + pad2, info };
@@ -5789,7 +6800,7 @@ var GraphTree = class {
     };
     for (const c of circles) place(c.info, c.x, c.y);
     for (const id of [...modules.centers.keys()]) if (!alive.has(id)) modules.centers.delete(id);
-    this.modLayout = { key, base, target };
+    this.modLayout = { key: key2, base, target };
     return target;
   }
   /**
@@ -6067,17 +7078,17 @@ var GraphTree = class {
     const s = this.plugin.settings;
     const tag = s.tag.replace(/^#/, "").trim();
     if (addIndexGroup && !tag) {
-      if (notify) new import_obsidian9.Notice("ObsOrg: \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u0435\u0433 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432.");
+      if (notify) new import_obsidian10.Notice("ObsOrg: \u0441\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u0435\u0433 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432.");
       return;
     }
     const adapter = this.app.vault.adapter;
-    const path = (0, import_obsidian9.normalizePath)(`${this.app.vault.configDir}/graph.json`);
+    const path = (0, import_obsidian10.normalizePath)(`${this.app.vault.configDir}/graph.json`);
     let cfg = {};
     try {
       if (await adapter.exists(path)) cfg = JSON.parse(await adapter.read(path));
     } catch (e) {
       console.error("ObsOrg: cannot read graph.json", e);
-      if (notify) new import_obsidian9.Notice("ObsOrg: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0433\u0440\u0430\u0444\u0430.");
+      if (notify) new import_obsidian10.Notice("ObsOrg: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0433\u0440\u0430\u0444\u0430.");
       return;
     }
     const managed = new Set(s.managedGraphQueries);
@@ -6108,13 +7119,13 @@ var GraphTree = class {
       await this.plugin.saveSettings();
     }
     if (notify) {
-      new import_obsidian9.Notice("ObsOrg: \u0446\u0432\u0435\u0442 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u0433\u0440\u0430\u0444. \u0417\u0430\u043A\u0440\u043E\u0439\u0442\u0435 \u0438 \u0441\u043D\u043E\u0432\u0430 \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0433\u0440\u0430\u0444.", 8e3);
+      new import_obsidian10.Notice("ObsOrg: \u0446\u0432\u0435\u0442 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u0433\u0440\u0430\u0444. \u0417\u0430\u043A\u0440\u043E\u0439\u0442\u0435 \u0438 \u0441\u043D\u043E\u0432\u0430 \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0433\u0440\u0430\u0444.", 8e3);
     }
   }
 };
 
 // src/graph-fx.ts
-var import_obsidian10 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 
 // src/rays.ts
 var RAY_STYLES = {
@@ -6305,7 +7316,7 @@ var GraphFx = class {
     this.bursts = [];
     // Adaptive quality
     // Phones start at medium detail; desktops at high. Adjusted every 1.5 s.
-    this.quality = import_obsidian10.Platform.isMobile ? 1 : 2;
+    this.quality = import_obsidian11.Platform.isMobile ? 1 : 2;
     this.costEma = 0;
     this.lastQualityChange = 0;
     // FPS meter
@@ -6460,9 +7471,9 @@ var GraphFx = class {
   }
   colors() {
     const s = this.plugin.settings;
-    const key = `${s.fxColor}|${s.linkFlowColor}`;
-    if (key !== this.colorKey) {
-      this.colorKey = key;
+    const key2 = `${s.fxColor}|${s.linkFlowColor}`;
+    if (key2 !== this.colorKey) {
+      this.colorKey = key2;
       const [r, g, b] = parseHex(s.fxColor);
       this.colorFn = (a) => `rgba(${r},${g},${b},${a < 0 ? 0 : a > 1 ? 1 : a.toFixed(3)})`;
       const [fr, fg, fb] = parseHex(s.linkFlowColor);
@@ -6535,9 +7546,9 @@ var GraphFx = class {
   modEntries(layer, lists) {
     const modules = this.plugin.modules;
     const defs = this.plugin.settings.modules;
-    const key = defs.map((d) => `${d.id}|${d.color}|${d.line}|${d.kind}|${d.value}|${d.parent ?? ""}`).join(";");
+    const key2 = defs.map((d) => `${d.id}|${d.color}|${d.line}|${d.kind}|${d.value}|${d.parent ?? ""}`).join(";");
     const c = layer.mods;
-    if (c && c.version === modules.version && c.defsRef === defs && c.defsKey === key && c.listsRef === lists) return c;
+    if (c && c.version === modules.version && c.defsRef === defs && c.defsKey === key2 && c.listsRef === lists) return c;
     const entries = [];
     for (const def of defs) {
       const set = modules.allMembers(def.id);
@@ -6550,7 +7561,7 @@ var GraphFx = class {
     entries.sort((a, b) => a.depth - b.depth);
     const alive = new Set(entries.map((e) => e.def.id));
     for (const id of [...layer.modState.keys()]) if (!alive.has(id)) layer.modState.delete(id);
-    layer.mods = { version: modules.version, defsRef: defs, defsKey: key, listsRef: lists, entries };
+    layer.mods = { version: modules.version, defsRef: defs, defsKey: key2, listsRef: lists, entries };
     return layer.mods;
   }
   /** Moves the barrier's radii towards the current outline of its notes. */
@@ -6938,7 +7949,7 @@ var GraphFx = class {
 };
 
 // src/modules.ts
-var import_obsidian11 = require("obsidian");
+var import_obsidian12 = require("obsidian");
 var MODULE_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
 var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 function newModuleId() {
@@ -6990,7 +8001,7 @@ var GraphModules = class {
     for (const m of this.list) {
       const set = /* @__PURE__ */ new Set();
       if (m.kind === "folder") {
-        const folder = m.value.trim() ? (0, import_obsidian11.normalizePath)(m.value) : "";
+        const folder = m.value.trim() ? (0, import_obsidian12.normalizePath)(m.value) : "";
         if (folder && folder !== "/") {
           const prefix = folder + "/";
           for (const f of files) if (f.path.startsWith(prefix)) set.add(f.path);
@@ -7001,7 +8012,7 @@ var GraphModules = class {
           for (const f of files) {
             if (f.extension !== "md") continue;
             const cache = this.plugin.app.metadataCache.getFileCache(f);
-            const tags = cache ? (0, import_obsidian11.getAllTags)(cache) ?? [] : [];
+            const tags = cache ? (0, import_obsidian12.getAllTags)(cache) ?? [] : [];
             if (tags.some((t) => t.toLowerCase() === tag || t.toLowerCase().startsWith(tag + "/"))) set.add(f.path);
           }
         }
@@ -7026,7 +8037,7 @@ var GraphModules = class {
         for (const path of [...mine]) if (!theirs.has(path)) mine.delete(path);
       }
     }
-    const specificity = (m) => this.depth(m.id) * 1e4 + (m.kind === "tag" ? 1e3 : (0, import_obsidian11.normalizePath)(m.value || "/").split("/").length);
+    const specificity = (m) => this.depth(m.id) * 1e4 + (m.kind === "tag" ? 1e3 : (0, import_obsidian12.normalizePath)(m.value || "/").split("/").length);
     const order = [...this.list].sort((a, b) => specificity(b) - specificity(a));
     const owner = /* @__PURE__ */ new Map();
     for (const m of order) for (const path of out.get(m.id) ?? []) if (!owner.has(path)) owner.set(path, m.id);
@@ -7092,9 +8103,9 @@ var GraphModules = class {
     let best;
     for (const m of this.list) {
       if (m.kind !== "folder" || !m.value.trim()) continue;
-      const p = (0, import_obsidian11.normalizePath)(m.value);
+      const p = (0, import_obsidian12.normalizePath)(m.value);
       if (folder.path !== p && folder.path.startsWith(p + "/")) {
-        if (!best || p.length > (0, import_obsidian11.normalizePath)(best.value).length) best = m;
+        if (!best || p.length > (0, import_obsidian12.normalizePath)(best.value).length) best = m;
       }
     }
     return best;
@@ -7140,7 +8151,7 @@ var GraphModules = class {
   /** Graph search query that matches the module's members (for colour groups). */
   query(m) {
     if (m.kind === "folder") {
-      const folder = m.value.trim() ? (0, import_obsidian11.normalizePath)(m.value) : "";
+      const folder = m.value.trim() ? (0, import_obsidian12.normalizePath)(m.value) : "";
       if (!folder || folder === "/") return null;
       return `path:/^${escapeRegex(folder)}\\//`;
     }
@@ -7238,7 +8249,7 @@ function applyItemTemplate(template, item, index, opts) {
   };
   return (template || "- {{link}}").replace(
     /\{\{(\w+)\}\}/g,
-    (m, key) => key in values ? values[key] : m
+    (m, key2) => key2 in values ? values[key2] : m
   );
 }
 function renderItems(items, opts) {
@@ -7349,8 +8360,8 @@ ${after.replace(/^\n+/, "")}` : before + after;
 }
 
 // src/settings.ts
-var import_obsidian12 = require("obsidian");
 var import_obsidian13 = require("obsidian");
+var import_obsidian14 = require("obsidian");
 var DEFAULT_NOTE_TEMPLATE = `---
 tags:
   - {{tag}}
@@ -7417,6 +8428,12 @@ var DEFAULT_SETTINGS = {
   workoutCalendar: true,
   workoutGood: "",
   workoutLazy: "",
+  healthEnabled: true,
+  dietHeading: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435",
+  weightGoal: 0,
+  calorieGoal: 0,
+  proteinGoal: 0,
+  waterGoal: 0,
   fxEnabled: true,
   fxColor: "#e5a50a",
   fxInterval: 4,
@@ -7450,7 +8467,7 @@ var DEFAULT_SETTINGS = {
   moduleSeparate: true,
   moduleGap: 20
 };
-var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
+var FolderHubSettingTab = class extends import_obsidian13.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -7460,32 +8477,32 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
     const s = this.plugin.settings;
     const save = () => this.plugin.saveSettings();
     containerEl.empty();
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438").setDesc("\u041F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043D\u043E\u0432\u043E\u0439 \u043F\u0430\u043F\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u043D\u0435\u0451 \u0441\u0440\u0430\u0437\u0443 \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u0432\u0430\u0442\u044C \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438").setDesc("\u041F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043D\u043E\u0432\u043E\u0439 \u043F\u0430\u043F\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u043D\u0435\u0451 \u0441\u0440\u0430\u0437\u0443 \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B.").addToggle(
       (t) => t.setValue(s.autoCreate).onChange(async (v) => {
         s.autoCreate = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0418\u043C\u044F \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setDesc("{{folder}} \u2014 \u0438\u043C\u044F \u043F\u0430\u043F\u043A\u0438. \u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \xAB{{folder}}\xBB \u0438\u043B\u0438 \xAB_{{folder}}\xBB \u0438\u043B\u0438 \xAB{{folder}} (\u043E\u0433\u043B\u0430\u0432\u043B\u0435\u043D\u0438\u0435)\xBB.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0418\u043C\u044F \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setDesc("{{folder}} \u2014 \u0438\u043C\u044F \u043F\u0430\u043F\u043A\u0438. \u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 \xAB{{folder}}\xBB \u0438\u043B\u0438 \xAB_{{folder}}\xBB \u0438\u043B\u0438 \xAB{{folder}} (\u043E\u0433\u043B\u0430\u0432\u043B\u0435\u043D\u0438\u0435)\xBB.").addText(
       (t) => t.setPlaceholder("{{folder}}").setValue(s.indexName).onChange(async (v) => {
         s.indexName = v || "{{folder}}";
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u044B\u0432\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u043F\u0430\u043F\u043A\u043E\u0439").setDesc("\u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043B\u0438 \u043F\u0430\u043F\u043A\u0443 \u2014 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u0443\u0435\u0442\u0441\u044F \u0441\u043B\u0435\u0434\u043E\u043C (\u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u043D\u0435\u0433\u043E \u043E\u0431\u043D\u043E\u0432\u044F\u0442\u0441\u044F).").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u044B\u0432\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u043F\u0430\u043F\u043A\u043E\u0439").setDesc("\u041F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u043E\u0432\u0430\u043B\u0438 \u043F\u0430\u043F\u043A\u0443 \u2014 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0435\u0440\u0435\u0438\u043C\u0435\u043D\u0443\u0435\u0442\u0441\u044F \u0441\u043B\u0435\u0434\u043E\u043C (\u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u043D\u0435\u0433\u043E \u043E\u0431\u043D\u043E\u0432\u044F\u0442\u0441\u044F).").addToggle(
       (t) => t.setValue(s.renameWithFolder).onChange(async (v) => {
         s.renameWithFolder = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0422\u0435\u0433 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432").setDesc("\u0414\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0432 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430. \u041D\u0443\u0436\u0435\u043D \u0434\u043B\u044F \u0440\u0430\u0441\u043A\u0440\u0430\u0441\u043A\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 (\u0437\u0430\u043F\u0440\u043E\u0441 tag:#\u0442\u0435\u0433).").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0422\u0435\u0433 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432").setDesc("\u0414\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0432 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430. \u041D\u0443\u0436\u0435\u043D \u0434\u043B\u044F \u0440\u0430\u0441\u043A\u0440\u0430\u0441\u043A\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 (\u0437\u0430\u043F\u0440\u043E\u0441 tag:#\u0442\u0435\u0433).").addText(
       (t) => t.setPlaceholder("folder-index").setValue(s.tag).onChange(async (v) => {
         s.tag = v.replace(/^#/, "").trim();
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u043D\u043E\u0432\u043E\u0433\u043E \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u043D\u043E\u0432\u043E\u0433\u043E \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setDesc(
       "{{list}} \u2014 \u043C\u0435\u0441\u0442\u043E \u0434\u043B\u044F \u0441\u043F\u0438\u0441\u043A\u0430 \u0441\u0441\u044B\u043B\u043E\u043A, {{folder}} \u2014 \u0438\u043C\u044F \u043F\u0430\u043F\u043A\u0438, {{tag}} \u2014 \u0442\u0435\u0433, {{date}} \u2014 \u0434\u0430\u0442\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F. \u0412\u0441\u0451 \u0432\u043D\u0435 \u0441\u043F\u0438\u0441\u043A\u0430 \u043C\u043E\u0436\u043D\u043E \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C."
     ).addTextArea((t) => {
       t.setValue(s.newNoteTemplate).onChange(async (v) => {
@@ -7501,8 +8518,8 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         this.display();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041A\u0430\u043A \u0432\u044B\u0433\u043B\u044F\u0434\u0438\u0442 \u0441\u043F\u0438\u0441\u043E\u043A").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0420\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0430").setDesc("\u041A\u0430\u043A \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0438 [[...]] \u043D\u0430 \u0444\u0430\u0439\u043B\u044B \u043F\u0430\u043F\u043A\u0438.").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u041A\u0430\u043A \u0432\u044B\u0433\u043B\u044F\u0434\u0438\u0442 \u0441\u043F\u0438\u0441\u043E\u043A").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0420\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0430").setDesc("\u041A\u0430\u043A \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0438 [[...]] \u043D\u0430 \u0444\u0430\u0439\u043B\u044B \u043F\u0430\u043F\u043A\u0438.").addDropdown(
       (d) => d.addOptions({
         list: "\u0421\u0442\u043E\u043B\u0431\u0438\u043A (\u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0441\u043F\u0438\u0441\u043E\u043A)",
         numbered: "\u041D\u0443\u043C\u0435\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0441\u043F\u0438\u0441\u043E\u043A",
@@ -7515,13 +8532,13 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       })
     );
     if (s.layout === "table") {
-      new import_obsidian12.Setting(containerEl).setName("\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u043A\u043E\u043B\u043E\u043D\u043E\u043A").addSlider(
+      new import_obsidian13.Setting(containerEl).setName("\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u043A\u043E\u043B\u043E\u043D\u043E\u043A").addSlider(
         (sl) => sl.setLimits(1, 6, 1).setValue(s.columns).setDynamicTooltip().onChange(async (v) => {
           s.columns = v;
           await save();
         })
       );
-      new import_obsidian12.Setting(containerEl).setName("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \u043A\u043E\u043B\u043E\u043D\u043E\u043A").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E. \u041F\u0443\u0441\u0442\u044B\u0435 \u2014 \u0431\u0435\u0437 \u043F\u043E\u0434\u043F\u0438\u0441\u0438.").addText(
+      new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \u043A\u043E\u043B\u043E\u043D\u043E\u043A").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E. \u041F\u0443\u0441\u0442\u044B\u0435 \u2014 \u0431\u0435\u0437 \u043F\u043E\u0434\u043F\u0438\u0441\u0438.").addText(
         (t) => t.setValue(s.tableHeaders).onChange(async (v) => {
           s.tableHeaders = v;
           await save();
@@ -7529,7 +8546,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       );
     }
     if (s.layout === "custom") {
-      new import_obsidian12.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u0441\u0442\u0440\u043E\u043A\u0438").setDesc(
+      new import_obsidian13.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u0441\u0442\u0440\u043E\u043A\u0438").setDesc(
         "{{link}} \u2014 \u0441\u0441\u044B\u043B\u043A\u0430 [[...]], {{name}} \u2014 \u0438\u043C\u044F, {{ext}} \u2014 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u0438\u0435, {{path}} \u2014 \u043F\u0443\u0442\u044C, {{n}} \u2014 \u043D\u043E\u043C\u0435\u0440, {{ctime}}/{{mtime}} \u2014 \u0434\u0430\u0442\u044B \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F/\u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F, {{type}} \u2014 file/folder. \u041F\u0440\u0438\u043C\u0435\u0440: \xAB- [ ] {{link}} ({{ctime}})\xBB."
       ).addText(
         (t) => t.setValue(s.itemTemplate).onChange(async (v) => {
@@ -7537,14 +8554,14 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
           await save();
         })
       );
-      new import_obsidian12.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430\u0442 \u0434\u0430\u0442\u044B").setDesc("\u0424\u043E\u0440\u043C\u0430\u0442 moment.js, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 YYYY-MM-DD \u0438\u043B\u0438 DD.MM.YYYY.").addText(
+      new import_obsidian13.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430\u0442 \u0434\u0430\u0442\u044B").setDesc("\u0424\u043E\u0440\u043C\u0430\u0442 moment.js, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 YYYY-MM-DD \u0438\u043B\u0438 DD.MM.YYYY.").addText(
         (t) => t.setValue(s.dateFormat).onChange(async (v) => {
           s.dateFormat = v;
           await save();
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u044C \u0440\u0443\u0447\u043D\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0441\u043F\u0438\u0441\u043A\u0430").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u044C \u0440\u0443\u0447\u043D\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0441\u043F\u0438\u0441\u043A\u0430").setDesc(
       "\u041C\u043E\u0436\u043D\u043E \u043C\u0435\u043D\u044F\u0442\u044C \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0441\u0442\u0440\u043E\u043A, \u0434\u043E\u043F\u0438\u0441\u044B\u0432\u0430\u0442\u044C \u043F\u043E\u044F\u0441\u043D\u0435\u043D\u0438\u044F \u0440\u044F\u0434\u043E\u043C \u0441\u043E \u0441\u0441\u044B\u043B\u043A\u0430\u043C\u0438, \u0432\u0441\u0442\u0430\u0432\u043B\u044F\u0442\u044C \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \u2014 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u043E\u0431\u0430\u0432\u0438\u0442 \u043D\u043E\u0432\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0432 \u043A\u043E\u043D\u0435\u0446 \u0438 \u0443\u0431\u0435\u0440\u0451\u0442 \u0441\u0442\u0440\u043E\u043A\u0438 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0445. \u0412\u044B\u043A\u043B\u044E\u0447\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u0441\u043F\u0438\u0441\u043E\u043A \u0432\u0441\u0435\u0433\u0434\u0430 \u043F\u0435\u0440\u0435\u0441\u043E\u0431\u0438\u0440\u0430\u043B\u0441\u044F \u0441 \u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u043E\u0439. (\u0414\u043B\u044F \u0442\u0430\u0431\u043B\u0438\u0446\u044B \u0432\u0441\u0435\u0433\u0434\u0430 \u043F\u0435\u0440\u0435\u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F.)"
     ).addToggle(
       (t) => t.setValue(s.preserveEdits).onChange(async (v) => {
@@ -7552,7 +8569,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0430").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0430").addDropdown(
       (d) => d.addOptions({ name: "\u041F\u043E \u0438\u043C\u0435\u043D\u0438", ctime: "\u041F\u043E \u0434\u0430\u0442\u0435 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F", mtime: "\u041F\u043E \u0434\u0430\u0442\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F" }).setValue(s.sortBy).onChange(async (v) => {
         s.sortBy = v;
         await save();
@@ -7563,80 +8580,80 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u0441\u043D\u0430\u0447\u0430\u043B\u0430").setDesc("\u0421\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u0434\u043F\u0430\u043F\u043E\u043A \u2014 \u0432 \u043D\u0430\u0447\u0430\u043B\u0435 \u0441\u043F\u0438\u0441\u043A\u0430.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u0441\u043D\u0430\u0447\u0430\u043B\u0430").setDesc("\u0421\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u0434\u043F\u0430\u043F\u043E\u043A \u2014 \u0432 \u043D\u0430\u0447\u0430\u043B\u0435 \u0441\u043F\u0438\u0441\u043A\u0430.").addToggle(
       (t) => t.setValue(s.subfoldersFirst).onChange(async (v) => {
         s.subfoldersFirst = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041A\u0430\u043A\u0438\u0435 \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0441\u043F\u0438\u0441\u043E\u043A").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u041D\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438").setDesc("\u0412\u043A\u043B\u044E\u0447\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438, PDF, canvas \u0438 \u0442.\u0434. \u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0442\u043E\u043B\u044C\u043A\u043E .md.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041A\u0430\u043A\u0438\u0435 \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0441\u043F\u0438\u0441\u043E\u043A").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u041D\u0435 \u0442\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438").setDesc("\u0412\u043A\u043B\u044E\u0447\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438, PDF, canvas \u0438 \u0442.\u0434. \u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0442\u043E\u043B\u044C\u043A\u043E .md.").addToggle(
       (t) => t.setValue(s.includeNonMarkdown).onChange(async (v) => {
         s.includeNonMarkdown = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0418\u0441\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u0438\u044F").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: png, jpg, pdf").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0418\u0441\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u0438\u044F").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: png, jpg, pdf").addText(
       (t) => t.setValue(s.excludedExtensions).onChange(async (v) => {
         s.excludedExtensions = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0432\u044F\u0437\u044B\u0432\u0430\u0442\u044C \u0441 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u043C\u0438").setDesc("\u0414\u043E\u0431\u0430\u0432\u043B\u044F\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043A\u0430\u0436\u0434\u043E\u0439 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u2014 \u0432 \u0433\u0440\u0430\u0444\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u0441\u044F \u0434\u0435\u0440\u0435\u0432\u043E: \u041C\u0435\u043D\u044E \u2192 \u041F\u043E\u0434\u043C\u0435\u043D\u044E \u2192 \u0444\u0430\u0439\u043B\u044B.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0432\u044F\u0437\u044B\u0432\u0430\u0442\u044C \u0441 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u043C\u0438").setDesc("\u0414\u043E\u0431\u0430\u0432\u043B\u044F\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0443 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043A\u0430\u0436\u0434\u043E\u0439 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u2014 \u0432 \u0433\u0440\u0430\u0444\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u0441\u044F \u0434\u0435\u0440\u0435\u0432\u043E: \u041C\u0435\u043D\u044E \u2192 \u041F\u043E\u0434\u043C\u0435\u043D\u044E \u2192 \u0444\u0430\u0439\u043B\u044B.").addToggle(
       (t) => t.setValue(s.linkSubfolderIndexes).onChange(async (v) => {
         s.linkSubfolderIndexes = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0412\u043A\u043B\u044E\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B\u044B \u0438\u0437 \u0432\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u0430\u043F\u043E\u043A").setDesc("\u041F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u044F\u0442\u044C \u0432 \u0433\u043B\u0430\u0432\u043D\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u0432\u043E\u043E\u0431\u0449\u0435 \u0432\u0441\u0435 \u0444\u0430\u0439\u043B\u044B, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u0434\u043F\u0430\u043F\u043E\u043A \u043B\u044E\u0431\u043E\u0439 \u0433\u043B\u0443\u0431\u0438\u043D\u044B.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0412\u043A\u043B\u044E\u0447\u0430\u0442\u044C \u0444\u0430\u0439\u043B\u044B \u0438\u0437 \u0432\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0445 \u043F\u0430\u043F\u043E\u043A").setDesc("\u041F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u044F\u0442\u044C \u0432 \u0433\u043B\u0430\u0432\u043D\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u0432\u043E\u043E\u0431\u0449\u0435 \u0432\u0441\u0435 \u0444\u0430\u0439\u043B\u044B, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u0444\u0430\u0439\u043B\u044B \u043F\u043E\u0434\u043F\u0430\u043F\u043E\u043A \u043B\u044E\u0431\u043E\u0439 \u0433\u043B\u0443\u0431\u0438\u043D\u044B.").addToggle(
       (t) => t.setValue(s.includeNested).onChange(async (v) => {
         s.includeNested = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0418\u0441\u043A\u043B\u044E\u0447\u0451\u043D\u043D\u044B\u0435 \u043F\u0430\u043F\u043A\u0438").setDesc("\u041F\u043E \u043E\u0434\u043D\u043E\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443 (\u043F\u0443\u0442\u044C \u043E\u0442 \u043A\u043E\u0440\u043D\u044F \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430). \u0412 \u043D\u0438\u0445 \u0438 \u0438\u0445 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u0445 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u044E\u0442\u0441\u044F.").addTextArea((t) => {
+    new import_obsidian13.Setting(containerEl).setName("\u0418\u0441\u043A\u043B\u044E\u0447\u0451\u043D\u043D\u044B\u0435 \u043F\u0430\u043F\u043A\u0438").setDesc("\u041F\u043E \u043E\u0434\u043D\u043E\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443 (\u043F\u0443\u0442\u044C \u043E\u0442 \u043A\u043E\u0440\u043D\u044F \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430). \u0412 \u043D\u0438\u0445 \u0438 \u0438\u0445 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u0445 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u044E\u0442\u0441\u044F.").addTextArea((t) => {
       t.setPlaceholder("Templates\nAttachments").setValue(s.excludedFolders).onChange(async (v) => {
         s.excludedFolders = v;
         await save();
       });
       t.inputEl.rows = 4;
     });
-    new import_obsidian12.Setting(containerEl).setName("\u0412\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u0432 \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0435 \u0444\u0430\u0439\u043B\u043E\u0432").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0412\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u0432 \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0435 \u0444\u0430\u0439\u043B\u043E\u0432").addToggle(
       (t) => t.setValue(s.highlightEnabled).onChange(async (v) => {
         s.highlightEnabled = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0426\u0432\u0435\u0442").setDesc("\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0432 \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0435, \u0432 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0438 \u0434\u043B\u044F \u0433\u0440\u0443\u043F\u043F\u044B \u0432 \u0433\u0440\u0430\u0444\u0435.").addColorPicker(
+    new import_obsidian13.Setting(containerEl).setName("\u0426\u0432\u0435\u0442").setDesc("\u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u0432 \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0435, \u0432 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0438 \u0434\u043B\u044F \u0433\u0440\u0443\u043F\u043F\u044B \u0432 \u0433\u0440\u0430\u0444\u0435.").addColorPicker(
       (c) => c.setValue(s.highlightColor).onChange(async (v) => {
         s.highlightColor = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0417\u043D\u0430\u0447\u043E\u043A").setDesc("\u0421\u0438\u043C\u0432\u043E\u043B \u043F\u0435\u0440\u0435\u0434 \u0438\u043C\u0435\u043D\u0435\u043C \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 (\u2605, \u{1F4CC}, \u{1F5C2}, \u25C6 \u2026). \u041F\u0443\u0441\u0442\u043E \u2014 \u0431\u0435\u0437 \u0437\u043D\u0430\u0447\u043A\u0430.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u043D\u0430\u0447\u043E\u043A").setDesc("\u0421\u0438\u043C\u0432\u043E\u043B \u043F\u0435\u0440\u0435\u0434 \u0438\u043C\u0435\u043D\u0435\u043C \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 (\u2605, \u{1F4CC}, \u{1F5C2}, \u25C6 \u2026). \u041F\u0443\u0441\u0442\u043E \u2014 \u0431\u0435\u0437 \u0437\u043D\u0430\u0447\u043A\u0430.").addText(
       (t) => t.setValue(s.highlightIcon).onChange(async (v) => {
         s.highlightIcon = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0416\u0438\u0440\u043D\u044B\u0439 \u0448\u0440\u0438\u0444\u0442").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0416\u0438\u0440\u043D\u044B\u0439 \u0448\u0440\u0438\u0444\u0442").addToggle(
       (t) => t.setValue(s.highlightBold).onChange(async (v) => {
         s.highlightBold = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u0434\u043A\u0440\u0430\u0448\u0438\u0432\u0430\u0442\u044C \u0438 \u0441\u0430\u043C\u0443 \u043F\u0430\u043F\u043A\u0443").setDesc("\u041F\u0430\u043F\u043A\u0438, \u0432 \u043A\u043E\u0442\u043E\u0440\u044B\u0445 \u0435\u0441\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B, \u0442\u043E\u0436\u0435 \u043E\u043A\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u0434\u043A\u0440\u0430\u0448\u0438\u0432\u0430\u0442\u044C \u0438 \u0441\u0430\u043C\u0443 \u043F\u0430\u043F\u043A\u0443").setDesc("\u041F\u0430\u043F\u043A\u0438, \u0432 \u043A\u043E\u0442\u043E\u0440\u044B\u0445 \u0435\u0441\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B, \u0442\u043E\u0436\u0435 \u043E\u043A\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F.").addToggle(
       (t) => t.setValue(s.highlightFolders).onChange(async (v) => {
         s.highlightFolders = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0432 \u0433\u0440\u0430\u0444\u0435").setDesc("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u0433\u0440\u0430\u0444 \u0446\u0432\u0435\u0442\u043E\u0432\u0443\u044E \u0433\u0440\u0443\u043F\u043F\u0443 tag:#<\u0442\u0435\u0433> \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u0446\u0432\u0435\u0442\u0430 \u2014 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0431\u0443\u0434\u0443\u0442 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u0432 \u0433\u0440\u0430\u0444\u0435.").addButton(
+    new import_obsidian13.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0432 \u0433\u0440\u0430\u0444\u0435").setDesc("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u0433\u0440\u0430\u0444 \u0446\u0432\u0435\u0442\u043E\u0432\u0443\u044E \u0433\u0440\u0443\u043F\u043F\u0443 tag:#<\u0442\u0435\u0433> \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u0446\u0432\u0435\u0442\u0430 \u2014 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0431\u0443\u0434\u0443\u0442 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u0432 \u0433\u0440\u0430\u0444\u0435.").addButton(
       (b) => b.setButtonText("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0432 \u0433\u0440\u0430\u0444").onClick(() => this.plugin.addGraphColorGroup())
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0447\u0451\u0442\u0447\u0438\u043A \u0441\u043B\u043E\u0432 \u0438 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0447\u0438\u0442\u0430\u0442\u044C \u0441\u043B\u043E\u0432\u0430 \u0437\u0430 \u0434\u0435\u043D\u044C").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0447\u0451\u0442\u0447\u0438\u043A \u0441\u043B\u043E\u0432 \u0438 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0447\u0438\u0442\u0430\u0442\u044C \u0441\u043B\u043E\u0432\u0430 \u0437\u0430 \u0434\u0435\u043D\u044C").setDesc(
       "\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0441\u043B\u043E\u0432\u0430, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0432\u044B \u043F\u0438\u0448\u0435\u0442\u0435 \u0432 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0435. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043E\u0442 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438 \u0438 \u0434\u0440\u0443\u0433\u0438\u0445 \u043F\u043B\u0430\u0433\u0438\u043D\u043E\u0432 \u043D\u0435 \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F. \u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0437\u043D\u0430\u0447\u043A\u043E\u043C \u{1F4C5} \u043D\u0430 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043B\u0435\u043D\u0442\u0435 \u0438\u043B\u0438 \u043A\u043E\u043C\u0430\u043D\u0434\u043E\u0439 \xAB\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u0438 \u0441\u0447\u0451\u0442\u0447\u0438\u043A \u0441\u043B\u043E\u0432\xBB."
     ).addToggle(
       (t) => t.setValue(s.wordCountEnabled).onChange(async (v) => {
@@ -7644,7 +8661,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0426\u0435\u043B\u044C \u043D\u0430 \u0434\u0435\u043D\u044C (\u0441\u043B\u043E\u0432)").setDesc("0 \u2014 \u0431\u0435\u0437 \u0446\u0435\u043B\u0438.").addText((t) => {
+    new import_obsidian13.Setting(containerEl).setName("\u0426\u0435\u043B\u044C \u043D\u0430 \u0434\u0435\u043D\u044C (\u0441\u043B\u043E\u0432)").setDesc("0 \u2014 \u0431\u0435\u0437 \u0446\u0435\u043B\u0438.").addText((t) => {
       t.inputEl.type = "number";
       t.inputEl.min = "0";
       t.setValue(String(s.dailyGoal)).onChange(async (v) => {
@@ -7653,44 +8670,44 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       });
     });
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F").setDesc("\u0422\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435: \xAB\u270D 342 / 500\xBB \u0432\u043D\u0438\u0437\u0443 \u043E\u043A\u043D\u0430.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F").setDesc("\u0422\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0435: \xAB\u270D 342 / 500\xBB \u0432\u043D\u0438\u0437\u0443 \u043E\u043A\u043D\u0430.").addToggle(
       (t) => t.setValue(s.showStatusBar).onChange(async (v) => {
         s.showStatusBar = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u0438").setDesc("\u041A\u043E\u043B\u044C\u0446\u043E \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u0430, \u043A\u043E\u043D\u0444\u0435\u0442\u0442\u0438, \u043F\u0435\u0440\u0435\u043B\u0438\u0441\u0442\u044B\u0432\u0430\u043D\u0438\u0435 \u043C\u0435\u0441\u044F\u0446\u0435\u0432. \u0415\u0441\u043B\u0438 \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u043E \xAB\u0443\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435\xBB, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438 \u043E\u0442\u043A\u043B\u044E\u0447\u0430\u044E\u0442\u0441\u044F \u0441\u0430\u043C\u0438.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u0438").setDesc("\u041A\u043E\u043B\u044C\u0446\u043E \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u0430, \u043A\u043E\u043D\u0444\u0435\u0442\u0442\u0438, \u043F\u0435\u0440\u0435\u043B\u0438\u0441\u0442\u044B\u0432\u0430\u043D\u0438\u0435 \u043C\u0435\u0441\u044F\u0446\u0435\u0432. \u0415\u0441\u043B\u0438 \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u043E \xAB\u0443\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435\xBB, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438 \u043E\u0442\u043A\u043B\u044E\u0447\u0430\u044E\u0442\u0441\u044F \u0441\u0430\u043C\u0438.").addToggle(
       (t) => t.setValue(s.animations).onChange(async (v) => {
         s.animations = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("ASCII-\u0441\u0446\u0435\u043D\u043A\u0430 \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u0416\u0438\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0441 \u043F\u043E\u0434\u0431\u0430\u0434\u0440\u0438\u0432\u0430\u044E\u0449\u0435\u0439 \u0444\u0440\u0430\u0437\u043E\u0439. \xAB\u0410\u0432\u0442\u043E\xBB \u0441\u0430\u043C\u0430 \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u0442 \u043F\u043E \u0442\u043E\u043C\u0443, \u043A\u0430\u043A \u0438\u0434\u0443\u0442 \u0434\u0435\u043B\u0430: \u0440\u043E\u0441\u0442\u043E\u043A \u2014 \u0434\u0435\u043D\u044C \u0435\u0449\u0451 \u043D\u0435 \u043D\u0430\u0447\u0430\u0442, \u0441\u043E\u0432\u0430 \u2014 \u043F\u0438\u0448\u0435\u0448\u044C, \u043A\u043E\u0441\u0442\u0451\u0440 \u2014 \u0441\u0435\u0440\u0438\u044F \u043E\u0442 \u0442\u0440\u0451\u0445 \u0434\u043D\u0435\u0439 \u0438 \u0446\u0435\u043B\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430. \u0415\u0451 \u0436\u0435 \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u043B\u044E\u0431\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0431\u043B\u043E\u043A\u043E\u043C ```obsorg-ascii```.").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("ASCII-\u0441\u0446\u0435\u043D\u043A\u0430 \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u0416\u0438\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0441 \u043F\u043E\u0434\u0431\u0430\u0434\u0440\u0438\u0432\u0430\u044E\u0449\u0435\u0439 \u0444\u0440\u0430\u0437\u043E\u0439. \xAB\u0410\u0432\u0442\u043E\xBB \u0441\u0430\u043C\u0430 \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u0442 \u043F\u043E \u0442\u043E\u043C\u0443, \u043A\u0430\u043A \u0438\u0434\u0443\u0442 \u0434\u0435\u043B\u0430: \u0440\u043E\u0441\u0442\u043E\u043A \u2014 \u0434\u0435\u043D\u044C \u0435\u0449\u0451 \u043D\u0435 \u043D\u0430\u0447\u0430\u0442, \u0441\u043E\u0432\u0430 \u2014 \u043F\u0438\u0448\u0435\u0448\u044C, \u043A\u043E\u0441\u0442\u0451\u0440 \u2014 \u0441\u0435\u0440\u0438\u044F \u043E\u0442 \u0442\u0440\u0451\u0445 \u0434\u043D\u0435\u0439 \u0438 \u0446\u0435\u043B\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430. \u0415\u0451 \u0436\u0435 \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u043B\u044E\u0431\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0431\u043B\u043E\u043A\u043E\u043C ```obsorg-ascii```.").addDropdown(
       (d) => d.addOptions({ auto: "\u0410\u0432\u0442\u043E", owl: "\u0421\u043E\u0432\u0430-\u043F\u0438\u0441\u0430\u0440\u044C", plant: "\u0420\u043E\u0441\u0442\u043E\u043A", fire: "\u041A\u043E\u0441\u0442\u0451\u0440 \u0441\u0435\u0440\u0438\u0438", off: "\u041D\u0435 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C" }).setValue(s.asciiScene).onChange(async (v) => {
         s.asciiScene = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u0430\u043F\u043A\u0430 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\u041F\u0443\u0441\u0442\u043E \u2014 \u0432\u0437\u044F\u0442\u044C \u0438\u0437 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \xAB\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438\xBB.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u0430\u043F\u043A\u0430 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\u041F\u0443\u0441\u0442\u043E \u2014 \u0432\u0437\u044F\u0442\u044C \u0438\u0437 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \xAB\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438\xBB.").addText(
       (t) => t.setPlaceholder("\u0414\u043D\u0435\u0432\u043D\u0438\u043A").setValue(s.dailyFolder).onChange(async (v) => {
         s.dailyFolder = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430\u0442 \u0438\u043C\u0435\u043D\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F").setDesc("\u0424\u043E\u0440\u043C\u0430\u0442 moment.js, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 YYYY-MM-DD \u0438\u043B\u0438 YYYY/MM/YYYY-MM-DD. \u041F\u0443\u0441\u0442\u043E \u2014 \u0438\u0437 \xAB\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0445 \u0437\u0430\u043C\u0435\u0442\u043E\u043A\xBB \u0438\u043B\u0438 YYYY-MM-DD.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430\u0442 \u0438\u043C\u0435\u043D\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F").setDesc("\u0424\u043E\u0440\u043C\u0430\u0442 moment.js, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 YYYY-MM-DD \u0438\u043B\u0438 YYYY/MM/YYYY-MM-DD. \u041F\u0443\u0441\u0442\u043E \u2014 \u0438\u0437 \xAB\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0445 \u0437\u0430\u043C\u0435\u0442\u043E\u043A\xBB \u0438\u043B\u0438 YYYY-MM-DD.").addText(
       (t) => t.setPlaceholder("YYYY-MM-DD").setValue(s.dailyFormat).onChange(async (v) => {
         s.dailyFormat = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F").setDesc("\u041F\u0443\u0442\u044C \u043A \u0444\u0430\u0439\u043B\u0443-\u0448\u0430\u0431\u043B\u043E\u043D\u0443. \u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u044E\u0442\u0441\u044F {{date}}, {{date:DD.MM}}, {{time}}, {{title}}.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0428\u0430\u0431\u043B\u043E\u043D \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F").setDesc("\u041F\u0443\u0442\u044C \u043A \u0444\u0430\u0439\u043B\u0443-\u0448\u0430\u0431\u043B\u043E\u043D\u0443. \u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u044E\u0442\u0441\u044F {{date}}, {{date:DD.MM}}, {{time}}, {{title}}.").addText(
       (t) => t.setPlaceholder("\u0428\u0430\u0431\u043B\u043E\u043D\u044B/\u0414\u0435\u043D\u044C").setValue(s.dailyTemplate).onChange(async (v) => {
         s.dailyTemplate = v;
         await save();
       })
     );
     let armed = false;
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443 \u0441\u043B\u043E\u0432").setDesc("\u0423\u0434\u0430\u043B\u044F\u0435\u0442 \u0438\u0441\u0442\u043E\u0440\u0438\u044E \u043F\u043E \u0432\u0441\u0435\u043C \u0434\u043D\u044F\u043C. \u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043D\u0435 \u0437\u0430\u0442\u0440\u0430\u0433\u0438\u0432\u0430\u044E\u0442\u0441\u044F.").addButton(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443 \u0441\u043B\u043E\u0432").setDesc("\u0423\u0434\u0430\u043B\u044F\u0435\u0442 \u0438\u0441\u0442\u043E\u0440\u0438\u044E \u043F\u043E \u0432\u0441\u0435\u043C \u0434\u043D\u044F\u043C. \u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043D\u0435 \u0437\u0430\u0442\u0440\u0430\u0433\u0438\u0432\u0430\u044E\u0442\u0441\u044F.").addButton(
       (b) => b.setButtonText("\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C").onClick(async () => {
         if (!armed) {
           armed = true;
@@ -7706,34 +8723,34 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         b.setButtonText("\u0421\u0431\u0440\u043E\u0448\u0435\u043D\u043E \u2713").buttonEl.removeClass("mod-warning");
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0447\u0438\u0442\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0438\u0437 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\u0421\u0442\u0440\u043E\u043A\u0438 \u0432\u0438\u0434\u0430 \xAB- \u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: \u0417\u0430\u0445\u043E\u0434\u043E\u0432 3 \u043F\u043E 15\xBB, \xAB- \u041F\u0440\u0438\u0441\u0435\u0434\u0430\u043D\u0438\u044F: 4x20 \xB7 40 \u043A\u0433\xBB, \xAB- \u041F\u043B\u0430\u043D\u043A\u0430: 3 \u043F\u043E 60 \u0441\u0435\u043A\xBB, \xAB- \u0411\u0435\u0433: 5 \u043A\u043C\xBB \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445 \u0434\u043D\u044F \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443, \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u0438 \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \u0422\u0420\u0415\u041D).").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0447\u0438\u0442\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u0438\u0437 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\u0421\u0442\u0440\u043E\u043A\u0438 \u0432\u0438\u0434\u0430 \xAB- \u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: \u0417\u0430\u0445\u043E\u0434\u043E\u0432 3 \u043F\u043E 15\xBB, \xAB- \u041F\u0440\u0438\u0441\u0435\u0434\u0430\u043D\u0438\u044F: 4x20 \xB7 40 \u043A\u0433\xBB, \xAB- \u041F\u043B\u0430\u043D\u043A\u0430: 3 \u043F\u043E 60 \u0441\u0435\u043A\xBB, \xAB- \u0411\u0435\u0433: 5 \u043A\u043C\xBB \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445 \u0434\u043D\u044F \u043F\u043E\u043F\u0430\u0434\u0430\u044E\u0442 \u0432 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0443, \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C \u0438 \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \u0422\u0420\u0415\u041D).").addToggle(
       (t) => t.setValue(s.workoutsEnabled).onChange(async (v) => {
         s.workoutsEnabled = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0440\u0430\u0437\u0434\u0435\u043B\u0430 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438").setDesc("\u041F\u043E\u0434 \u044D\u0442\u0438\u043C \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C (## \u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430) \u0437\u0430\u0441\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0438 \u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0435 \u0437\u0430\u043F\u0438\u0441\u0438: \xAB\u041F\u0440\u0435\u0441\u0441: 50\xBB, \xAB\u0421\u043A\u0430\u043A\u0430\u043B\u043A\u0430: 1:30\xBB, \xAB\u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: 15, 12, 10\xBB. \u0421\u044E\u0434\u0430 \u0436\u0435 \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430\xBB \u0434\u043E\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u043E\u043A\u0438. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \u0441\u043E \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \xAB\u0441\u043F\u043E\u0440\u0442\xBB, \xAB\u0437\u0430\u043B\xBB, \xAB\u0443\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F\xBB \u0442\u043E\u0436\u0435 \u043F\u043E\u0434\u0445\u043E\u0434\u044F\u0442.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0440\u0430\u0437\u0434\u0435\u043B\u0430 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438").setDesc("\u041F\u043E\u0434 \u044D\u0442\u0438\u043C \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C (## \u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430) \u0437\u0430\u0441\u0447\u0438\u0442\u044B\u0432\u0430\u044E\u0442\u0441\u044F \u0438 \u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0435 \u0437\u0430\u043F\u0438\u0441\u0438: \xAB\u041F\u0440\u0435\u0441\u0441: 50\xBB, \xAB\u0421\u043A\u0430\u043A\u0430\u043B\u043A\u0430: 1:30\xBB, \xAB\u041E\u0442\u0436\u0438\u043C\u0430\u043D\u0438\u044F: 15, 12, 10\xBB. \u0421\u044E\u0434\u0430 \u0436\u0435 \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430\xBB \u0434\u043E\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u043E\u043A\u0438. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \u0441\u043E \u0441\u043B\u043E\u0432\u0430\u043C\u0438 \xAB\u0441\u043F\u043E\u0440\u0442\xBB, \xAB\u0437\u0430\u043B\xBB, \xAB\u0443\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F\xBB \u0442\u043E\u0436\u0435 \u043F\u043E\u0434\u0445\u043E\u0434\u044F\u0442.").addText(
       (t) => t.setPlaceholder("\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430").setValue(s.workoutHeading).onChange(async (v) => {
         s.workoutHeading = v.trim() || "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430";
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0414\u043D\u0435\u0439 \u043E\u0442\u0434\u044B\u0445\u0430 \u0431\u0435\u0437 \u043F\u043E\u0442\u0435\u0440\u0438 \u0441\u0435\u0440\u0438\u0438").setDesc("\u0421\u043A\u043E\u043B\u044C\u043A\u043E \u0434\u043D\u0435\u0439 \u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u043C\u0435\u0436\u0434\u0443 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430\u043C\u0438, \u0447\u0442\u043E\u0431\u044B \u043A\u043E\u0441\u0442\u0451\u0440 \u043D\u0435 \u043F\u043E\u0433\u0430\u0441.").addSlider(
+    new import_obsidian13.Setting(containerEl).setName("\u0414\u043D\u0435\u0439 \u043E\u0442\u0434\u044B\u0445\u0430 \u0431\u0435\u0437 \u043F\u043E\u0442\u0435\u0440\u0438 \u0441\u0435\u0440\u0438\u0438").setDesc("\u0421\u043A\u043E\u043B\u044C\u043A\u043E \u0434\u043D\u0435\u0439 \u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u043C\u0435\u0436\u0434\u0443 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430\u043C\u0438, \u0447\u0442\u043E\u0431\u044B \u043A\u043E\u0441\u0442\u0451\u0440 \u043D\u0435 \u043F\u043E\u0433\u0430\u0441.").addSlider(
       (sl) => sl.setLimits(0, 6, 1).setValue(s.workoutRest).setDynamicTooltip().onChange(async (v) => {
         s.workoutRest = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441 \u043A\u043E\u0441\u0442\u0440\u043E\u043C \u0441\u0435\u0440\u0438\u0438, \u0444\u0440\u0430\u0437\u043E\u0439 \u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F. \u0414\u043D\u0438 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0432 \u043B\u044E\u0431\u043E\u043C \u0441\u043B\u0443\u0447\u0430\u0435 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0432 \u0441\u0435\u0442\u043A\u0435 \u043C\u0435\u0441\u044F\u0446\u0430.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441 \u043A\u043E\u0441\u0442\u0440\u043E\u043C \u0441\u0435\u0440\u0438\u0438, \u0444\u0440\u0430\u0437\u043E\u0439 \u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F. \u0414\u043D\u0438 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0432 \u043B\u044E\u0431\u043E\u043C \u0441\u043B\u0443\u0447\u0430\u0435 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0432 \u0441\u0435\u0442\u043A\u0435 \u043C\u0435\u0441\u044F\u0446\u0430.").addToggle(
       (t) => t.setValue(s.workoutCalendar).onChange(async (v) => {
         s.workoutCalendar = v;
         await save();
       })
     );
-    const phrases = (name, desc, key, ph) => new import_obsidian12.Setting(containerEl).setName(name).setDesc(desc).addTextArea((t) => {
-      t.setPlaceholder(ph).setValue(s[key]).onChange(async (v) => {
-        s[key] = v;
+    const phrases = (name, desc, key2, ph) => new import_obsidian13.Setting(containerEl).setName(name).setDesc(desc).addTextArea((t) => {
+      t.setPlaceholder(ph).setValue(s[key2]).onChange(async (v) => {
+        s[key2] = v;
         await save();
       });
       t.inputEl.rows = 4;
@@ -7741,12 +8758,37 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
     });
     phrases("\u0421\u0432\u043E\u0438 \u0444\u0440\u0430\u0437\u044B: \u043A\u043E\u0441\u0442\u0451\u0440 \u0433\u043E\u0440\u0438\u0442", "\u041F\u043E \u043E\u0434\u043D\u043E\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443, \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u044E\u0442\u0441\u044F \u043A \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u043C (\u0432 \u0434\u0443\u0445\u0435 \u0413\u043E\u0442\u0438\u043A\u0438). \u041F\u043E\u0434\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0438: {n} \u2014 \u0441\u0435\u0440\u0438\u044F, {\u0434\u043D\u0435\u0439} \u2014 \xAB\u0434\u043D\u044F/\u0434\u043D\u0435\u0439\xBB, {w} \u2014 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E.", "workoutGood", "\u0421\u043F\u044F\u0449\u0438\u0439 \u043D\u0435 \u043F\u0440\u043E\u0439\u0434\u0451\u0442!");
     phrases("\u0421\u0432\u043E\u0438 \u0444\u0440\u0430\u0437\u044B: \u0440\u0430\u0437\u043B\u0435\u043D\u0438\u043B\u0441\u044F", "\u041F\u043E \u043E\u0434\u043D\u043E\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443. {i} \u2014 \u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0434\u043D\u0435\u0439 \u0431\u0435\u0437 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438, {\u0434\u043D\u0435\u0439} \u2014 \u0441\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435.", "workoutLazy", "\u0411\u0435\u043B\u0438\u0430\u0440 \u0443\u0436\u0435 \u0437\u0434\u0435\u0441\u044C\u2026 {i} {\u0434\u043D\u0435\u0439} \u0431\u0435\u0437 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438.");
-    new import_obsidian12.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u0434\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0412\u0435\u0441 \u0442\u0435\u043B\u0430 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0447\u0438\u0442\u0430\u0442\u044C \u0432\u0435\u0441 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435 \u0438\u0437 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: 72,4\xBB \u0433\u0434\u0435 \u0443\u0433\u043E\u0434\u043D\u043E \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F; \u043F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C \xAB## \u041F\u0438\u0442\u0430\u043D\u0438\u0435\xBB \u2014 \u043F\u0440\u0438\u0451\u043C\u044B \u043F\u0438\u0449\u0438 (\xAB- \u041E\u0431\u0435\u0434: \u0433\u0440\u0435\u0447\u043A\u0430 \xB7 650 \u043A\u043A\u0430\u043B \xB7 \u0411 45 \u0416 15 \u0423 70\xBB), \xAB- \u0412\u043E\u0434\u0430: 1,5 \u043B\xBB, \xAB\u041A\u0430\u043B\u043E\u0440\u0438\u0438: 1900\xBB. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u2014 \u0432\u043E \u0432\u043A\u043B\u0430\u0434\u043A\u0430\u0445 \xAB\u0412\u0435\u0441\xBB \u0438 \xAB\u041F\u0438\u0442\u0430\u043D\u0438\u0435\xBB.").addToggle(
+      (t) => t.setValue(s.healthEnabled).onChange(async (v) => {
+        s.healthEnabled = v;
+        await save();
+      })
+    );
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0440\u0430\u0437\u0434\u0435\u043B\u0430 \u043F\u0438\u0442\u0430\u043D\u0438\u044F").setDesc("\u041F\u043E\u0434 \u043D\u0438\u043C \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F \u043F\u0440\u0438\u0451\u043C\u044B \u043F\u0438\u0449\u0438 \u0438 \u0411\u0416\u0423; \u0441\u044E\u0434\u0430 \u0436\u0435 \u043A\u043D\u043E\u043F\u043A\u0438 \u0434\u043E\u043F\u0438\u0441\u044B\u0432\u0430\u044E\u0442 \u0435\u0434\u0443 \u0438 \u0432\u0435\u0441. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0438 \xAB\u0415\u0434\u0430\xBB, \xAB\u0414\u0438\u0435\u0442\u0430\xBB, \xAB\u0420\u0430\u0446\u0438\u043E\u043D\xBB \u0442\u043E\u0436\u0435 \u043F\u043E\u0434\u0445\u043E\u0434\u044F\u0442.").addText(
+      (t) => t.setPlaceholder("\u041F\u0438\u0442\u0430\u043D\u0438\u0435").setValue(s.dietHeading).onChange(async (v) => {
+        s.dietHeading = v.trim() || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435";
+        await save();
+      })
+    );
+    const goal = (name, desc, key2, ph) => new import_obsidian13.Setting(containerEl).setName(name).setDesc(desc).addText((t) => {
+      t.inputEl.type = "number";
+      t.setPlaceholder(ph).setValue(s[key2] ? String(s[key2]) : "").onChange(async (v) => {
+        const n = parseFloat(v.replace(",", "."));
+        s[key2] = Number.isFinite(n) && n > 0 ? n : 0;
+        await save();
+      });
+    });
+    goal("\u0426\u0435\u043B\u044C \u043F\u043E \u0432\u0435\u0441\u0443, \u043A\u0433", "\u041F\u0443\u0441\u0442\u043E \u2014 \u0431\u0435\u0437 \u0446\u0435\u043B\u0438. \u041D\u0438\u0436\u0435 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u043E\u0433\u043E \u0432\u0435\u0441\u0430 \u2014 \u0445\u0443\u0434\u0435\u0435\u043C, \u0432\u044B\u0448\u0435 \u2014 \u043D\u0430\u0431\u0438\u0440\u0430\u0435\u043C.", "weightGoal", "70");
+    goal("\u041A\u0430\u043B\u043E\u0440\u0438\u0438 \u0432 \u0434\u0435\u043D\u044C", "\u041D\u043E\u0440\u043C\u0430 \u0434\u043B\u044F \u0433\u0440\u0430\u0444\u0438\u043A\u0430 \u0438 \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043E\u043A (\xB110 % \u2014 \u0432 \u043D\u043E\u0440\u043C\u0435).", "calorieGoal", "2200");
+    goal("\u0411\u0435\u043B\u043E\u043A \u0432 \u0434\u0435\u043D\u044C, \u0433", "", "proteinGoal", "120");
+    goal("\u0412\u043E\u0434\u0430 \u0432 \u0434\u0435\u043D\u044C, \u043B", "", "waterGoal", "2");
+    new import_obsidian13.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u0434\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "\u041A\u0430\u0436\u0434\u0430\u044F \u043F\u0430\u043F\u043A\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F \u2014 \u0432\u0435\u0442\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0430\u044F \u0440\u0430\u0441\u0442\u0451\u0442 \u0432 \u0441\u0432\u043E\u044E \u0441\u0442\u043E\u0440\u043E\u043D\u0443. \u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043F\u0430\u043F\u043E\u043A \u0437\u0430\u043A\u0440\u0435\u043F\u043B\u044F\u044E\u0442\u0441\u044F \u043A\u0430\u043A \u0443\u0437\u043B\u044B \u043D\u0430\u0432\u044B\u043A\u043E\u0432, \u0444\u0430\u0439\u043B\u044B \u0432\u0438\u0441\u044F\u0442 \u043D\u0430 \u043D\u0438\u0445 \u043B\u0438\u0441\u0442\u044C\u044F\u043C\u0438. \u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442 \u0432\u043D\u0443\u0442\u0440\u0435\u043D\u043D\u0438\u0435 \u043C\u0435\u0445\u0430\u043D\u0438\u0437\u043C\u044B \u0433\u0440\u0430\u0444\u0430 Obsidian: \u043F\u043E\u0441\u043B\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F Obsidian \u043C\u043E\u0436\u0435\u0442 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u0442\u044C \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C \u2014 \u0442\u043E\u0433\u0434\u0430 \u043F\u0440\u043E\u0441\u0442\u043E \u0432\u044B\u043A\u043B\u044E\u0447\u0438\u0442\u0435."
     });
-    new import_obsidian12.Setting(containerEl).setName("\u041A\u043E\u0433\u0434\u0430 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u0433\u0440\u0430\u0444").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u041A\u043E\u0433\u0434\u0430 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u0433\u0440\u0430\u0444").setDesc(
       "\xAB\u041F\u043E \u043A\u043D\u043E\u043F\u043A\u0435\xBB: \u0433\u0440\u0430\u0444 \u0436\u0438\u0432\u0451\u0442 \u0441\u0432\u043E\u0435\u0439 \u0444\u0438\u0437\u0438\u043A\u043E\u0439; \u043A\u043D\u043E\u043F\u043A\u0430 \u2728 \xAB\u0423\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0442\u044C \u0433\u0440\u0430\u0444\xBB \u0432 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u0433\u0440\u0430\u0444\u0430 (\u0438\u043B\u0438 \u043A\u043E\u043C\u0430\u043D\u0434\u0430) \u043F\u043B\u0430\u0432\u043D\u043E \u0440\u0430\u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0435\u0442 \u0432\u0435\u0442\u043A\u0438 \u0438 \u043C\u043E\u0434\u0443\u043B\u0438, \u0434\u0435\u0440\u0436\u0438\u0442 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434 \u0438 \u043E\u0442\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u2014 \u043E\u043D\u0438 \u0441\u043D\u043E\u0432\u0430 \u043F\u043B\u0430\u0432\u0430\u044E\u0442. \xAB\u0412\u0441\u0435\u0433\u0434\u0430\xBB: \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u0442\u043E\u044F\u043D\u043D\u043E (\u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0437\u0430\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u044B)."
     ).addDropdown(
       (d) => d.addOptions({ button: "\u041F\u043E \u043A\u043D\u043E\u043F\u043A\u0435 \u2014 \u0440\u0430\u0441\u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0438 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C", always: "\u0412\u0441\u0435\u0433\u0434\u0430 \u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043F\u043E\u0440\u044F\u0434\u043E\u043A" }).setValue(s.layoutMode).onChange(async (v) => {
@@ -7756,13 +8798,13 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       })
     );
     if (s.layoutMode === "button") {
-      new import_obsidian12.Setting(containerEl).setName("\u0423\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0441\u0435\u043A\u0443\u043D\u0434\u0443 \u043F\u043E\u0441\u043B\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u044F \u0433\u0440\u0430\u0444 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0430\u043C (\u0431\u0435\u0437 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F), \u0447\u0442\u043E\u0431\u044B \u043C\u043E\u0434\u0443\u043B\u0438 \u043D\u0435 \u0441\u0442\u043E\u044F\u043B\u0438 \u0432\u043D\u0430\u0445\u043B\u0451\u0441\u0442.").addToggle(
+      new import_obsidian13.Setting(containerEl).setName("\u0423\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430").setDesc("\u0427\u0435\u0440\u0435\u0437 \u0441\u0435\u043A\u0443\u043D\u0434\u0443 \u043F\u043E\u0441\u043B\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u044F \u0433\u0440\u0430\u0444 \u0443\u043F\u043E\u0440\u044F\u0434\u043E\u0447\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0430\u043C (\u0431\u0435\u0437 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u044F), \u0447\u0442\u043E\u0431\u044B \u043C\u043E\u0434\u0443\u043B\u0438 \u043D\u0435 \u0441\u0442\u043E\u044F\u043B\u0438 \u0432\u043D\u0430\u0445\u043B\u0451\u0441\u0442.").addToggle(
         (t) => t.setValue(s.sortOnOpen).onChange(async (v) => {
           s.sortOnOpen = v;
           await save();
         })
       );
-      new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u0441\u043B\u0435 \u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0438").setDesc(
+      new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u0441\u043B\u0435 \u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0438").setDesc(
         "\u0424\u0438\u0437\u0438\u043A\u0430 Obsidian \u0442\u044F\u043D\u0435\u0442 \u0432\u0441\u0451 \u043A \u0446\u0435\u043D\u0442\u0440\u0443, \u043F\u043E\u044D\u0442\u043E\u043C\u0443 \u043F\u043E\u043B\u043D\u043E\u0441\u0442\u044C\u044E \u043E\u0442\u043F\u0443\u0449\u0435\u043D\u043D\u044B\u0435 \u043C\u043E\u0434\u0443\u043B\u0438 \u0447\u0435\u0440\u0435\u0437 \u043F\u0430\u0440\u0443 \u0441\u0435\u043A\u0443\u043D\u0434 \u0441\u043D\u043E\u0432\u0430 \u0441\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0432 \u043A\u0443\u0447\u0443. \xAB\u0414\u0435\u0440\u0436\u0430\u0442\u044C \u044F\u043A\u043E\u0440\u044F\xBB: \u043D\u0430 \u043C\u0435\u0441\u0442\u0435 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043F\u043B\u0430\u0432\u0430\u044E\u0442 \u0432\u043E\u043A\u0440\u0443\u0433 \u043D\u0435\u0433\u043E."
       ).addDropdown(
         (d) => d.addOptions({ anchors: "\u0414\u0435\u0440\u0436\u0430\u0442\u044C \u044F\u043A\u043E\u0440\u044F \u043C\u043E\u0434\u0443\u043B\u0435\u0439, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u043E\u0435 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C", all: "\u041E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0432\u0441\u0451" }).setValue(s.afterSort).onChange(async (v) => {
@@ -7771,34 +8813,34 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0420\u0430\u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0433\u0440\u0430\u0444 \u0432\u0435\u0442\u043A\u0430\u043C\u0438").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0420\u0430\u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0433\u0440\u0430\u0444 \u0432\u0435\u0442\u043A\u0430\u043C\u0438").addToggle(
       (t) => t.setValue(s.skillTreeEnabled).onChange(async (v) => {
         s.skillTreeEnabled = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430").addDropdown(
       (d) => d.addOptions({ radial: "\u0417\u0432\u0435\u0437\u0434\u0430 \u2014 \u0432\u0435\u0442\u043A\u0438 \u0432\u043E \u0432\u0441\u0435 \u0441\u0442\u043E\u0440\u043E\u043D\u044B", up: "\u0414\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438 \u2014 \u0432\u0435\u0442\u043A\u0438 \u0440\u0430\u0441\u0442\u0443\u0442 \u0432\u0432\u0435\u0440\u0445" }).setValue(s.skillTreeStyle).onChange(async (v) => {
         s.skillTreeStyle = v;
         await save();
         this.display();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0414\u043B\u0438\u043D\u0430 \u0432\u0435\u0442\u043A\u0438").setDesc("\u0420\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435 \u043C\u0435\u0436\u0434\u0443 \u0443\u0440\u043E\u0432\u043D\u044F\u043C\u0438.").addSlider(
+    new import_obsidian13.Setting(containerEl).setName("\u0414\u043B\u0438\u043D\u0430 \u0432\u0435\u0442\u043A\u0438").setDesc("\u0420\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435 \u043C\u0435\u0436\u0434\u0443 \u0443\u0440\u043E\u0432\u043D\u044F\u043C\u0438.").addSlider(
       (sl) => sl.setLimits(120, 700, 20).setValue(s.skillTreeStep).setDynamicTooltip().onChange(async (v) => {
         s.skillTreeStep = v;
         await save();
       })
     );
     if (s.skillTreeStyle === "radial") {
-      new import_obsidian12.Setting(containerEl).setName("\u0428\u0438\u0440\u0438\u043D\u0430 \u0432\u0435\u0435\u0440\u0430 \u0432\u0435\u0442\u043A\u0438").setDesc("\u041D\u0430\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0448\u0438\u0440\u043E\u043A\u043E \u0440\u0430\u0441\u0445\u043E\u0434\u044F\u0442\u0441\u044F \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u043E\u0434\u043D\u043E\u0439 \u0432\u0435\u0442\u043A\u0438, \u0432 \u0433\u0440\u0430\u0434\u0443\u0441\u0430\u0445.").addSlider(
+      new import_obsidian13.Setting(containerEl).setName("\u0428\u0438\u0440\u0438\u043D\u0430 \u0432\u0435\u0435\u0440\u0430 \u0432\u0435\u0442\u043A\u0438").setDesc("\u041D\u0430\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0448\u0438\u0440\u043E\u043A\u043E \u0440\u0430\u0441\u0445\u043E\u0434\u044F\u0442\u0441\u044F \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0438 \u043E\u0434\u043D\u043E\u0439 \u0432\u0435\u0442\u043A\u0438, \u0432 \u0433\u0440\u0430\u0434\u0443\u0441\u0430\u0445.").addSlider(
         (sl) => sl.setLimits(30, 180, 5).setValue(s.skillTreeSpread).setDynamicTooltip().onChange(async (v) => {
           s.skillTreeSpread = v;
           await save();
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0417\u0430\u043A\u0440\u0435\u043F\u043B\u044F\u0442\u044C \u0438 \u0444\u0430\u0439\u043B\u044B").setDesc("\u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0444\u0430\u0439\u043B\u044B \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E \xAB\u043F\u043B\u0430\u0432\u0430\u044E\u0442\xBB \u0432\u043E\u043A\u0440\u0443\u0433 \u0441\u0432\u043E\u0435\u0433\u043E \u0443\u0437\u043B\u0430. \u0412\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0432\u044B\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0430\u043A\u043A\u0443\u0440\u0430\u0442\u043D\u044B\u043C \u0432\u0435\u0435\u0440\u043E\u043C.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u043A\u0440\u0435\u043F\u043B\u044F\u0442\u044C \u0438 \u0444\u0430\u0439\u043B\u044B").setDesc("\u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0444\u0430\u0439\u043B\u044B \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E \xAB\u043F\u043B\u0430\u0432\u0430\u044E\u0442\xBB \u0432\u043E\u043A\u0440\u0443\u0433 \u0441\u0432\u043E\u0435\u0433\u043E \u0443\u0437\u043B\u0430. \u0412\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0432\u044B\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0430\u043A\u043A\u0443\u0440\u0430\u0442\u043D\u044B\u043C \u0432\u0435\u0435\u0440\u043E\u043C.").addToggle(
       (t) => t.setValue(s.skillTreePinFiles).onChange(async (v) => {
         s.skillTreePinFiles = v;
         await save();
@@ -7810,7 +8852,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       for (const [k, v] of Object.entries(DIRECTIONS)) dirOptions[k] = v.label;
       containerEl.createEl("div", { cls: "setting-item-name fh-subheading", text: "\u041D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u0432\u0435\u0442\u043E\u043A" });
       for (const root of roots) {
-        new import_obsidian12.Setting(containerEl).setName(root.name).addDropdown(
+        new import_obsidian13.Setting(containerEl).setName(root.name).addDropdown(
           (d) => d.addOptions(dirOptions).setValue(s.branchDirections[root.name] ?? "auto").onChange(async (v) => {
             if (v === "auto") delete s.branchDirections[root.name];
             else s.branchDirections[root.name] = v;
@@ -7819,32 +8861,32 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         );
       }
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u044D\u0444\u0444\u0435\u043A\u0442\u044B").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442\u044B \u0432 \u0433\u0440\u0430\u0444\u0435").setDesc("\u0420\u0438\u0441\u0443\u044E\u0442\u0441\u044F \u043F\u043E\u0432\u0435\u0440\u0445 \u0433\u0440\u0430\u0444\u0430, \u0441\u0430\u043C \u0433\u0440\u0430\u0444 \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F. \u041E\u0442\u043A\u043B\u044E\u0447\u0430\u044E\u0442\u0441\u044F \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u043E\u0431\u0449\u0438\u043C \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u0435\u043C \xAB\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u0438\xBB.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u044D\u0444\u0444\u0435\u043A\u0442\u044B").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442\u044B \u0432 \u0433\u0440\u0430\u0444\u0435").setDesc("\u0420\u0438\u0441\u0443\u044E\u0442\u0441\u044F \u043F\u043E\u0432\u0435\u0440\u0445 \u0433\u0440\u0430\u0444\u0430, \u0441\u0430\u043C \u0433\u0440\u0430\u0444 \u043D\u0435 \u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F. \u041E\u0442\u043A\u043B\u044E\u0447\u0430\u044E\u0442\u0441\u044F \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u043E\u0431\u0449\u0438\u043C \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u0435\u043C \xAB\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u0438\xBB.").addToggle(
       (t) => t.setValue(s.fxEnabled).onChange(async (v) => {
         s.fxEnabled = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430").addColorPicker(
+    new import_obsidian13.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430").addColorPicker(
       (c) => c.setValue(s.fxColor).onChange(async (v) => {
         s.fxColor = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0418\u043D\u0442\u0435\u0440\u0432\u0430\u043B \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430, \u0441\u0435\u043A\u0443\u043D\u0434").addSlider(
+    new import_obsidian13.Setting(containerEl).setName("\u0418\u043D\u0442\u0435\u0440\u0432\u0430\u043B \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430, \u0441\u0435\u043A\u0443\u043D\u0434").addSlider(
       (sl) => sl.setLimits(1, 20, 1).setValue(s.fxInterval).setDynamicTooltip().onChange(async (v) => {
         s.fxInterval = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041A\u043E\u043B\u044C\u0446\u043E").setDesc("\u041E\u0442 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 \u0440\u0430\u0441\u0445\u043E\u0434\u0438\u0442\u0441\u044F \u043A\u043E\u043B\u044C\u0446\u043E.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041A\u043E\u043B\u044C\u0446\u043E").setDesc("\u041E\u0442 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 \u0440\u0430\u0441\u0445\u043E\u0434\u0438\u0442\u0441\u044F \u043A\u043E\u043B\u044C\u0446\u043E.").addToggle(
       (t) => t.setValue(s.fxRing).onChange(async (v) => {
         s.fxRing = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041B\u0443\u0447\u0438 \u043F\u043E \u0441\u0432\u044F\u0437\u044F\u043C").setDesc("\u041E\u0442 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 \u043F\u043E \u0441\u0432\u044F\u0437\u044F\u043C \u043A \u0444\u0430\u0439\u043B\u0430\u043C \u0438 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u043C \u0431\u0435\u0433\u0443\u0442 \u043B\u0443\u0447\u0438.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041B\u0443\u0447\u0438 \u043F\u043E \u0441\u0432\u044F\u0437\u044F\u043C").setDesc("\u041E\u0442 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430 \u043F\u043E \u0441\u0432\u044F\u0437\u044F\u043C \u043A \u0444\u0430\u0439\u043B\u0430\u043C \u0438 \u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430\u043C \u0431\u0435\u0433\u0443\u0442 \u043B\u0443\u0447\u0438.").addToggle(
       (t) => t.setValue(s.fxWave).onChange(async (v) => {
         s.fxWave = v;
         await save();
@@ -7852,13 +8894,13 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       })
     );
     if (s.fxWave) {
-      new import_obsidian12.Setting(containerEl).setName("\u0412\u0438\u0434 \u043B\u0443\u0447\u0430").setDesc("\u0418\u0441\u043A\u0440\u0430 \u2014 \u0441\u0432\u0435\u0442\u044F\u0449\u0430\u044F\u0441\u044F \u0442\u043E\u0447\u043A\u0430; \u041B\u0443\u0447 \u2014 \u043B\u0430\u0437\u0435\u0440 \u0441 \u044F\u0440\u043A\u0438\u043C \u043A\u043E\u043D\u0446\u043E\u043C; \u042D\u043D\u0435\u0440\u0433\u0438\u044F \u2014 \u0432\u043E\u043B\u043D\u0438\u0441\u0442\u044B\u0439 \u043F\u043E\u0442\u043E\u043A \u043F\u043B\u0430\u0437\u043C\u044B; \u042D\u043B\u0435\u043A\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u2014 \u043C\u0435\u0440\u0446\u0430\u044E\u0449\u0430\u044F \u043C\u043E\u043B\u043D\u0438\u044F \u0441 \u0440\u0430\u0437\u0440\u044F\u0434\u0430\u043C\u0438.").addDropdown(
+      new import_obsidian13.Setting(containerEl).setName("\u0412\u0438\u0434 \u043B\u0443\u0447\u0430").setDesc("\u0418\u0441\u043A\u0440\u0430 \u2014 \u0441\u0432\u0435\u0442\u044F\u0449\u0430\u044F\u0441\u044F \u0442\u043E\u0447\u043A\u0430; \u041B\u0443\u0447 \u2014 \u043B\u0430\u0437\u0435\u0440 \u0441 \u044F\u0440\u043A\u0438\u043C \u043A\u043E\u043D\u0446\u043E\u043C; \u042D\u043D\u0435\u0440\u0433\u0438\u044F \u2014 \u0432\u043E\u043B\u043D\u0438\u0441\u0442\u044B\u0439 \u043F\u043E\u0442\u043E\u043A \u043F\u043B\u0430\u0437\u043C\u044B; \u042D\u043B\u0435\u043A\u0442\u0440\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u2014 \u043C\u0435\u0440\u0446\u0430\u044E\u0449\u0430\u044F \u043C\u043E\u043B\u043D\u0438\u044F \u0441 \u0440\u0430\u0437\u0440\u044F\u0434\u0430\u043C\u0438.").addDropdown(
         (d) => d.addOptions(RAY_STYLES).setValue(s.rayStyle).onChange(async (v) => {
           s.rayStyle = v;
           await save();
         })
       );
-      new import_obsidian12.Setting(containerEl).setName("\u0420\u0435\u0436\u0438\u043C \u043B\u0443\u0447\u0435\u0439").addDropdown(
+      new import_obsidian13.Setting(containerEl).setName("\u0420\u0435\u0436\u0438\u043C \u043B\u0443\u0447\u0435\u0439").addDropdown(
         (d) => d.addOptions({
           pulse: "\u041F\u043E \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0443 \u2014 \u0432\u043E\u043B\u043D\u043E\u0439 \u043F\u043E \u0432\u0435\u0442\u043A\u0435",
           constant: "\u041F\u043E\u0441\u0442\u043E\u044F\u043D\u043D\u043E"
@@ -7867,20 +8909,20 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
           await save();
         })
       );
-      new import_obsidian12.Setting(containerEl).setName("\u0422\u043E\u043B\u0449\u0438\u043D\u0430 \u043B\u0443\u0447\u0435\u0439").addSlider(
+      new import_obsidian13.Setting(containerEl).setName("\u0422\u043E\u043B\u0449\u0438\u043D\u0430 \u043B\u0443\u0447\u0435\u0439").addSlider(
         (sl) => sl.setLimits(0.5, 3, 0.25).setValue(s.rayWidth).setDynamicTooltip().onChange(async (v) => {
           s.rayWidth = v;
           await save();
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435").setDesc("\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043C\u044F\u0433\u043A\u043E \xAB\u0434\u044B\u0448\u0430\u0442\xBB \u0441\u0432\u0435\u0442\u043E\u043C.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435").setDesc("\u0413\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u043C\u044F\u0433\u043A\u043E \xAB\u0434\u044B\u0448\u0430\u0442\xBB \u0441\u0432\u0435\u0442\u043E\u043C.").addToggle(
       (t) => t.setValue(s.fxGlow).onChange(async (v) => {
         s.fxGlow = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u0441\u0432\u044F\u0437\u0435\u0439").setDesc("\u041F\u043E \u043B\u0438\u043D\u0438\u044F\u043C \u0431\u0435\u0433\u0443\u0442 \u0448\u0442\u0440\u0438\u0445\u0438 \u0432 \u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0438 \u0441\u0441\u044B\u043B\u043A\u0438 \u2014 \u043A\u0430\u043A \u0430\u043D\u0438\u043C\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0441\u0442\u0440\u0435\u043B\u043A\u0438.").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u0441\u0432\u044F\u0437\u0435\u0439").setDesc("\u041F\u043E \u043B\u0438\u043D\u0438\u044F\u043C \u0431\u0435\u0433\u0443\u0442 \u0448\u0442\u0440\u0438\u0445\u0438 \u0432 \u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0438 \u0441\u0441\u044B\u043B\u043A\u0438 \u2014 \u043A\u0430\u043A \u0430\u043D\u0438\u043C\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u0441\u0442\u0440\u0435\u043B\u043A\u0438.").addDropdown(
       (d) => d.addOptions({ off: "\u0421\u0442\u0430\u0442\u0438\u0447\u043D\u043E", hubs: "\u0422\u043E\u043B\u044C\u043A\u043E \u043E\u0442 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432", all: "\u0412\u0441\u0435 \u0441\u0432\u044F\u0437\u0438" }).setValue(s.linkFlow).onChange(async (v) => {
         s.linkFlow = v;
         await save();
@@ -7888,7 +8930,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       })
     );
     if (s.linkFlow !== "off") {
-      new import_obsidian12.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0438 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u043F\u043E\u0442\u043E\u043A\u0430").addColorPicker(
+      new import_obsidian13.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u0438 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u043F\u043E\u0442\u043E\u043A\u0430").addColorPicker(
         (c) => c.setValue(s.linkFlowColor).onChange(async (v) => {
           s.linkFlowColor = v;
           await save();
@@ -7900,14 +8942,14 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u0420\u043E\u0441\u0442 \u0434\u0435\u0440\u0435\u0432\u0430 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438").setDesc("\u0423\u0437\u043B\u044B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u044E\u0442 \u0438\u0437 \u0446\u0435\u043D\u0442\u0440\u0430 \u0432\u0435\u0442\u043A\u0430 \u0437\u0430 \u0432\u0435\u0442\u043A\u043E\u0439, \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0437\u0430 \u0443\u0440\u043E\u0432\u043D\u0435\u043C (\u043D\u0443\u0436\u043D\u0430 \u0440\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0430 \u0432\u0435\u0442\u043A\u0430\u043C\u0438).").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0420\u043E\u0441\u0442 \u0434\u0435\u0440\u0435\u0432\u0430 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438").setDesc("\u0423\u0437\u043B\u044B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u044E\u0442 \u0438\u0437 \u0446\u0435\u043D\u0442\u0440\u0430 \u0432\u0435\u0442\u043A\u0430 \u0437\u0430 \u0432\u0435\u0442\u043A\u043E\u0439, \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0437\u0430 \u0443\u0440\u043E\u0432\u043D\u0435\u043C (\u043D\u0443\u0436\u043D\u0430 \u0440\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0430 \u0432\u0435\u0442\u043A\u0430\u043C\u0438).").addToggle(
       (t) => t.setValue(s.graphGrow).onChange(async (v) => {
         s.graphGrow = v;
         await save();
       })
     );
     const osReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    new import_obsidian12.Setting(containerEl).setName("\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \xAB\u0423\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435\xBB").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C \u0441\u0438\u0441\u0442\u0435\u043C\u043D\u043E\u0435 \xAB\u0423\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435\xBB").setDesc(
       (osReduced ? "\u26A0 \u0421\u0435\u0439\u0447\u0430\u0441 \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u043E \xAB\u0443\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u0435\xBB (\u0432 Windows \u2014 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B \xAB\u042D\u0444\u0444\u0435\u043A\u0442\u044B \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438\xBB). " : "") + "\u0412\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438 \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \u0432\u044B\u043A\u043B\u044E\u0447\u0430\u044E\u0442\u0441\u044F, \u043A\u043E\u0433\u0434\u0430 \u0441\u0438\u0441\u0442\u0435\u043C\u0430 \u043F\u0440\u043E\u0441\u0438\u0442 \u043C\u0435\u043D\u044C\u0448\u0435 \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F. \u0412\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u2014 \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442 \u0432\u0441\u0435\u0433\u0434\u0430, \u043F\u043E\u043A\u0430 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u044B \u0437\u0434\u0435\u0441\u044C."
     ).addToggle(
       (t) => t.setValue(s.respectReducedMotion).onChange(async (v) => {
@@ -7915,7 +8957,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C FPS").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C FPS").setDesc(
       "\u0421\u0447\u0451\u0442\u0447\u0438\u043A \u043A\u0430\u0434\u0440\u043E\u0432 \u0432 \u0443\u0433\u043B\u0443 \u0433\u0440\u0430\u0444\u0430 \u0438 \u0442\u0435\u043A\u0443\u0449\u0435\u0435 \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u044D\u0444\u0444\u0435\u043A\u0442\u043E\u0432. \u041A\u0430\u0447\u0435\u0441\u0442\u0432\u043E \u043F\u043E\u0434\u0441\u0442\u0440\u0430\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0430\u043C\u043E: \u0435\u0441\u043B\u0438 \u043A\u0430\u0434\u0440 \u0440\u0438\u0441\u0443\u0435\u0442\u0441\u044F \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u0434\u043E\u043B\u0433\u043E, \u044D\u0444\u0444\u0435\u043A\u0442\u044B \u0443\u043F\u0440\u043E\u0449\u0430\u044E\u0442\u0441\u044F, \u0447\u0442\u043E\u0431\u044B \u0434\u0435\u0440\u0436\u0430\u0442\u044C 60 FPS."
     ).addToggle(
       (t) => t.setValue(s.fxShowFps).onChange(async (v) => {
@@ -7923,15 +8965,15 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0417\u0430\u043C\u043E\u0440\u043E\u0437\u0438\u0442\u044C \u0433\u0440\u0430\u0444").setDesc("\u041A\u043E\u0433\u0434\u0430 \u0443\u0437\u043B\u044B \u0443\u043B\u044F\u0433\u0443\u0442\u0441\u044F, \u043E\u043D\u0438 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u044E\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u044C\u0441\u044F. \u041C\u0435\u043D\u044C\u0448\u0435 \u043D\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D. \u042D\u0444\u0444\u0435\u043A\u0442\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u044E\u0442 \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u043C\u043E\u0440\u043E\u0437\u0438\u0442\u044C \u0433\u0440\u0430\u0444").setDesc("\u041A\u043E\u0433\u0434\u0430 \u0443\u0437\u043B\u044B \u0443\u043B\u044F\u0433\u0443\u0442\u0441\u044F, \u043E\u043D\u0438 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u044E\u0442 \u0434\u0432\u0438\u0433\u0430\u0442\u044C\u0441\u044F. \u041C\u0435\u043D\u044C\u0448\u0435 \u043D\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D. \u042D\u0444\u0444\u0435\u043A\u0442\u044B \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u044E\u0442 \u0440\u0430\u0431\u043E\u0442\u0430\u0442\u044C.").addToggle(
       (t) => t.setValue(s.graphFreeze).onChange(async (v) => {
         s.graphFreeze = v;
         await save();
       })
     );
     this.displayModules(containerEl);
-    new import_obsidian12.Setting(containerEl).setName("\u0423\u0440\u043E\u0432\u043D\u0438 \u0432\u0435\u0442\u043E\u043A").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0432\u0435\u0442\u043A\u0438").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0423\u0440\u043E\u0432\u043D\u0438 \u0432\u0435\u0442\u043E\u043A").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u0432\u0435\u0442\u043A\u0438").setDesc(
       "\u041E\u043F\u044B\u0442 \u0432\u0435\u0442\u043A\u0438 = \u0441\u043B\u043E\u0432\u0430 \u0432\u043E \u0432\u0441\u0435\u0445 \u0435\u0451 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445 + 25 \u0437\u0430 \u043A\u0430\u0436\u0434\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0443\u0440\u043E\u0432\u043D\u044F \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0432 \u043D\u0430\u0447\u0430\u043B\u0435 \u0441\u043F\u0438\u0441\u043A\u0430 \u0433\u043B\u0430\u0432\u043D\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430, \u0432 \u043F\u0430\u043D\u0435\u043B\u0438 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044F \u2014 \u0441\u043F\u0438\u0441\u043E\u043A \u0432\u0435\u0442\u043E\u043A. \u041F\u0440\u0438 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u0438\u0438 \u0443\u0440\u043E\u0432\u043D\u044F \u2014 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u0438 \u0432\u0441\u043F\u044B\u0448\u043A\u0430 \u0432 \u0433\u0440\u0430\u0444\u0435."
     ).addToggle(
       (t) => t.setValue(s.branchLevels).onChange(async (v) => {
@@ -7940,56 +8982,56 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await this.plugin.updateAll(false);
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0413\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0413\u043B\u0430\u0432\u043D\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "\u041B\u0438\u0441\u0442 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430 \u0434\u043B\u044F \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430 \u0432 \u0432\u0438\u0434\u0435 \u0440\u0435\u0442\u0440\u043E-\u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430: \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438 \u041E.\u0411.\u0421.\u0418.\u0414.\u0418.\u0410.\u041D., \u0443\u0440\u043E\u0432\u0435\u043D\u044C, \u043D\u0430\u0432\u044B\u043A\u0438-\u0432\u0435\u0442\u043A\u0438, \u0447\u0435\u0440\u0442\u044B \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F, \u0438\u043D\u0432\u0435\u043D\u0442\u0430\u0440\u044C \u0444\u0430\u0439\u043B\u043E\u0432, \u043A\u0432\u0435\u0441\u0442\u044B \u0438\u0437 \u0437\u0430\u0434\u0430\u0447 \u0438 \u043A\u0430\u0440\u0442\u0430 \u043F\u0430\u043F\u043E\u043A. \u0411\u043B\u043E\u043A ```obsorg-profile``` \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u043B\u044E\u0431\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443."
     });
-    new import_obsidian12.Setting(containerEl).setName("\u0418\u043C\u044F \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0418\u043C\u044F \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430").addText(
       (t) => t.setValue(s.ownerName).onChange(async (v) => {
         s.ownerName = v.trim() || "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446";
         await save();
         this.plugin.profile.refresh();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430").setDesc("\u041F\u0443\u0442\u044C \u043A \u0437\u0430\u043C\u0435\u0442\u043A\u0435. \u0415\u0441\u043B\u0438 \u0435\u0451 \u043D\u0435\u0442 \u2014 \u043E\u043D\u0430 \u0441\u043E\u0437\u0434\u0430\u0451\u0442\u0441\u044F \u043F\u0440\u0438 \u043F\u0435\u0440\u0432\u043E\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438.").addText(
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430").setDesc("\u041F\u0443\u0442\u044C \u043A \u0437\u0430\u043C\u0435\u0442\u043A\u0435. \u0415\u0441\u043B\u0438 \u0435\u0451 \u043D\u0435\u0442 \u2014 \u043E\u043D\u0430 \u0441\u043E\u0437\u0434\u0430\u0451\u0442\u0441\u044F \u043F\u0440\u0438 \u043F\u0435\u0440\u0432\u043E\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438.").addText(
       (t) => t.setPlaceholder("\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446.md").setValue(s.ownerPage).onChange(async (v) => {
         s.ownerPage = v.trim() || "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446.md";
         await save();
       })
     ).addButton((b) => b.setButtonText("\u041E\u0442\u043A\u0440\u044B\u0442\u044C").setCta().onClick(() => void this.plugin.profile.open()));
-    new import_obsidian12.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u044D\u043A\u0440\u0430\u043D\u0430").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u0426\u0432\u0435\u0442 \u044D\u043A\u0440\u0430\u043D\u0430").addDropdown(
       (d) => d.addOptions({ green: "\u0417\u0435\u043B\u0451\u043D\u044B\u0439", amber: "\u042F\u043D\u0442\u0430\u0440\u043D\u044B\u0439", blue: "\u0413\u043E\u043B\u0443\u0431\u043E\u0439", white: "\u0411\u0435\u043B\u044B\u0439" }).setValue(s.ownerTheme).onChange(async (v) => {
         s.ownerTheme = v;
         await save();
         this.plugin.profile.refresh();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442 \u0441\u0442\u0430\u0440\u043E\u0433\u043E \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430").setDesc("\u0421\u0442\u0440\u043E\u043A\u0438 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u043A\u0438, \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435 \u0442\u0435\u043A\u0441\u0442\u0430 \u0438 \u043B\u0451\u0433\u043A\u043E\u0435 \u043C\u0435\u0440\u0446\u0430\u043D\u0438\u0435.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442 \u0441\u0442\u0430\u0440\u043E\u0433\u043E \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430").setDesc("\u0421\u0442\u0440\u043E\u043A\u0438 \u0440\u0430\u0437\u0432\u0451\u0440\u0442\u043A\u0438, \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435 \u0442\u0435\u043A\u0441\u0442\u0430 \u0438 \u043B\u0451\u0433\u043A\u043E\u0435 \u043C\u0435\u0440\u0446\u0430\u043D\u0438\u0435.").addToggle(
       (t) => t.setValue(s.ownerCrt).onChange(async (v) => {
         s.ownerCrt = v;
         await save();
         this.plugin.profile.refresh();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D").setDesc(
       "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E\u0432\u0435\u0440\u0445 \u0432\u0441\u0435\u0433\u043E Obsidian, \u043A\u0430\u043A \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0430\u044F \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u0430: \u0438\u043A\u043E\u043D\u043A\u0430 \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430 \u043D\u0430 \u043B\u0435\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438 \u0438\u043B\u0438 \u043A\u043E\u043C\u0430\u043D\u0434\u0430. \u0412\u044B\u0445\u043E\u0434 \u2014 Esc, \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u041D\u0430\u0437\u0430\u0434\xBB \u0438\u043B\u0438 \xAB\u2715 \u0412\u042B\u0425\u041E\u0414\xBB. \u0412\u043A\u043B\u0430\u0434\u043A\u0438 \u2014 \u2190 \u2192 \u0438\u043B\u0438 \u0446\u0438\u0444\u0440\u044B 1\u20135."
     ).addButton((b) => b.setButtonText("\u041E\u0442\u043A\u0440\u044B\u0442\u044C").onClick(() => this.plugin.profile.openFullscreen()));
-    new import_obsidian12.Setting(containerEl).setName("\u041D\u0430 \u0432\u0435\u0441\u044C \u043C\u043E\u043D\u0438\u0442\u043E\u0440 (\u041F\u041A)").setDesc("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430, \u0431\u0435\u0437 \u0440\u0430\u043C\u043A\u0438 \u043E\u043A\u043D\u0430 \u0438 \u043F\u0430\u043D\u0435\u043B\u0438 \u0437\u0430\u0434\u0430\u0447.").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041D\u0430 \u0432\u0435\u0441\u044C \u043C\u043E\u043D\u0438\u0442\u043E\u0440 (\u041F\u041A)").setDesc("\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430, \u0431\u0435\u0437 \u0440\u0430\u043C\u043A\u0438 \u043E\u043A\u043D\u0430 \u0438 \u043F\u0430\u043D\u0435\u043B\u0438 \u0437\u0430\u0434\u0430\u0447.").addToggle(
       (t) => t.setValue(s.ownerMonitor).onChange(async (v) => {
         s.ownerMonitor = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435").setDesc("\u0427\u0442\u043E \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C, \u043A\u043E\u0433\u0434\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F Obsidian.").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435").setDesc("\u0427\u0442\u043E \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C, \u043A\u043E\u0433\u0434\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0435\u0442\u0441\u044F Obsidian.").addDropdown(
       (d) => d.addOptions({ off: "\u041D\u0438\u0447\u0435\u0433\u043E", page: "\u0413\u043B\u0430\u0432\u043D\u0443\u044E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443", full: "\u0422\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D" }).setValue(s.ownerStart).onChange(async (v) => {
         s.ownerStart = v;
         await save();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F").setHeading();
-    new import_obsidian12.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0432\u043E \u0432\u0441\u0435\u0445 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0445 \u043F\u0430\u043F\u043A\u0430\u0445").addButton((b) => b.setButtonText("\u0421\u043E\u0437\u0434\u0430\u0442\u044C").onClick(() => this.plugin.createAll()));
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0432\u0441\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B").setDesc("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u043D\u043E\u0432\u0443\u044E \u0440\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0443/\u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0443 \u043A\u043E \u0432\u0441\u0435\u043C. \u0420\u0443\u0447\u043D\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0441\u043F\u0438\u0441\u043A\u0430 \u0431\u0443\u0434\u0443\u0442 \u0441\u0431\u0440\u043E\u0448\u0435\u043D\u044B (\u0442\u0435\u043A\u0441\u0442 \u0432\u043D\u0435 \u0441\u043F\u0438\u0441\u043A\u0430 \u043D\u0435 \u0442\u0440\u043E\u0433\u0430\u0435\u0442\u0441\u044F).").addButton(
+    new import_obsidian13.Setting(containerEl).setName("\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u044F").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0432\u043E \u0432\u0441\u0435\u0445 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0445 \u043F\u0430\u043F\u043A\u0430\u0445").addButton((b) => b.setButtonText("\u0421\u043E\u0437\u0434\u0430\u0442\u044C").onClick(() => this.plugin.createAll()));
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0432\u0441\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B").setDesc("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u043D\u043E\u0432\u0443\u044E \u0440\u0430\u0441\u043A\u043B\u0430\u0434\u043A\u0443/\u0441\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u043A\u0443 \u043A\u043E \u0432\u0441\u0435\u043C. \u0420\u0443\u0447\u043D\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0441\u043F\u0438\u0441\u043A\u0430 \u0431\u0443\u0434\u0443\u0442 \u0441\u0431\u0440\u043E\u0448\u0435\u043D\u044B (\u0442\u0435\u043A\u0441\u0442 \u0432\u043D\u0435 \u0441\u043F\u0438\u0441\u043A\u0430 \u043D\u0435 \u0442\u0440\u043E\u0433\u0430\u0435\u0442\u0441\u044F).").addButton(
       (b) => b.setButtonText("\u041F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0438\u0442\u044C").setWarning().onClick(async () => {
         await this.plugin.updateAll(true);
       })
@@ -7999,24 +9041,24 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
   displayModules(containerEl) {
     const s = this.plugin.settings;
     const changed = () => this.plugin.onModulesChanged();
-    new import_obsidian12.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u043C\u043E\u0434\u0443\u043B\u0438").setHeading();
+    new import_obsidian13.Setting(containerEl).setName("\u0413\u0440\u0430\u0444: \u043C\u043E\u0434\u0443\u043B\u0438").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "\u041C\u043E\u0434\u0443\u043B\u044C \u2014 \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u043A\u0440\u0443\u0433 \u0433\u0440\u0443\u043F\u043F\u044B \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u043F\u0430\u043F\u043A\u0438 \u0438\u043B\u0438 \u0442\u0435\u0433\u0430): \u0433\u0440\u0430\u043D\u0438\u0446\u0430 \u0441\u0432\u043E\u0435\u0433\u043E \u0446\u0432\u0435\u0442\u0430, \u043A\u043E\u0442\u043E\u0440\u0430\u044F \u0440\u0430\u0441\u0442\u0451\u0442 \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u0447\u0438\u0441\u043B\u043E\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0438 \u0443\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0438\u0445 \u0432\u043D\u0443\u0442\u0440\u0438. \u0411\u044B\u0441\u0442\u0440\u043E \u0441\u043E\u0437\u0434\u0430\u0442\u044C: \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u043B\u0438\u043A \u043F\u043E \u043F\u0430\u043F\u043A\u0435 \u2192 \xAB\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0435\u043C \u0433\u0440\u0430\u0444\u0430\xBB."
     });
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0438").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u0438").addToggle(
       (t) => t.setValue(s.modulesEnabled).onChange(async (v) => {
         s.modulesEnabled = v;
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430 \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u0424\u043E\u0440\u043C\u0430 \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addDropdown(
       (d) => d.addOptions({ cloud: "\u041E\u0431\u043B\u0430\u043A\u043E \u2014 \u043F\u043E \u0444\u043E\u0440\u043C\u0435 \u0433\u0440\u0443\u043F\u043F\u044B", circle: "\u041A\u0440\u0443\u0433" }).setValue(s.moduleShape).onChange(async (v) => {
         s.moduleShape = v;
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041B\u0438\u043D\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u041B\u0438\u043D\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E").addDropdown(
       (d) => d.addOptions(LINE_STYLES).setValue(s.moduleLine).onChange(async (v) => {
         s.moduleLine = v;
         await changed();
@@ -8027,19 +9069,19 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041F\u043E\u044F\u0432\u043B\u0435\u043D\u0438\u0435 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc("\u041A\u0430\u043A \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u0437\u043D\u0438\u043A\u0430\u0435\u0442 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043C\u043E\u0434\u0443\u043B\u044F.").addDropdown(
+    new import_obsidian13.Setting(containerEl).setName("\u041F\u043E\u044F\u0432\u043B\u0435\u043D\u0438\u0435 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc("\u041A\u0430\u043A \u0431\u0430\u0440\u044C\u0435\u0440 \u0432\u043E\u0437\u043D\u0438\u043A\u0430\u0435\u0442 \u043F\u0440\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u0438 \u0433\u0440\u0430\u0444\u0430 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043C\u043E\u0434\u0443\u043B\u044F.").addDropdown(
       (d) => d.addOptions({ bubble: "\u041F\u0443\u0437\u044B\u0440\u044C \u2014 \u043D\u0430\u0434\u0443\u0432\u0430\u0435\u0442\u0441\u044F \u0438 \u043A\u043E\u043B\u044B\u0448\u0435\u0442\u0441\u044F", draw: "\u0417\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u043F\u043E \u043A\u0440\u0443\u0433\u0443", none: "\u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438" }).setValue(s.moduleIntro).onChange(async (v) => {
         s.moduleIntro = v;
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0420\u0430\u0437\u043C\u0435\u0440 \u0431\u0430\u0440\u044C\u0435\u0440\u0430").setDesc("\u041C\u043D\u043E\u0436\u0438\u0442\u0435\u043B\u044C: \u0431\u0430\u0440\u044C\u0435\u0440 \u0440\u0430\u0441\u0442\u0451\u0442 \u0441 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u221An), \u044D\u0442\u043E \u2014 \u043E\u0431\u0449\u0438\u0439 \u043C\u0430\u0441\u0448\u0442\u0430\u0431.").addSlider(
+    new import_obsidian13.Setting(containerEl).setName("\u0420\u0430\u0437\u043C\u0435\u0440 \u0431\u0430\u0440\u044C\u0435\u0440\u0430").setDesc("\u041C\u043D\u043E\u0436\u0438\u0442\u0435\u043B\u044C: \u0431\u0430\u0440\u044C\u0435\u0440 \u0440\u0430\u0441\u0442\u0451\u0442 \u0441 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E\u043C \u0437\u0430\u043C\u0435\u0442\u043E\u043A (\u221An), \u044D\u0442\u043E \u2014 \u043E\u0431\u0449\u0438\u0439 \u043C\u0430\u0441\u0448\u0442\u0430\u0431.").addSlider(
       (sl) => sl.setLimits(0.5, 2.5, 0.1).setValue(s.moduleSize).setDynamicTooltip().onChange(async (v) => {
         s.moduleSize = v;
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u041C\u043E\u0434\u0443\u043B\u0438-\u043F\u0443\u0437\u044B\u0440\u0438 (\u044D\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u043E)").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u041C\u043E\u0434\u0443\u043B\u0438-\u043F\u0443\u0437\u044B\u0440\u0438 (\u044D\u043A\u0441\u043F\u0435\u0440\u0438\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u043E)").setDesc(
       "\u041C\u043E\u0434\u0443\u043B\u044C \u2014 \u043F\u0443\u0437\u044B\u0440\u044C \u0441\u0432\u043E\u0435\u0433\u043E \u0440\u0430\u0437\u043C\u0435\u0440\u0430 (\u043F\u043E \u0447\u0438\u0441\u043B\u0443 \u0437\u0430\u043C\u0435\u0442\u043E\u043A): \u0435\u0433\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043F\u043B\u0430\u0432\u0430\u044E\u0442 \u0432\u043D\u0443\u0442\u0440\u0438 \u0438 \u043E\u0442\u0441\u043A\u0430\u043A\u0438\u0432\u0430\u044E\u0442 \u043E\u0442 \u0441\u0442\u0435\u043D\u043A\u0438, \u043F\u0443\u0437\u044B\u0440\u0438 \u0441\u0442\u0430\u043B\u043A\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0438 \u0440\u0430\u0441\u0442\u0430\u043B\u043A\u0438\u0432\u0430\u044E\u0442 \u0434\u0440\u0443\u0433 \u0434\u0440\u0443\u0433\u0430, \u043D\u0435 \u043D\u0430\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u044F\u0441\u044C \u0438 \u043D\u0435 \u0441\u0436\u0438\u043C\u0430\u044F\u0441\u044C. \u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u0432\u043D\u0435 \u043C\u043E\u0434\u0443\u043B\u0435\u0439 \u0436\u0438\u0432\u0443\u0442 \u043E\u0431\u044B\u0447\u043D\u043E\u0439 \u0444\u0438\u0437\u0438\u043A\u043E\u0439 \u0433\u0440\u0430\u0444\u0430."
     ).addToggle(
       (t) => t.setValue(s.moduleBubbles).onChange(async (v) => {
@@ -8049,14 +9091,14 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
       })
     );
     if (s.moduleBubbles) {
-      new import_obsidian12.Setting(containerEl).setName("\u041F\u043B\u0430\u0432\u0430\u043D\u0438\u0435 \u0437\u0430\u043C\u0435\u0442\u043E\u043A").setDesc("\u041D\u0430\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u0440\u0435\u0439\u0444\u0443\u044E\u0442 \u0432\u043D\u0443\u0442\u0440\u0438 \u043F\u0443\u0437\u044B\u0440\u044F. 0 \u2014 \u0443\u0441\u043F\u043E\u043A\u0430\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0438 \u0437\u0430\u043C\u0438\u0440\u0430\u044E\u0442 (\u043C\u0435\u043D\u044C\u0448\u0435 \u043D\u0430\u0433\u0440\u0443\u0437\u043A\u0430, \u043E\u0441\u043E\u0431\u0435\u043D\u043D\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435).").addSlider(
+      new import_obsidian13.Setting(containerEl).setName("\u041F\u043B\u0430\u0432\u0430\u043D\u0438\u0435 \u0437\u0430\u043C\u0435\u0442\u043E\u043A").setDesc("\u041D\u0430\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u0440\u0435\u0439\u0444\u0443\u044E\u0442 \u0432\u043D\u0443\u0442\u0440\u0438 \u043F\u0443\u0437\u044B\u0440\u044F. 0 \u2014 \u0443\u0441\u043F\u043E\u043A\u0430\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0438 \u0437\u0430\u043C\u0438\u0440\u0430\u044E\u0442 (\u043C\u0435\u043D\u044C\u0448\u0435 \u043D\u0430\u0433\u0440\u0443\u0437\u043A\u0430, \u043E\u0441\u043E\u0431\u0435\u043D\u043D\u043E \u043D\u0430 \u0442\u0435\u043B\u0435\u0444\u043E\u043D\u0435).").addSlider(
         (sl) => sl.setLimits(0, 1, 0.05).setValue(s.moduleFloat).setDynamicTooltip().onChange(async (v) => {
           s.moduleFloat = v;
           await changed();
         })
       );
     }
-    new import_obsidian12.Setting(containerEl).setName("\u041E\u0442\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u043C\u0435\u0441\u0442\u043E \u0434\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u041E\u0442\u0434\u0435\u043B\u044C\u043D\u043E\u0435 \u043C\u0435\u0441\u0442\u043E \u0434\u043B\u044F \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043C\u043E\u0434\u0443\u043B\u044F").setDesc(
       "\u041C\u043E\u0434\u0443\u043B\u0438 \u043D\u0435 \u0437\u0430\u0445\u043E\u0434\u044F\u0442 \u0434\u0440\u0443\u0433 \u0432 \u0434\u0440\u0443\u0433\u0430: \u0438\u0445 \u0440\u0430\u0437\u0434\u0432\u0438\u0433\u0430\u0435\u0442, \u043F\u043E\u043A\u0430 \u0431\u0430\u0440\u044C\u0435\u0440\u044B \u043D\u0435 \u043F\u0435\u0440\u0435\u0441\u0442\u0430\u043D\u0443\u0442 \u043F\u0435\u0440\u0435\u0441\u0435\u043A\u0430\u0442\u044C\u0441\u044F (\u0441\u0442\u043E\u044F\u0442\u044C \u0432\u043F\u043B\u043E\u0442\u043D\u0443\u044E \u043C\u043E\u0436\u043D\u043E). \u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0432\u0445\u043E\u0434\u0438\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0432 \u043E\u0434\u0438\u043D \u043C\u043E\u0434\u0443\u043B\u044C \u2014 \u0441\u0430\u043C\u044B\u0439 \u043A\u043E\u043D\u043A\u0440\u0435\u0442\u043D\u044B\u0439 (\u043F\u043E\u0434\u043F\u0430\u043F\u043A\u0430 \u0432\u0430\u0436\u043D\u0435\u0435 \u043F\u0430\u043F\u043A\u0438, \u0442\u0435\u0433 \u0432\u0430\u0436\u043D\u0435\u0435 \u043F\u0430\u043F\u043A\u0438). \u0427\u0443\u0436\u0438\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0432\u044B\u0442\u0430\u043B\u043A\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0437\u0430 \u0431\u0430\u0440\u044C\u0435\u0440."
     ).addToggle(
       (t) => t.setValue(s.moduleSeparate).onChange(async (v) => {
@@ -8069,7 +9111,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0422\u0432\u0451\u0440\u0434\u044B\u0435 \u0431\u0430\u0440\u044C\u0435\u0440\u044B").setDesc(
+    new import_obsidian13.Setting(containerEl).setName("\u0422\u0432\u0451\u0440\u0434\u044B\u0435 \u0431\u0430\u0440\u044C\u0435\u0440\u044B").setDesc(
       "\u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043C\u043E\u0434\u0443\u043B\u044F \u043D\u0435 \u043C\u043E\u0433\u0443\u0442 \u0432\u044B\u0439\u0442\u0438 \u0437\u0430 \u0435\u0433\u043E \u0431\u0430\u0440\u044C\u0435\u0440, \u0430 \u0447\u0443\u0436\u0438\u0435 \u2014 \u0437\u0430\u0439\u0442\u0438 \u0432\u043D\u0443\u0442\u0440\u044C: \u0438\u0445 \u0441\u0442\u0430\u0432\u0438\u0442 \u043D\u0430 \u043A\u0440\u0430\u0439 \u0438 \u043E\u0442\u043F\u0443\u0441\u043A\u0430\u0435\u0442, \u0442\u0430\u043A \u0447\u0442\u043E \u043E\u043D\u0438 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u044E\u0442 \u043F\u043B\u0430\u0432\u0430\u0442\u044C. \u041C\u043E\u0434\u0443\u043B\u0438 \u0443\u043F\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u0434\u0440\u0443\u0433 \u0432 \u0434\u0440\u0443\u0433\u0430 \u0438 \u043E\u0442\u0442\u0430\u043B\u043A\u0438\u0432\u0430\u044E\u0442\u0441\u044F."
     ).addToggle(
       (t) => t.setValue(s.moduleSolid).onChange(async (v) => {
@@ -8077,7 +9119,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await changed();
       })
     );
-    new import_obsidian12.Setting(containerEl).setName("\u0417\u0430\u043B\u0438\u0432\u043A\u0430, \u043F\u043E\u0434\u043F\u0438\u0441\u0438, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addToggle(
+    new import_obsidian13.Setting(containerEl).setName("\u0417\u0430\u043B\u0438\u0432\u043A\u0430, \u043F\u043E\u0434\u043F\u0438\u0441\u0438, \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u044B").addToggle(
       (t) => t.setTooltip("\u041F\u043E\u043B\u0443\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u0430\u044F \u0437\u0430\u043B\u0438\u0432\u043A\u0430").setValue(s.moduleFill).onChange(async (v) => {
         s.moduleFill = v;
         await changed();
@@ -8093,13 +9135,13 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         await changed();
       })
     );
-    const folders = this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian13.TFolder && !f.isRoot()).map((f) => f.path).sort((a, b) => a.localeCompare(b));
+    const folders = this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian14.TFolder && !f.isRoot()).map((f) => f.path).sort((a, b) => a.localeCompare(b));
     const lineOptions = { default: `\u041F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E (${LINE_STYLES[s.moduleLine]})` };
     for (const [k, v] of Object.entries(LINE_STYLES)) lineOptions[k] = v;
     s.modules.forEach((m, i) => {
       const box = containerEl.createDiv({ cls: "fh-module-box" });
       box.style.setProperty("--fh-module-color", m.color);
-      new import_obsidian12.Setting(box).setName(`\u041C\u043E\u0434\u0443\u043B\u044C ${i + 1}`).addText(
+      new import_obsidian13.Setting(box).setName(`\u041C\u043E\u0434\u0443\u043B\u044C ${i + 1}`).addText(
         (t) => t.setPlaceholder("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435").setValue(m.name).onChange(async (v) => {
           m.name = v;
           await changed();
@@ -8124,7 +9166,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         if (below.has(o.id)) continue;
         parentOptions[o.id] = `${"\u203A ".repeat(mods.depth(o.id))}${o.name || "\u0411\u0435\u0437 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F"}`;
       }
-      new import_obsidian12.Setting(box).setName("\u0412\u043D\u0443\u0442\u0440\u0438 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc(
+      new import_obsidian13.Setting(box).setName("\u0412\u043D\u0443\u0442\u0440\u0438 \u043C\u043E\u0434\u0443\u043B\u044F").setDesc(
         m.parent && mods.parentOf(m.id) ? "\u041F\u043E\u0434\u043C\u043E\u0434\u0443\u043B\u044C: \u043B\u0435\u0436\u0438\u0442 \u0432\u043D\u0443\u0442\u0440\u0438 \u0431\u0430\u0440\u044C\u0435\u0440\u0430 \u0440\u043E\u0434\u0438\u0442\u0435\u043B\u044F \u0438 \u0431\u0435\u0440\u0451\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0433\u043E \u0437\u0430\u043C\u0435\u0442\u043A\u0438 (\u0433\u043B\u0430\u0432\u0430, \u0442\u0435\u043C\u0430)." : "\u0421\u0434\u0435\u043B\u0430\u0442\u044C \u043F\u043E\u0434\u043C\u043E\u0434\u0443\u043B\u0435\u043C: \u043E\u043D \u0440\u0430\u0437\u0434\u0435\u043B\u0438\u0442 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u043C\u043E\u0434\u0443\u043B\u044C \u043D\u0430 \u0447\u0430\u0441\u0442\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0435\u0433\u043E \u0431\u0430\u0440\u044C\u0435\u0440\u0430."
       ).addDropdown(
         (d) => d.addOptions(parentOptions).setValue(m.parent && parentOptions[m.parent] ? m.parent : "").onChange(async (v) => {
@@ -8134,7 +9176,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
           this.display();
         })
       );
-      const member = new import_obsidian12.Setting(box).setName("\u0421\u043E\u0441\u0442\u0430\u0432").addDropdown(
+      const member = new import_obsidian13.Setting(box).setName("\u0421\u043E\u0441\u0442\u0430\u0432").addDropdown(
         (d) => d.addOptions({ folder: "\u041F\u0430\u043F\u043A\u0430", tag: "\u0422\u0435\u0433" }).setValue(m.kind).onChange(async (v) => {
           m.kind = v;
           m.value = "";
@@ -8161,7 +9203,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
           })
         );
       }
-      new import_obsidian12.Setting(box).setName("\u0413\u0440\u0430\u043D\u0438\u0446\u0430 \u0438 \u0442\u043E\u0447\u043A\u0438").addDropdown(
+      new import_obsidian13.Setting(box).setName("\u0413\u0440\u0430\u043D\u0438\u0446\u0430 \u0438 \u0442\u043E\u0447\u043A\u0438").addDropdown(
         (d) => d.addOptions(lineOptions).setValue(m.line).onChange(async (v) => {
           m.line = v;
           await changed();
@@ -8173,7 +9215,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
         })
       );
     });
-    new import_obsidian12.Setting(containerEl).addButton(
+    new import_obsidian13.Setting(containerEl).addButton(
       (b) => b.setButtonText("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0434\u0443\u043B\u044C").setCta().onClick(async () => {
         s.modules.push({
           id: newModuleId(),
@@ -8193,7 +9235,7 @@ var FolderHubSettingTab = class extends import_obsidian12.PluginSettingTab {
 
 // src/main.ts
 var INDEX_KEY = "folder-index";
-var FolderHubPlugin = class extends import_obsidian14.Plugin {
+var FolderHubPlugin = class extends import_obsidian15.Plugin {
   constructor() {
     super(...arguments);
     this.wordStats = {};
@@ -8254,6 +9296,16 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       callback: () => new AddWorkoutModal(this).open()
     });
     this.addCommand({
+      id: "add-weight",
+      name: "\u0412\u0435\u0441: \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441 \u0442\u0435\u043B\u0430",
+      callback: () => new WeightModal(this, this.workouts.weight()?.current).open()
+    });
+    this.addCommand({
+      id: "add-meal",
+      name: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435: \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043F\u0440\u0438\u0451\u043C \u043F\u0438\u0449\u0438",
+      callback: () => new MealModal(this).open()
+    });
+    this.addCommand({
       id: "open-owner-terminal",
       name: "\u0412\u043B\u0430\u0434\u0435\u043B\u0435\u0446: \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D",
       callback: () => this.profile.openFullscreen()
@@ -8302,7 +9354,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       callback: async () => {
         this.settings.modulesEnabled = !this.settings.modulesEnabled;
         await this.saveSettings();
-        new import_obsidian14.Notice(`\u041C\u043E\u0434\u0443\u043B\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 ${this.settings.modulesEnabled ? "\u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B" : "\u0441\u043A\u0440\u044B\u0442\u044B"}`);
+        new import_obsidian15.Notice(`\u041C\u043E\u0434\u0443\u043B\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 ${this.settings.modulesEnabled ? "\u043F\u043E\u043A\u0430\u0437\u0430\u043D\u044B" : "\u0441\u043A\u0440\u044B\u0442\u044B"}`);
       }
     });
     this.addCommand({
@@ -8311,7 +9363,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       callback: () => {
         const report = [...this.graphFx.diagnose(), "", ...this.graphTree.diagnose()].join("\n");
         void navigator.clipboard?.writeText(report).catch(() => void 0);
-        new import_obsidian14.Notice(report + "\n\n(\u041E\u0442\u0447\u0451\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D \u2014 \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435.)", 3e4);
+        new import_obsidian15.Notice(report + "\n\n(\u041E\u0442\u0447\u0451\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D \u2014 \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435.)", 3e4);
       }
     });
     this.addCommand({
@@ -8325,7 +9377,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       callback: async () => {
         this.settings.skillTreeEnabled = !this.settings.skillTreeEnabled;
         await this.saveSettings();
-        new import_obsidian14.Notice(`\u0414\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 ${this.settings.skillTreeEnabled ? "\u0432\u043A\u043B\u044E\u0447\u0435\u043D\u043E" : "\u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E"}`);
+        new import_obsidian15.Notice(`\u0414\u0435\u0440\u0435\u0432\u043E \u043F\u0440\u043E\u043A\u0430\u0447\u043A\u0438 \u0432 \u0433\u0440\u0430\u0444\u0435 ${this.settings.skillTreeEnabled ? "\u0432\u043A\u043B\u044E\u0447\u0435\u043D\u043E" : "\u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E"}`);
       }
     });
     this.addCommand({
@@ -8367,7 +9419,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       name: "\u041F\u0430\u043F\u043A\u0438: \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0441\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B",
       callback: async () => {
         const n = await this.updateAll(false);
-        new import_obsidian14.Notice(`ObsOrg: \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${n}`);
+        new import_obsidian15.Notice(`ObsOrg: \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${n}`);
       }
     });
     this.addCommand({
@@ -8375,16 +9427,16 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       name: "\u041F\u0430\u043F\u043A\u0438: \u043F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0432\u0441\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0435 \u0444\u0430\u0439\u043B\u044B \u0437\u0430\u043D\u043E\u0432\u043E (\u0441\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438 \u0432\u043D\u0443\u0442\u0440\u0438 \u0431\u043B\u043E\u043A\u0430)",
       callback: async () => {
         const n = await this.updateAll(true);
-        new import_obsidian14.Notice(`ObsOrg: \u043F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0435\u043D\u043E \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${n}`);
+        new import_obsidian15.Notice(`ObsOrg: \u043F\u0435\u0440\u0435\u0441\u0442\u0440\u043E\u0435\u043D\u043E \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${n}`);
       }
     });
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
-        if (file instanceof import_obsidian14.TFile) {
+        if (file instanceof import_obsidian15.TFile) {
           this.fileMenuForNote(menu, file);
           return;
         }
-        if (!(file instanceof import_obsidian14.TFolder) || file.isRoot()) return;
+        if (!(file instanceof import_obsidian15.TFolder) || file.isRoot()) return;
         const index = this.findIndex(file);
         if (index) {
           menu.addItem(
@@ -8398,7 +9450,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
             (i) => i.setTitle("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438").setIcon("star").onClick(() => this.createIndex(file, true))
           );
         }
-        if (file.children.some((c) => c instanceof import_obsidian14.TFile && c.extension === "md")) {
+        if (file.children.some((c) => c instanceof import_obsidian15.TFile && c.extension === "md")) {
           menu.addItem(
             (i) => i.setTitle("\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B\u2026").setIcon("list-checks").onClick(() => new ChooseIndexModal(this, file).open())
           );
@@ -8507,7 +9559,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
   }
   calendarSignature() {
     const s = this.settings;
-    return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar]);
+    return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar, s.healthEnabled]);
   }
   // ------------------------------------------------------------ modules
   /** Call after editing modules: refreshes membership, colours and the graph overlay. */
@@ -8525,11 +9577,11 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     if (on) {
       const m = this.modules.addFolderModule(folder, parentId);
       const parent = this.modules.parentOf(m.id);
-      new import_obsidian14.Notice(parent ? `\u041F\u043E\u0434\u043C\u043E\u0434\u0443\u043B\u044C \xAB${m.name}\xBB \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u043C\u043E\u0434\u0443\u043B\u044C \xAB${parent.name}\xBB` : `\u041C\u043E\u0434\u0443\u043B\u044C \xAB${m.name}\xBB \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u0433\u0440\u0430\u0444`);
+      new import_obsidian15.Notice(parent ? `\u041F\u043E\u0434\u043C\u043E\u0434\u0443\u043B\u044C \xAB${m.name}\xBB \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u043C\u043E\u0434\u0443\u043B\u044C \xAB${parent.name}\xBB` : `\u041C\u043E\u0434\u0443\u043B\u044C \xAB${m.name}\xBB \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D \u0432 \u0433\u0440\u0430\u0444`);
     } else {
       const m = this.modules.findFolderModule(folder);
       if (m) this.modules.remove(m.id);
-      new import_obsidian14.Notice(`\u041C\u043E\u0434\u0443\u043B\u044C \xAB${folder.name}\xBB \u0443\u0431\u0440\u0430\u043D \u0438\u0437 \u0433\u0440\u0430\u0444\u0430`);
+      new import_obsidian15.Notice(`\u041C\u043E\u0434\u0443\u043B\u044C \xAB${folder.name}\xBB \u0443\u0431\u0440\u0430\u043D \u0438\u0437 \u0433\u0440\u0430\u0444\u0430`);
     }
     await this.onModulesChanged();
   }
@@ -8576,7 +9628,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       views.forEach((v) => v.celebrate());
       this.ascii.celebrate();
       this.survivor.onGoal();
-      new import_obsidian14.Notice(`\u{1F389} \u0426\u0435\u043B\u044C \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430: ${after.toLocaleString()} ${pluralRu(after, ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}!`);
+      new import_obsidian15.Notice(`\u{1F389} \u0426\u0435\u043B\u044C \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430: ${after.toLocaleString()} ${pluralRu(after, ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"])}!`);
     }
   }
   updateStatusBar(pulse = false) {
@@ -8589,7 +9641,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     const goal = this.settings.dailyGoal;
     el.setText(goal > 0 ? `\u270D ${added.toLocaleString()} / ${goal.toLocaleString()}` : `\u270D ${added.toLocaleString()}`);
     el.toggleClass("is-done", goal > 0 && added >= goal);
-    (0, import_obsidian14.setTooltip)(el, "\u0421\u043B\u043E\u0432 \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041D\u0430\u0436\u043C\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C.", { placement: "top" });
+    (0, import_obsidian15.setTooltip)(el, "\u0421\u043B\u043E\u0432 \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041D\u0430\u0436\u043C\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C.", { placement: "top" });
     if (pulse && this.settings.animations) {
       el.removeClass("fh-pulse");
       void el.offsetWidth;
@@ -8604,10 +9656,10 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
   }
   // ---------------------------------------------------------------- events
   onCreate(file) {
-    if (file instanceof import_obsidian14.TFolder && this.settings.autoCreate && !this.isExcluded(file)) {
+    if (file instanceof import_obsidian15.TFolder && this.settings.autoCreate && !this.isExcluded(file)) {
       window.setTimeout(() => {
         const folder = this.app.vault.getAbstractFileByPath(file.path);
-        if (folder instanceof import_obsidian14.TFolder && !this.findIndex(folder)) {
+        if (folder instanceof import_obsidian15.TFolder && !this.findIndex(folder)) {
           void this.createIndex(folder, false);
         }
       }, 800);
@@ -8619,7 +9671,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     this.refreshHighlight();
   }
   onRename(file, oldPath) {
-    if (file instanceof import_obsidian14.TFolder && this.settings.renameWithFolder) {
+    if (file instanceof import_obsidian15.TFolder && this.settings.renameWithFolder) {
       const oldName = baseName(oldPath);
       if (oldName !== file.name) {
         window.setTimeout(() => void this.renameIndexWithFolder(file, oldName), 150);
@@ -8632,12 +9684,12 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     this.refreshHighlight();
   }
   async renameIndexWithFolder(folder, oldFolderName) {
-    if (!(this.app.vault.getAbstractFileByPath(folder.path) instanceof import_obsidian14.TFolder)) return;
+    if (!(this.app.vault.getAbstractFileByPath(folder.path) instanceof import_obsidian15.TFolder)) return;
     const oldIndex = this.app.vault.getAbstractFileByPath(
-      (0, import_obsidian14.normalizePath)(`${folder.path}/${this.indexNameFor(oldFolderName)}.md`)
+      (0, import_obsidian15.normalizePath)(`${folder.path}/${this.indexNameFor(oldFolderName)}.md`)
     );
     const newPath = this.expectedIndexPath(folder);
-    if (!(oldIndex instanceof import_obsidian14.TFile) || oldIndex.path === newPath) return;
+    if (!(oldIndex instanceof import_obsidian15.TFile) || oldIndex.path === newPath) return;
     if (this.app.vault.getAbstractFileByPath(newPath)) return;
     try {
       await this.app.fileManager.renameFile(oldIndex, newPath);
@@ -8661,7 +9713,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       paths.sort((a, b) => b.split("/").length - a.split("/").length);
       for (const p2 of paths) {
         const folder = this.app.vault.getAbstractFileByPath(p2);
-        if (folder instanceof import_obsidian14.TFolder) this.enqueue(() => this.updateFolder(folder, false));
+        if (folder instanceof import_obsidian15.TFolder) this.enqueue(() => this.updateFolder(folder, false));
       }
     }, 400);
   }
@@ -8679,7 +9731,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     return name || folderName;
   }
   expectedIndexPath(folder) {
-    return (0, import_obsidian14.normalizePath)(`${folder.path}/${this.indexNameFor(folder.name)}.md`);
+    return (0, import_obsidian15.normalizePath)(`${folder.path}/${this.indexNameFor(folder.name)}.md`);
   }
   /**
    * The folder's index note. An explicit choice wins (frontmatter
@@ -8693,7 +9745,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     if (cached !== void 0) {
       if (cached === null) return null;
       const f = this.app.vault.getAbstractFileByPath(cached);
-      if (f instanceof import_obsidian14.TFile && f.parent === folder) return f;
+      if (f instanceof import_obsidian15.TFile && f.parent === folder) return f;
     }
     const found = this.computeIndex(folder);
     this.indexCache.set(folder.path, found?.path ?? null);
@@ -8704,17 +9756,17 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     const override = this.indexOverride.get(folder.path);
     if (override) {
       const f = this.app.vault.getAbstractFileByPath(override);
-      if (f instanceof import_obsidian14.TFile && f.parent === folder && flag(f) !== false) return f;
+      if (f instanceof import_obsidian15.TFile && f.parent === folder && flag(f) !== false) return f;
       this.indexOverride.delete(folder.path);
     }
     const expected = this.expectedIndexPath(folder);
     const flagged = [];
     for (const child of folder.children) {
-      if (child instanceof import_obsidian14.TFile && child.extension === "md" && flag(child) === true) flagged.push(child);
+      if (child instanceof import_obsidian15.TFile && child.extension === "md" && flag(child) === true) flagged.push(child);
     }
     if (flagged.length) return flagged.find((f) => f.path === expected) ?? flagged[0];
     const byName = this.app.vault.getAbstractFileByPath(expected);
-    if (byName instanceof import_obsidian14.TFile && flag(byName) !== false) return byName;
+    if (byName instanceof import_obsidian15.TFile && flag(byName) !== false) return byName;
     return null;
   }
   invalidateIndexCache() {
@@ -8726,7 +9778,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     if (!folder || folder.isRoot() || file.extension !== "md") return;
     const old = this.findIndex(folder);
     if (old === file) {
-      new import_obsidian14.Notice(`\xAB${file.basename}\xBB \u0443\u0436\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB`);
+      new import_obsidian15.Notice(`\xAB${file.basename}\xBB \u0443\u0436\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB`);
       return;
     }
     this.indexOverride.set(folder.path, file.path);
@@ -8737,7 +9789,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     await this.enqueue(() => this.updateFolder(folder, false));
     this.scheduleAncestors(parentPath(folder.path));
     this.afterIndexChange();
-    new import_obsidian14.Notice(`\u0413\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB: ${file.basename}`);
+    new import_obsidian15.Notice(`\u0413\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB: ${file.basename}`);
   }
   /** Stops `file` from being an index note (its list is removed, the rest of the note stays). */
   async unsetIndex(file) {
@@ -8748,7 +9800,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     this.invalidateIndexCache();
     this.scheduleAncestors(parentPath(folder.path));
     this.afterIndexChange();
-    new import_obsidian14.Notice(`\xAB${file.basename}\xBB \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB`);
+    new import_obsidian15.Notice(`\xAB${file.basename}\xBB \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0433\u043B\u0430\u0432\u043D\u044B\u0439 \u0444\u0430\u0439\u043B \u043F\u0430\u043F\u043A\u0438 \xAB${folder.name}\xBB`);
   }
   async demoteIndex(file) {
     const tag = this.settings.tag.replace(/^#/, "").trim();
@@ -8790,11 +9842,11 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
   }
   isExcluded(folder) {
     if (folder.isRoot()) return true;
-    const list = this.settings.excludedFolders.split("\n").map((s) => (0, import_obsidian14.normalizePath)(s.trim())).filter((s) => s && s !== "/");
+    const list = this.settings.excludedFolders.split("\n").map((s) => (0, import_obsidian15.normalizePath)(s.trim())).filter((s) => s && s !== "/");
     return list.some((p) => folder.path === p || folder.path.startsWith(p + "/"));
   }
   allFolders() {
-    return this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian14.TFolder && !f.isRoot());
+    return this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian15.TFolder && !f.isRoot());
   }
   // -------------------------------------------------------- index content
   fileAllowed(file) {
@@ -8806,11 +9858,11 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     const files = /* @__PURE__ */ new Map();
     const walk = (dir) => {
       for (const child of dir.children) {
-        if (child instanceof import_obsidian14.TFile) {
+        if (child instanceof import_obsidian15.TFile) {
           if (child === index) continue;
           if (dir !== folder && this.findIndex(dir) === child) continue;
           if (this.fileAllowed(child)) files.set(child.path, { file: child, sub: false });
-        } else if (child instanceof import_obsidian14.TFolder) {
+        } else if (child instanceof import_obsidian15.TFolder) {
           if (this.isExcluded(child)) continue;
           const sub = this.findIndex(child);
           if (sub && this.settings.linkSubfolderIndexes) {
@@ -8842,7 +9894,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       columns: this.settings.columns,
       tableHeaders: this.settings.tableHeaders,
       itemTemplate: this.settings.itemTemplate,
-      formatDate: (ms) => (0, import_obsidian14.moment)(ms).format(fmt3)
+      formatDate: (ms) => (0, import_obsidian15.moment)(ms).format(fmt3)
     };
   }
   computeBody(index, items, content, force) {
@@ -8860,7 +9912,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
   }
   /** Rewrites the managed block of the folder's index note. Returns true if it changed. */
   async updateFolder(folder, force) {
-    if (!(this.app.vault.getAbstractFileByPath(folder.path) instanceof import_obsidian14.TFolder)) return false;
+    if (!(this.app.vault.getAbstractFileByPath(folder.path) instanceof import_obsidian15.TFolder)) return false;
     if (this.isExcluded(folder)) return false;
     const index = this.findIndex(folder);
     if (!index) return false;
@@ -8897,16 +9949,16 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
           {
             folder: folder.name,
             tag: this.settings.tag.replace(/^#/, "").trim(),
-            date: (0, import_obsidian14.moment)().format(this.settings.dateFormat || "YYYY-MM-DD")
+            date: (0, import_obsidian15.moment)().format(this.settings.dateFormat || "YYYY-MM-DD")
           },
           buildBlock([])
         );
         index = await this.app.vault.create(path, content);
       } catch (e) {
         const existing = this.app.vault.getAbstractFileByPath(path);
-        if (!(existing instanceof import_obsidian14.TFile)) {
+        if (!(existing instanceof import_obsidian15.TFile)) {
           console.error("ObsOrg: failed to create index", e);
-          new import_obsidian14.Notice(`ObsOrg: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0437\u0434\u0430\u0442\u044C ${path}`);
+          new import_obsidian15.Notice(`ObsOrg: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0437\u0434\u0430\u0442\u044C ${path}`);
           return null;
         }
         index = existing;
@@ -8946,7 +9998,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
       if (this.isExcluded(folder) || this.findIndex(folder)) continue;
       if (await this.createIndex(folder, false)) created++;
     }
-    new import_obsidian14.Notice(`ObsOrg: \u0441\u043E\u0437\u0434\u0430\u043D\u043E \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${created}`);
+    new import_obsidian15.Notice(`ObsOrg: \u0441\u043E\u0437\u0434\u0430\u043D\u043E \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u043E\u0432 \u2014 ${created}`);
   }
   // ------------------------------------------------------------ highlight
   refreshHighlight() {
@@ -8990,7 +10042,7 @@ var FolderHubPlugin = class extends import_obsidian14.Plugin {
     await this.graphTree.syncColorGroups(true, true);
   }
 };
-var ChooseIndexModal = class extends import_obsidian14.FuzzySuggestModal {
+var ChooseIndexModal = class extends import_obsidian15.FuzzySuggestModal {
   constructor(plugin, folder) {
     super(plugin.app);
     this.plugin = plugin;
@@ -8999,7 +10051,7 @@ var ChooseIndexModal = class extends import_obsidian14.FuzzySuggestModal {
   }
   getItems() {
     const current = this.plugin.findIndex(this.folder);
-    return this.folder.children.filter((c) => c instanceof import_obsidian14.TFile && c.extension === "md").sort((a, b) => a === current ? -1 : b === current ? 1 : a.basename.localeCompare(b.basename));
+    return this.folder.children.filter((c) => c instanceof import_obsidian15.TFile && c.extension === "md").sort((a, b) => a === current ? -1 : b === current ? 1 : a.basename.localeCompare(b.basename));
   }
   getItemText(file) {
     return file === this.plugin.findIndex(this.folder) ? `\u2605 ${file.basename} (\u0441\u0435\u0439\u0447\u0430\u0441 \u0433\u043B\u0430\u0432\u043D\u044B\u0439)` : file.basename;

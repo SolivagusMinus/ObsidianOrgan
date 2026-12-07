@@ -1106,3 +1106,97 @@
 	.fh-term-ex-row { grid-template-columns: minmax(0, 1fr) auto auto; }
 	.fh-term-ex-row .fh-term-dim { display: none; }
 }
+
+/* ---- Statistics tabs, body weight, food ------------------------- */
+
+.fh-seg {
+	display: flex; gap: 2px; padding: 3px; border-radius: 10px;
+	background: var(--background-secondary); border: 1px solid var(--background-modifier-border);
+}
+.fh-seg-btn {
+	flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0;
+	height: auto; padding: 5px 6px; border: 0; border-radius: 7px; box-shadow: none;
+	background: transparent; color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap;
+	transition: background 0.2s ease, color 0.2s ease;
+}
+.fh-seg-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.fh-seg-btn.is-active { background: var(--background-primary); color: var(--text-normal); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.fh-seg-icon { line-height: 0; }
+.fh-seg-icon svg { width: 14px; height: 14px; }
+.fh-seg-small { flex: 0 0 auto; padding: 2px; }
+.fh-seg-small .fh-seg-btn { padding: 2px 8px; font-size: var(--font-ui-smaller); }
+.fh-cal-stats { display: flex; flex-direction: column; gap: 12px; }
+.fh-stats > .fh-seg { margin-bottom: 0; }
+
+.fh-body-icon svg { width: 18px; height: 18px; color: var(--fh-fire); }
+.fh-body-btns { display: flex; gap: 6px; }
+.fh-body-empty { margin-top: 8px; }
+.fh-body-big { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-top: 6px; animation: fh-pop 0.5s var(--fh-ease) both; }
+.fh-body-num { font-size: 2.6em; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.fh-body-unit { color: var(--text-muted); font-size: 1.1em; }
+.fh-body-when { text-align: center; }
+.fh-body-phrase { text-align: center; font-size: var(--font-ui-small); margin: 8px auto 2px; max-width: 34em; line-height: 1.35; animation: fh-card-in 0.5s var(--fh-ease) 0.2s both; }
+.fh-body-delta { font-size: 1.15em; }
+.fh-stats-tile.is-good .fh-stats-num { color: var(--color-green, #44b36a); }
+.fh-stats-tile.is-bad .fh-stats-num { color: var(--color-red, #e05252); }
+.fh-body-goal { margin-top: 10px; font-size: var(--font-ui-smaller); }
+.fh-body-goal-bar { height: 8px; border-radius: 999px; background: var(--background-modifier-border); overflow: hidden; margin-top: 4px; }
+.fh-body-goal-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--fh-fire) 55%, transparent), var(--fh-fire)); transition: width 1s var(--fh-ease); }
+.fh-body-d { font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; color: var(--text-muted); }
+.fh-body-d.is-good { color: var(--color-green, #44b36a); }
+.fh-body-d.is-bad { color: var(--color-red, #e05252); }
+
+.fh-body-chart { margin-top: 8px; }
+.fh-wchart, .fh-kchart { width: 100%; height: auto; display: block; overflow: visible; }
+.fh-wchart-grid { stroke: var(--background-modifier-border); stroke-width: 0.6; }
+.fh-wchart-label { fill: var(--text-faint); font-size: 8px; font-family: var(--font-interface, inherit); }
+.fh-wchart-label.is-goal { fill: var(--color-green, #44b36a); }
+.fh-wchart-goal { stroke: var(--color-green, #44b36a); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.8; }
+.fh-wchart-area { fill: color-mix(in srgb, var(--fh-fire) 16%, transparent); }
+.fh-wchart-line { fill: none; stroke: var(--fh-fire); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fh-wchart-dot { fill: var(--background-secondary); stroke: var(--fh-fire); stroke-width: 1.4; }
+.fh-wchart-dot.is-last { fill: var(--fh-fire); animation: fh-pr-glow 2s ease-in-out infinite; }
+.fh-wchart.is-anim .fh-wchart-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fh-draw 1.2s var(--fh-ease) 0.15s forwards; }
+.fh-wchart.is-anim .fh-wchart-area { animation: fh-card-in 0.8s ease 0.6s both; }
+.fh-wchart.is-anim .fh-wchart-dot { animation: fh-pop 0.3s var(--fh-ease) both; animation-delay: calc(0.3s + var(--i, 0) * 25ms); transform-box: fill-box; transform-origin: center; }
+@keyframes fh-draw { to { stroke-dashoffset: 0; } }
+
+.fh-macros { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.fh-macro { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: var(--font-ui-small); animation: fh-card-in 0.4s var(--fh-ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.fh-macro-label { color: var(--text-muted); }
+.fh-macro-bar { height: 9px; border-radius: 999px; background: var(--background-modifier-border); overflow: hidden; }
+.fh-macro-fill { height: 100%; border-radius: inherit; background: var(--fh-macro, var(--interactive-accent)); transition: width 0.9s var(--fh-ease); }
+.fh-macro-val { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--font-ui-smaller); }
+.fh-macro.is-kcal { --fh-macro: var(--fh-fire); }
+.fh-macro.is-protein { --fh-macro: var(--color-red, #e05252); }
+.fh-macro.is-fat { --fh-macro: var(--color-yellow, #e0c341); }
+.fh-macro.is-carbs { --fh-macro: var(--color-purple, #a882ff); }
+.fh-macro.is-water { --fh-macro: var(--color-blue, #4e9be0); }
+.fh-macro.is-done .fh-macro-val { color: var(--color-green, #44b36a); }
+.fh-macro.is-over .fh-macro-val { color: var(--color-red, #e05252); font-weight: 600; }
+.fh-macro.is-over .fh-macro-fill { animation: fh-over 1.4s ease-in-out infinite; }
+@keyframes fh-over { 50% { opacity: 0.55; } }
+.fh-meal-what { flex: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fh-kchart rect { transform-box: fill-box; transform-origin: 50% 100%; animation: fh-grow 0.5s var(--fh-ease) both; animation-delay: calc(var(--i, 0) * 30ms); cursor: pointer; }
+.fh-kchart rect.is-ok { fill: var(--color-green, #44b36a); }
+.fh-kchart rect.is-under { fill: color-mix(in srgb, var(--fh-fire) 60%, transparent); }
+.fh-kchart rect.is-over { fill: var(--color-red, #e05252); }
+.fh-kchart rect.is-empty { fill: var(--background-modifier-border); }
+.fh-kchart rect:hover { opacity: 0.8; }
+.fh-diet-tiles { margin-top: 0; }
+.fh-diet-streak { grid-column: 1 / -1; margin-top: 0; }
+.fh-wo-field.is-half { grid-column: span 2; }
+
+/* The detailed owl: 72 columns of tiny characters, sized to the card. */
+.fh-ascii[data-scene="owl"] .fh-ascii-scene,
+.fh-term .fh-term-ascii[data-scene="owl"] .fh-ascii-scene {
+	font-size: min(9px, calc(100cqi / 43.5));
+	line-height: 1;
+	letter-spacing: 0;
+	font-variant-ligatures: none;
+	text-shadow: 0 0 2px color-mix(in srgb, var(--fh-ascii-color) 40%, transparent);
+}
+.fh-ascii[data-scene="owl"].is-celebrating .fh-ascii-scene { color: var(--color-yellow, var(--fh-ascii-color)); }
+.fh-body-hero > .fh-row-between { flex-wrap: wrap; row-gap: 6px; }
+.fh-body-btns .fh-stats-add { white-space: nowrap; }

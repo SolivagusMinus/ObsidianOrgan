@@ -95,6 +95,16 @@ export interface FolderHubSettings {
 	workoutGood: string;
 	workoutLazy: string;
 
+	// Body weight & food (from daily notes)
+	healthEnabled: boolean;
+	dietHeading: string;
+	/** Target body weight, kg (0 = none). */
+	weightGoal: number;
+	/** Daily goals (0 = none): kcal, protein g, water l. */
+	calorieGoal: number;
+	proteinGoal: number;
+	waterGoal: number;
+
 	// Graph effects
 	fxEnabled: boolean;
 	fxColor: string;
@@ -212,6 +222,13 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	workoutCalendar: true,
 	workoutGood: "",
 	workoutLazy: "",
+
+	healthEnabled: true,
+	dietHeading: "Питание",
+	weightGoal: 0,
+	calorieGoal: 0,
+	proteinGoal: 0,
+	waterGoal: 0,
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -729,6 +746,48 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				});
 		phrases("Свои фразы: костёр горит", "По одной на строку, добавляются к встроенным (в духе Готики). Подстановки: {n} — серия, {дней} — «дня/дней», {w} — тренировок за неделю.", "workoutGood", "Спящий не пройдёт!");
 		phrases("Свои фразы: разленился", "По одной на строку. {i} — сколько дней без тренировки, {дней} — склонение.", "workoutLazy", "Белиар уже здесь… {i} {дней} без тренировки.");
+
+		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Вес тела и питание").setHeading();
+
+		new Setting(containerEl)
+			.setName("Считать вес и питание из заметок дня")
+			.setDesc("«Вес тела: 72,4» где угодно в заметке дня; под заголовком «## Питание» — приёмы пищи («- Обед: гречка · 650 ккал · Б 45 Ж 15 У 70»), «- Вода: 1,5 л», «Калории: 1900». Статистика — во вкладках «Вес» и «Питание».")
+			.addToggle((t) =>
+				t.setValue(s.healthEnabled).onChange(async (v) => {
+					s.healthEnabled = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Заголовок раздела питания")
+			.setDesc("Под ним считаются приёмы пищи и БЖУ; сюда же кнопки дописывают еду и вес. Заголовки «Еда», «Диета», «Рацион» тоже подходят.")
+			.addText((t) =>
+				t.setPlaceholder("Питание").setValue(s.dietHeading).onChange(async (v) => {
+					s.dietHeading = v.trim() || "Питание";
+					await save();
+				}),
+			);
+
+		const goal = (name: string, desc: string, key: "weightGoal" | "calorieGoal" | "proteinGoal" | "waterGoal", ph: string) =>
+			new Setting(containerEl)
+				.setName(name)
+				.setDesc(desc)
+				.addText((t) => {
+					t.inputEl.type = "number";
+					t.setPlaceholder(ph)
+						.setValue(s[key] ? String(s[key]) : "")
+						.onChange(async (v) => {
+							const n = parseFloat(v.replace(",", "."));
+							s[key] = Number.isFinite(n) && n > 0 ? n : 0;
+							await save();
+						});
+				});
+		goal("Цель по весу, кг", "Пусто — без цели. Ниже стартового веса — худеем, выше — набираем.", "weightGoal", "70");
+		goal("Калории в день", "Норма для графика и подсказок (±10 % — в норме).", "calorieGoal", "2200");
+		goal("Белок в день, г", "", "proteinGoal", "120");
+		goal("Вода в день, л", "", "waterGoal", "2");
 
 		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Граф: дерево прокачки").setHeading();

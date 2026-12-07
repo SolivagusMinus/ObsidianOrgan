@@ -3,7 +3,7 @@
 
 import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
 import type FolderHubPlugin from "./main";
-import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, sceneFrame } from "./ascii";
+import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, owlFrame, owlMotivation, sceneFrame } from "./ascii";
 import { todayKey } from "./tracker";
 import { computeStreak, idleDays } from "./words";
 
@@ -127,8 +127,14 @@ export class AsciiPlayer {
 		if (advance && anim) this.tick++;
 
 		let frame: string;
+		const kind = src ? null : this.kind(st);
 		const fireworks = this.fw >= 0;
-		if (fireworks) {
+		if (fireworks && kind === "owl") {
+			// The owl celebrates in its own (larger) scene, so the card keeps its size.
+			frame = owlFrame(st, anim ? this.tick : 0, this.fw);
+			if (advance) this.fw++;
+			if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
+		} else if (fireworks) {
 			frame = fireworkFrame(this.fw, src ? "РЕКОРД!" : undefined);
 			if (advance) this.fw++;
 			if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
@@ -139,12 +145,13 @@ export class AsciiPlayer {
 			this.pre.textContent = frame;
 			this.lastFrame = frame;
 		}
-		this.el.dataset.scene = fireworks ? "fireworks" : src ? src.name : this.kind(st);
+		this.el.dataset.scene = fireworks && kind !== "owl" ? "fireworks" : src ? src.name : kind!;
+		this.el.toggleClass("is-celebrating", fireworks);
 
 		// The line: picked by state, changes every PHRASE_MS or on click, typed out.
 		// Only a new sentence is typed out; new numbers in the same one just appear.
 		const seed = Math.floor(Date.now() / PHRASE_MS) + this.clickSeed;
-		const phrase = src ? src.phrase(seed) : motivation(st, seed);
+		const phrase = src ? src.phrase(seed) : kind === "owl" ? owlMotivation(st, seed) : motivation(st, seed);
 		if (phrase !== this.phrase) {
 			const retype = anim && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
 			this.typed = retype ? 0 : phrase.length;

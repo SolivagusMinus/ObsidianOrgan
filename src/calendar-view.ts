@@ -3,7 +3,11 @@ import type FolderHubPlugin from "./main";
 import { findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer } from "./ascii-view";
-import { renderDayWorkouts, renderTrainCard, summarize } from "./workout-view";
+import { StatsPanel, renderDayWorkouts, renderTrainCard, summarize } from "./workout-view";
+import { renderDayHealth } from "./health-view";
+
+/** Which tab the calendar panel shows (kept while Obsidian runs). */
+let calendarTab: "cal" | "stats" = "cal";
 import { addDays, computeStreak, heatLevel, pluralRu, toKey } from "./words";
 
 export const VIEW_TYPE_CALENDAR = "folder-hub-calendar";
@@ -36,6 +40,7 @@ export class CalendarView extends ItemView {
 	private branchesEl: HTMLElement | null = null;
 	private cells = new Map<string, HTMLElement>();
 	private trainEl: HTMLElement | null = null;
+	private stats: StatsPanel | null = null;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: FolderHubPlugin) {
 		super(leaf);
@@ -86,6 +91,10 @@ export class CalendarView extends ItemView {
 		this.registerEvent(this.app.vault.on("rename", refreshMonth));
 		// Workouts written in daily notes: campfire card, marks in the grid, the day card.
 		const off = this.plugin.workouts.onChange(() => {
+			if (calendarTab === "stats") {
+				this.stats?.render();
+				return;
+			}
 			if (this.trainEl?.isConnected) renderTrainCard(this.trainEl, this.plugin);
 			refreshMonth();
 			this.renderDetails(false);
@@ -104,6 +113,28 @@ export class CalendarView extends ItemView {
 		root.empty();
 		root.addClass("fh-cal");
 		root.toggleClass("fh-no-anim", !this.animated);
+
+		// Tabs: the calendar itself and the same statistics as the "Статистика" view.
+		this.stats = null;
+		const p = this.plugin;
+		if (p.settings.workoutsEnabled || p.settings.healthEnabled) {
+			const tabs = root.createDiv({ cls: "fh-seg fh-cal-tabs" });
+			for (const [id, label, icon] of [["cal", "Календарь", "calendar-days"], ["stats", "Статистика", "bar-chart-3"]] as const) {
+				const b = tabs.createEl("button", { cls: "fh-seg-btn" + (calendarTab === id ? " is-active" : "") });
+				setIcon(b.createSpan({ cls: "fh-seg-icon" }), icon);
+				b.createSpan({ text: label });
+				b.addEventListener("click", () => {
+					if (calendarTab === id) return;
+					calendarTab = id;
+					this.render();
+				});
+			}
+			if (calendarTab === "stats") {
+				this.stats = new StatsPanel(p, root.createDiv({ cls: "fh-cal-stats" }), "calendar");
+				this.stats.render();
+				return;
+			}
+		} else calendarTab = "cal";
 
 		this.renderToday(root.createDiv({ cls: "fh-card fh-today" }));
 		// A little ASCII scene that cheers you on (players clean up when the card is gone).
@@ -162,6 +193,7 @@ export class CalendarView extends ItemView {
 
 	/** Updates the ring, number and meta in place (called on every save). */
 	updateToday(added = this.plugin.tracker.today().added, goal = this.plugin.settings.dailyGoal) {
+		if (this.stats) return; // the statistics tab is showing
 		if (!this.numEl) return;
 		const day = this.plugin.tracker.today();
 		const progress = goal > 0 ? Math.min(1, added / goal) : added > 0 ? 1 : 0;
@@ -198,6 +230,7 @@ export class CalendarView extends ItemView {
 	}
 
 	celebrate() {
+		if (this.stats) return; // the statistics tab is showing
 		if (!this.ringWrap) return;
 		this.ringWrap.removeClass("is-celebrating");
 		void this.ringWrap.offsetWidth; // restart the animation
@@ -236,6 +269,7 @@ export class CalendarView extends ItemView {
 
 	/** Single-series bar chart of the last 7 days, with a goal reference line. */
 	private renderWeek(initial: boolean) {
+		if (this.stats) return; // the statistics tab is showing
 		const goal = this.plugin.settings.dailyGoal;
 		const today = todayKey();
 		const keys = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
@@ -280,6 +314,7 @@ export class CalendarView extends ItemView {
 
 	/** Top-level branches with their level and XP bar. */
 	renderBranches(initial = false) {
+		if (this.stats) return; // the statistics tab is showing
 		const el = this.branchesEl;
 		if (!el) return;
 		const list = this.plugin.settings.branchLevels ? this.plugin.levels.topBranches().slice(0, 10) : [];
@@ -345,6 +380,7 @@ export class CalendarView extends ItemView {
 	}
 
 	private renderMonth(dir: "left" | "right" | "none") {
+		if (this.stats) return; // the statistics tab is showing
 		if (!this.gridWrap) return;
 		const title = this.contentEl.querySelector(".fh-month-title");
 		const label = this.month.format("MMMM YYYY");
@@ -428,6 +464,7 @@ export class CalendarView extends ItemView {
 	}
 
 	private renderDetails(animate = true) {
+		if (this.stats) return; // the statistics tab is showing
 		const el = this.detailsEl;
 		if (!el) return;
 		const key = this.selected;
@@ -450,6 +487,7 @@ export class CalendarView extends ItemView {
 		if (stat.removed) line.createSpan({ cls: "fh-muted", text: ` · ${stat.removed.toLocaleString()} удалено` });
 
 		renderDayWorkouts(el, this.plugin, key);
+		renderDayHealth(el, this.plugin, key);
 
 		const btn = el.createEl("button", { cls: "mod-cta fh-daily-btn" });
 		setIcon(btn.createSpan(), daily ? "file-text" : "file-plus");

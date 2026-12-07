@@ -14,7 +14,7 @@ import {
 	sortItems,
 } from "../src/render";
 
-import { FIREWORK_FRAMES, H, SceneKind, W, WriteState, autoScene, fireworkFrame, motivation, progressOf, sceneFrame } from "../src/ascii";
+import { FIREWORK_FRAMES, H, OWL_COLS, OWL_ROWS, SceneKind, W, WriteState, autoScene, fireworkFrame, motivation, owlFrame, owlMotivation, progressOf, sceneFrame } from "../src/ascii";
 import { parseScene, sameTemplate } from "../src/ascii-view";
 import { idleDays } from "../src/words";
 const item = (name: string, extra: Partial<Item> = {}): Item => ({
@@ -493,18 +493,22 @@ test("profile: options in the block and byte formatting", () => {
 // ------------------------------------------------------------ ASCII scenes
 
 const ws = (o: Partial<WriteState> = {}): WriteState => ({ today: 0, goal: 500, streak: 0, idleDays: 0, hour: 14, ...o });
-const sizeOk = (frame: string) => {
+const sizeOk = (frame: string, w = W, h = H) => {
 	const rows = frame.split("\n");
-	assert.equal(rows.length, H);
-	for (const r of rows) assert.equal([...r].length, W, JSON.stringify(r));
+	assert.equal(rows.length, h);
+	for (const r of rows) assert.equal([...r].length, w, JSON.stringify(r));
 };
 
 test("ascii: every frame of every scene has the same size", () => {
 	const states = [ws(), ws({ today: 120 }), ws({ today: 499, typing: true }), ws({ today: 500 }), ws({ today: 2000, streak: 40 }), ws({ goal: 0, today: 3 }), ws({ streak: 9 })];
 	for (const kind of ["owl", "plant", "fire"] as SceneKind[]) {
-		for (const st of states) for (let t = 0; t < 40; t++) sizeOk(sceneFrame(kind, st, t));
+		const [w, h] = kind === "owl" ? [OWL_COLS, OWL_ROWS] : [W, H];
+		for (const st of states) for (let t = 0; t < 40; t++) sizeOk(sceneFrame(kind, st, t), w, h);
 	}
-	for (let t = 0; t < FIREWORK_FRAMES; t++) sizeOk(fireworkFrame(t));
+	for (let t = 0; t < FIREWORK_FRAMES; t++) {
+		sizeOk(fireworkFrame(t));
+		sizeOk(owlFrame(ws({ today: 500 }), t, t), OWL_COLS, OWL_ROWS);
+	}
 });
 
 test("ascii: frames animate and are deterministic", () => {
@@ -517,10 +521,15 @@ test("ascii: frames animate and are deterministic", () => {
 });
 
 test("ascii: scenes reflect progress", () => {
-	assert.match(sceneFrame("owl", ws(), 0), /0%/);
-	assert.match(sceneFrame("owl", ws({ today: 200 }), 0), /40%/);
-	assert.match(sceneFrame("owl", ws({ today: 600 }), 0), /100%/);
-	assert.match(sceneFrame("owl", ws(), 0), /\(-,-\)/, "asleep before the first word");
+	// The owl: the moon and the scroll change with progress; it dozes after days of silence.
+	const ink = (f: string) => [...f].filter((c) => c !== " ").length;
+	assert.notEqual(sceneFrame("owl", ws({ today: 0 }), 1), sceneFrame("owl", ws({ today: 250 }), 1));
+	assert.ok(ink(sceneFrame("owl", ws({ today: 500 }), 1)) > ink(sceneFrame("owl", ws({ today: 50 }), 1)), "fuller moon at the goal");
+	assert.notEqual(sceneFrame("owl", ws({ idleDays: 3 }), 2), sceneFrame("owl", ws({ today: 10 }), 2), "sleeping owl looks different");
+	for (let s = 0; s < 6; s++) for (const st of [ws(), ws({ streak: 3 }), ws({ idleDays: 5 }), ws({ today: 100 }), ws({ today: 300 }), ws({ today: 600 }), ws({ today: 1200 }), ws({ goal: 0, today: 5 })]) {
+		const line = owlMotivation(st, s);
+		assert.ok(line.length > 10 && !/undefined|NaN/.test(line), line);
+	}
 	assert.match(sceneFrame("plant", ws({ today: 500 }), 0), /@/, "blooms at the goal");
 	assert.doesNotMatch(sceneFrame("plant", ws({ today: 100 }), 0), /@/);
 	// The fire grows with the streak.
@@ -864,4 +873,69 @@ test("workouts: formatting amounts and terminal bars", () => {
 	assert.equal(WO.formatSets([15, 15, 15], "reps"), "3×15");
 	assert.equal(WO.formatSets([10, 8, 6], "reps", 20), "10+8+6 · 20 кг");
 	assert.equal(blockBars([0, 1, 2, 4]), "·▂▄█");
+});
+
+// ------------------------------------------------------------- weight & food
+import * as HE from "../src/health";
+
+test("health: weight, meals, macros, water, totals", () => {
+	const note = [
+		"# День", "Вес тела: 72,4",
+		"## Тренировка", "- Отжимания: 3x15", "- Вес: 3x10",
+		"## Питание",
+		"- Завтрак: овсянка · 350 ккал · Б 12 Ж 8 У 55",
+		"- Обед: гречка с курицей, 650 ккал, белки 45",
+		"- [ ] Ужин: салат 300 ккал",
+		"- Вода: 1.5 л", "- Вода: 2 стакана",
+		"## Мысли", "у меня 5 идей, Б 10", "Съел пиццу 800 ккал",
+	].join("\n");
+	const h = HE.parseHealth(note);
+	assert.equal(h.weight, 72.4);
+	assert.equal(h.kcal, 1800);
+	assert.equal(h.protein, 57);
+	assert.equal(h.water, 2);
+	assert.deepEqual(h.meals.map((m) => [m.name, m.kcal]), [["Завтрак", 350], ["Обед", 650]]);
+	// Body records never become exercises.
+	assert.deepEqual(WO.parseWorkouts(note).map((e) => e.key), ["отжимания"]);
+	// A day total wins over the sum; БЖУ in one line.
+	const t = HE.parseHealth("Калории: 1900\nБЖУ: 120/60/200\n## Еда\n- Обед: 650 ккал\n- Вода: 500 мл");
+	assert.deepEqual([t.kcal, t.protein, t.fat, t.carbs, t.water], [1900, 120, 60, 200, 0.5]);
+	assert.equal(HE.parseHealth("Вес: 250000").weight, undefined);
+	assert.ok(HE.emptyDay(HE.parseHealth("# Просто текст\nВстреча: 15 минут")));
+});
+
+test("health: writing weight and meals", () => {
+	const ins = WO.insertWorkoutLine;
+	assert.equal(HE.setWeightLine("# x\nВес тела: 72,4\nтекст", "Питание", 71.9, ins), "# x\nВес тела: 71,9\nтекст");
+	assert.equal(HE.setWeightLine("# x", "Питание", 71.95, ins), "# x\n\n## Питание\n- Вес тела: 72 кг\n");
+	const meal = HE.formatMeal("Обед", "гречка", 650, 45, 15, 70);
+	assert.equal(meal, "- Обед: гречка · 650 ккал · Б 45 Ж 15 У 70");
+	const back = HE.parseHealth(`## Питание\n${meal}`);
+	assert.deepEqual([back.kcal, back.protein, back.fat, back.carbs], [650, 45, 15, 70]);
+});
+
+test("health: weight and diet statistics", () => {
+	const day = (o: Partial<HE.DayHealth>): HE.DayHealth => ({ meals: [], ...o });
+	const log: HE.HealthLog = {
+		"2026-11-01": day({ weight: 80 }),
+		"2026-11-20": day({ weight: 78.5 }),
+		"2026-11-30": day({ weight: 77.9, kcal: 2500 }),
+		"2026-12-06": day({ kcal: 2050, water: 2 }),
+		"2026-12-07": day({ weight: 77.1, kcal: 1900, water: 1, meals: [{ name: "Обед", text: "", line: 0 }] }),
+	};
+	const w = HE.weightStats(log, "2026-12-07", 75)!;
+	assert.equal(w.current, 77.1);
+	assert.equal(w.change7, -0.8);
+	assert.equal(w.change30, -2.9);
+	assert.equal(w.toGoal, 2.1);
+	assert.ok(Math.abs(w.progress! - 0.58) < 0.01);
+	assert.equal(HE.weightStats({}, "2026-12-07"), null);
+	const d = HE.dietStats(log, "2026-12-07", { kcal: 2000, protein: 120, water: 2 });
+	assert.equal(d.days.length, 14);
+	assert.equal(d.logged7, 2);
+	assert.equal(d.onGoal7, 2);
+	assert.equal(d.avgKcal, 1975);
+	assert.equal(d.streak, 2);
+	assert.equal(HE.formatDelta(-0.8), "−0,8 кг");
+	for (let s = 0; s < 8; s++) assert.ok(!/undefined|NaN|\{/.test(HE.bodyPhrase(w, d, s)));
 });

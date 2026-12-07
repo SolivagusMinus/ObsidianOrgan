@@ -822,3 +822,112 @@
 .fh-term .fh-term-ascii[data-scene="fireworks"] .fh-ascii-scene { color: var(--t); }
 
 .fh-reduce-motion .fh-ascii-cursor { animation: none !important; }
+
+/* ---- Resident (terminal tab ЖИЛЕЦ) ------------------------------- */
+
+.fh-life { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(200px, 1fr); gap: 14px 18px; }
+.fh-life-main { container-type: inline-size; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fh-life-room {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border: 0;
+	color: var(--t);
+	font-family: inherit;
+	/* 46 columns always fit the column. */
+	font-size: min(1em, 3.5cqi);
+	line-height: 1.12;
+	white-space: pre;
+	overflow: hidden;
+	text-shadow: 0 0 6px rgba(var(--t-rgb), 0.45);
+}
+.fh-life-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.fh-life-name { font-weight: 700; letter-spacing: 0.14em; }
+.fh-life-status { opacity: 0.85; font-style: italic; }
+.fh-life-meta { opacity: 0.6; font-size: 0.85em; letter-spacing: 0.06em; }
+.fh-life-hp { margin-top: 4px; }
+.fh-life-hp.is-low .fh-term-meter-fill { background: var(--t-bad); animation: fh-life-pulse 1.2s ease-in-out infinite; }
+@keyframes fh-life-pulse { 50% { opacity: 0.45; } }
+
+.fh-life-moodles { display: flex; flex-direction: column; gap: 4px; }
+.fh-life-moodle {
+	display: grid;
+	grid-template-columns: 1.7em 1fr auto;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 6px;
+	border: 1px solid rgba(var(--t-rgb), 0.35);
+	cursor: default;
+}
+.fh-life-moodle-icon { display: inline-flex; justify-content: center; }
+.fh-life-moodle-icon svg { width: 1.1em; height: 1.1em; }
+.fh-life-moodle-lv { letter-spacing: -0.1em; font-size: 0.85em; }
+/* Bad moodles go from the theme colour to the alarm colour with severity. */
+.fh-life-moodle.is-bad.is-l3, .fh-life-moodle.is-bad.is-l4 { color: var(--t-bad); border-color: var(--t-bad); }
+.fh-life-moodle.is-bad.is-l4 { background: rgba(255, 80, 60, 0.12); animation: fh-life-pulse 1.6s ease-in-out infinite; }
+.fh-life-moodle.is-good { border-style: dashed; }
+.fh-life-moodle.is-selected { background: rgba(var(--t-rgb), 0.15); }
+.fh-life-info { min-height: 5.5em; }
+
+.fh-life-dead { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--t-bad); color: var(--t-bad); }
+
+.fh-life-bottom { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.2fr 1.6fr; gap: 18px; }
+.fh-life-traits { display: flex; flex-wrap: wrap; gap: 5px; }
+.fh-life-trait { padding: 1px 7px; border: 1px solid rgba(var(--t-rgb), 0.6); font-size: 0.9em; }
+.fh-life-trait.is-bad { border-color: var(--t-bad); color: var(--t-bad); }
+.fh-life-skill { display: grid; grid-template-columns: 9.5em auto 1.5em; gap: 8px; align-items: center; margin-bottom: 3px; }
+.fh-life-skill-lv { text-align: right; font-weight: 700; }
+.fh-term-pip.is-next { background: linear-gradient(to top, rgba(var(--t-rgb), 0.55) var(--fill, 0%), transparent var(--fill, 0%)); }
+.fh-life-entry { display: grid; grid-template-columns: 6.2em 1fr; gap: 6px; font-size: 0.88em; margin-bottom: 2px; }
+.fh-life-entry-t { opacity: 0.55; }
+.fh-term .fh-life-leave { all: unset; cursor: pointer; margin-top: 8px; font-size: 0.8em; opacity: 0.45; text-decoration: underline dashed; }
+.fh-term .fh-life-leave:hover { opacity: 0.9; color: var(--t-bad); }
+
+/* Creation screen */
+.fh-life-create { display: flex; flex-direction: column; gap: 8px; }
+.fh-life-create-top { display: flex; gap: 16px; align-items: flex-start; }
+.fh-life-preview { margin: 0; padding: 4px 8px; background: none; border: 1px solid rgba(var(--t-rgb), 0.4); color: var(--t); font-family: inherit; line-height: 1.12; text-shadow: 0 0 6px rgba(var(--t-rgb), 0.5); }
+.fh-life-field { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.fh-term .fh-life-input {
+	all: unset;
+	min-width: 12em;
+	padding: 2px 6px;
+	border-bottom: 1px solid var(--t);
+	color: var(--t);
+	font: inherit;
+	caret-color: var(--t);
+}
+.fh-term .fh-life-input::placeholder { color: rgba(var(--t-rgb), 0.35); }
+.fh-life-points { font-weight: 700; letter-spacing: 0.1em; margin-top: 4px; }
+.fh-life-points.is-bad { color: var(--t-bad); }
+.fh-life-trait-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.fh-term .fh-life-trait-pick {
+	all: unset;
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: 1fr auto;
+	width: 100%;
+	gap: 0 8px;
+	padding: 3px 6px;
+	margin-bottom: 3px;
+	cursor: pointer;
+	color: var(--t);
+	border: 1px solid transparent;
+}
+.fh-term .fh-life-trait-pick:hover { border-color: rgba(var(--t-rgb), 0.5); }
+.fh-term .fh-life-trait-pick.is-on { background: rgba(var(--t-rgb), 0.14); border-color: rgba(var(--t-rgb), 0.8); }
+.fh-term .fh-life-trait-pick.is-bad.is-on { border-color: var(--t-bad); }
+.fh-life-trait-pick.is-bad .fh-life-trait-cost { color: var(--t-bad); }
+.fh-life-trait-desc { grid-column: 1 / -1; font-size: 0.82em; opacity: 0.6; }
+.fh-term .fh-life-go { align-self: flex-start; margin-top: 6px; }
+.fh-term .fh-life-go:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.fh-term.fh-no-anim .fh-life-moodle, .fh-term.fh-no-anim .fh-life-hp .fh-term-meter-fill,
+.fh-reduce-motion .fh-life-moodle, .fh-reduce-motion .fh-life-hp .fh-term-meter-fill { animation: none !important; }
+
+@container (max-width: 640px) {
+	.fh-life { grid-template-columns: 1fr; }
+	.fh-life-bottom { grid-template-columns: 1fr; gap: 6px; }
+	.fh-life-trait-cols { grid-template-columns: 1fr; gap: 4px; }
+	.fh-life-create-top { flex-direction: column; }
+}

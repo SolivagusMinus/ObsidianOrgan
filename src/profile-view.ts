@@ -4,14 +4,16 @@ import type { BranchStats } from "./branch-levels";
 import { Profile, VaultFacts, computeProfile, formatBytes } from "./profile";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, parseScene } from "./ascii-view";
+import { renderLife } from "./survivor-view";
 import { addDays, computeStreak, idleDays as idleDaysOf, pluralRu } from "./words";
 
 export const PROFILE_BLOCK = "obsorg-profile";
 export type ProfileTheme = "green" | "amber" | "blue" | "white";
-type Tab = "stat" | "skills" | "inv" | "quests" | "map";
+type Tab = "stat" | "life" | "skills" | "inv" | "quests" | "map";
 
 const TABS: [Tab, string][] = [
 	["stat", "СТАТ"],
+	["life", "ЖИЛЕЦ"],
 	["skills", "НАВЫКИ"],
 	["inv", "ИНВ"],
 	["quests", "КВЕСТЫ"],
@@ -109,6 +111,12 @@ class ProfileCard extends MarkdownRenderChild {
 		// One refresh at a time; a request during one runs once more afterwards.
 		if (this.busy) {
 			this.again = true;
+			return;
+		}
+		// Don't wipe a form the user is typing in (the resident's name); try again later.
+		const focused = document.activeElement;
+		if (focused instanceof HTMLInputElement && this.containerEl.contains(focused)) {
+			window.setTimeout(() => void this.update(), 3000);
 			return;
 		}
 		this.busy = true;
@@ -235,6 +243,7 @@ class ProfileCard extends MarkdownRenderChild {
 
 	private renderTab(body: HTMLElement, tab: Tab, d: ProfileData, name: string) {
 		if (tab === "stat") this.renderStat(body, d, name);
+		else if (tab === "life") renderLife(body, this.manager.plugin.survivor);
 		else if (tab === "skills") this.renderSkills(body, d);
 		else if (tab === "inv") this.renderInventory(body, d);
 		else if (tab === "quests") this.renderQuests(body, d);
@@ -420,12 +429,18 @@ class TerminalModal extends Modal {
 		this.contentEl.empty();
 		this.card = new ProfileCard(this.contentEl.createDiv({ cls: "fh-term-host" }), this.manager, this.options, () => this.close());
 		this.card.load();
-		// Keyboard: ← → (or Q/E) switch tabs, 1–5 jump to one.
-		this.scope.register([], "ArrowRight", () => (this.card?.step(1), false));
-		this.scope.register([], "ArrowLeft", () => (this.card?.step(-1), false));
-		this.scope.register([], "e", () => (this.card?.step(1), false));
-		this.scope.register([], "q", () => (this.card?.step(-1), false));
-		TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), () => (this.card?.go(tab), false)));
+		// Keyboard: ← → (or Q/E) switch tabs, 1–6 jump to one — but not while typing a name.
+		const key = (fn: () => void) => () => {
+			const a = document.activeElement;
+			if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) return true;
+			fn();
+			return false;
+		};
+		this.scope.register([], "ArrowRight", key(() => this.card?.step(1)));
+		this.scope.register([], "ArrowLeft", key(() => this.card?.step(-1)));
+		this.scope.register([], "e", key(() => this.card?.step(1)));
+		this.scope.register([], "q", key(() => this.card?.step(-1)));
+		TABS.forEach(([tab], i) => this.scope.register([], String(i + 1), key(() => this.card?.go(tab))));
 		if (this.manager.plugin.settings.ownerMonitor && Platform.isDesktopApp && this.modalEl.requestFullscreen) {
 			this.monitor = true;
 			this.modalEl.requestFullscreen().catch(() => (this.monitor = false));
@@ -671,6 +686,7 @@ export class OwnerProfile {
 			streak: computeStreak(stats, today, p.settings.dailyGoal),
 			idleDays: idleDaysOf(stats, today),
 		};
+		p.survivor.observe(facts);
 		return {
 			facts,
 			profile: computeProfile(facts),

@@ -33,7 +33,7 @@ export function progressOf(st: WriteState): number {
 }
 
 /** Small deterministic hash → 0..1 (flicker that looks random but is testable). */
-function noise(a: number, b: number, c: number): number {
+export function noise(a: number, b: number, c: number): number {
 	let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
 	h = (h ^ (h >>> 13)) * 1274126177;
 	h ^= h >>> 16;
@@ -41,18 +41,21 @@ function noise(a: number, b: number, c: number): number {
 }
 
 /** Blank canvas; put() writes text clipped to the canvas. */
-class Canvas {
-	rows: string[][] = Array.from({ length: H }, () => Array(W).fill(" "));
+export class Canvas {
+	rows: string[][];
+	constructor(readonly w = W, readonly h = H) {
+		this.rows = Array.from({ length: h }, () => Array(w).fill(" "));
+	}
 	put(x: number, y: number, s: string) {
-		if (y < 0 || y >= H) return;
+		if (y < 0 || y >= this.h) return;
 		for (let i = 0; i < s.length; i++) {
 			const cx = x + i;
-			if (cx >= 0 && cx < W && s[i] !== "\u0000") this.rows[y][cx] = s[i];
+			if (cx >= 0 && cx < this.w && s[i] !== "\u0000") this.rows[y][cx] = s[i];
 		}
 	}
 	/** Centred text on a row. */
 	center(y: number, s: string, dx = 0) {
-		this.put(Math.floor((W - s.length) / 2) + dx, y, s);
+		this.put(Math.floor((this.w - s.length) / 2) + dx, y, s);
 	}
 	toString() {
 		return this.rows.map((r) => r.join("")).join("\n");

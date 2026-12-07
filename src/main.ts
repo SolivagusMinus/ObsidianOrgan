@@ -15,6 +15,7 @@ import { CalendarView, VIEW_TYPE_CALENDAR } from "./calendar-view";
 import { BranchLevels } from "./branch-levels";
 import { OwnerProfile } from "./profile-view";
 import { AsciiScenes } from "./ascii-view";
+import { SurvivorManager } from "./survivor-view";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
@@ -53,6 +54,7 @@ export default class FolderHubPlugin extends Plugin {
 	levels = new BranchLevels(this);
 	profile = new OwnerProfile(this);
 	ascii = new AsciiScenes(this);
+	survivor = new SurvivorManager(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -76,6 +78,7 @@ export default class FolderHubPlugin extends Plugin {
 		this.modules.start();
 		this.profile.start();
 		this.ascii.start();
+		this.survivor.start();
 
 		// Index lookups are cached; any change to files or frontmatter clears the cache.
 		const clearIndex = () => this.invalidateIndexCache();
@@ -302,9 +305,10 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData };
-		const { wordStats, ...settings } = raw;
+		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown };
+		const { wordStats, survivor, ...settings } = raw;
 		this.wordStats = wordStats ?? {};
+		this.survivor.load(survivor);
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
 		// Copy nested objects so DEFAULT_SETTINGS is never mutated.
 		this.settings.branchDirections = { ...(settings.branchDirections ?? {}) };
@@ -324,8 +328,8 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	/** Settings and word statistics live together in data.json. */
-	private async persist() {
-		await this.saveData({ ...this.settings, wordStats: this.wordStats });
+	async persist() {
+		await this.saveData({ ...this.settings, wordStats: this.wordStats, survivor: this.survivor.toJSON() });
 	}
 
 	/** True when animations should be off because the OS asks for reduced motion and the user wants that respected. */
@@ -432,11 +436,13 @@ export default class FolderHubPlugin extends Plugin {
 		const views = this.calendarViews();
 		views.forEach((v) => v.updateToday());
 		this.ascii.bump(after > before);
+		this.survivor.onWords(after - before);
 
 		const goal = this.settings.dailyGoal;
 		if (goal > 0 && before < goal && after >= goal) {
 			views.forEach((v) => v.celebrate());
 			this.ascii.celebrate();
+			this.survivor.onGoal();
 			new Notice(`🎉 Цель на сегодня выполнена: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
 		}
 	}

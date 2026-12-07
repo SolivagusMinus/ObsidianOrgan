@@ -568,3 +568,162 @@ test("ascii: scene names and idle days", () => {
 	// Across the end of March (DST in many zones).
 	assert.equal(idleDays({ "2026-03-25": { added: 5, removed: 0 } }, "2026-04-02"), 8);
 });
+
+// -------------------------------------------------------------- resident
+
+import * as SV from "../src/survivor";
+
+const at = (d: number, h: number, m = 0) => new Date(2026, 2, d, h, m).getTime();
+const W0: SV.WriteInfo = { today: 0, goal: 500, streak: 0 };
+
+test("survivor: traits cost points and exclude their opposites", () => {
+	assert.equal(SV.pointsLeft([]), SV.START_POINTS);
+	assert.equal(SV.pointsLeft(["fast"]), SV.START_POINTS - 4);
+	assert.equal(SV.pointsLeft(["fast", "glutton", "coffee"]), SV.START_POINTS - 4 + 3 + 2);
+	assert.deepEqual(SV.toggleTrait(["fast"], "slow"), ["slow"]);
+	assert.deepEqual(SV.toggleTrait(["lark", "neat"], "nightowl"), ["neat", "nightowl"]);
+	assert.deepEqual(SV.toggleTrait(["neat"], "neat"), []);
+	for (const t of SV.TRAITS) if (t.excl) assert.equal(SV.traitDef(t.excl)?.excl, t.id, `${t.id} ↔ ${t.excl}`);
+});
+
+test("survivor: skill levels", () => {
+	assert.equal(SV.skillLevel(0), 0);
+	assert.equal(SV.skillLevel(99), 0);
+	assert.equal(SV.skillLevel(100), 1);
+	assert.equal(SV.skillLevel(300), 2);
+	assert.equal(SV.skillLevel(1e9), SV.MAX_SKILL);
+	assert.ok(Math.abs(SV.skillProgress(200) - 0.5) < 1e-9);
+});
+
+test("survivor: hunger grows with time, words feed, the goal fills him up", () => {
+	const s = SV.createSurvivor("Тест", [], false, at(2, 10));
+	SV.advance(s, at(2, 22));
+	assert.ok(s.needs.hunger > 50, `hunger ${s.needs.hunger}`);
+	const before = s.needs.hunger;
+	SV.eat(s, 250, 500, at(2, 22));
+	assert.ok(Math.abs(before - s.needs.hunger - 40) < 1, "half the goal = 40 hunger");
+	SV.eat(s, 2000, 500, at(2, 22, 5));
+	assert.equal(s.needs.hunger, 0);
+	assert.ok(s.needs.stuffed > 50, "extra words become fullness");
+	assert.equal(s.eaten, 2250);
+	assert.ok(s.xp.write > 100 && s.xp.write <= 225 * 1.0001, `xp ${s.xp.write}: 1 per 10 words, less when hungry`);
+});
+
+test("survivor: sleeps at night unless you write, the hours depend on traits", () => {
+	const s = SV.createSurvivor("Тест", [], false, at(2, 20));
+	SV.advance(s, at(3, 3));
+	assert.ok(s.asleep, "asleep at 3 am");
+	SV.eat(s, 50, 500, at(3, 3));
+	assert.ok(!s.asleep, "writing wakes him");
+	SV.advance(s, at(3, 3, 20));
+	assert.ok(!s.asleep, "stays up while you write");
+	SV.advance(s, at(3, 4, 30));
+	assert.ok(s.asleep, "falls asleep half an hour after the last words");
+	const lark = SV.createSurvivor("Ж", ["lark"], false, at(2, 18));
+	SV.advance(lark, at(2, 23));
+	assert.ok(lark.asleep);
+	const owl = SV.createSurvivor("С", ["nightowl"], false, at(2, 18));
+	SV.advance(owl, at(2, 23));
+	assert.ok(!owl.asleep);
+	SV.advance(owl, at(3, 9));
+	assert.ok(owl.asleep);
+});
+
+test("survivor: catching up at once equals living minute by minute", () => {
+	const a = SV.createSurvivor("А", ["glutton"], false, at(2, 9));
+	const b = SV.createSurvivor("Б", ["glutton"], false, at(2, 9));
+	SV.advance(a, at(4, 15));
+	for (let t = at(2, 9); t <= at(4, 15); t += 7 * 60_000) SV.advance(b, t);
+	SV.advance(b, at(4, 15));
+	for (const k of Object.keys(a.needs) as (keyof SV.Needs)[]) assert.ok(Math.abs(a.needs[k] - b.needs[k]) < 1.5, `${k}: ${a.needs[k]} vs ${b.needs[k]}`);
+});
+
+test("survivor: hardcore dies after about a week of silence, normal mode hibernates and wakes up", () => {
+	const h = SV.createSurvivor("Х", [], true, at(1, 12));
+	SV.advance(h, at(1, 12) + 30 * 24 * SV.HOUR);
+	assert.ok(h.dead, "dead after a month");
+	const days = SV.daysAlive(h, 0);
+	assert.ok(days >= 5 && days <= 10, `lived ${days} days`);
+	assert.match(h.journal[0].text, /Умер от/);
+	const before = h.needs.hunger;
+	SV.eat(h, 500, 500, at(1, 12) + 31 * 24 * SV.HOUR);
+	assert.equal(h.needs.hunger, before, "the dead don't eat");
+
+	const n = SV.createSurvivor("Н", [], false, at(1, 12));
+	SV.advance(n, at(1, 12) + 30 * 24 * SV.HOUR);
+	assert.ok(!n.dead && n.hibernating);
+	assert.equal(SV.poseOf(n, at(29, 12), SV.moodles(n, at(29, 12), W0)), "hibernate");
+	SV.eat(n, 100, 500, at(1, 12) + 30 * 24 * SV.HOUR);
+	assert.ok(!n.hibernating && n.needs.health >= 35);
+	// Tough lives longer than fragile.
+	const life = (traits: SV.TraitId[]) => {
+		const s = SV.createSurvivor("Т", traits, true, at(1, 12));
+		SV.advance(s, at(1, 12) + 40 * 24 * SV.HOUR);
+		return s.dead!.at;
+	};
+	assert.ok(life(["tough"]) > life(["fragile"]));
+});
+
+test("survivor: moodles from the vault, the evening and coffee", () => {
+	const s = SV.createSurvivor("Т", [], false, at(2, 10));
+	s.env = { rootNotes: 12, unresolved: 0, tasksOpen: 35, orphans: 0, notes: 100 };
+	const ids = (w = W0, t = at(2, 10)) => Object.fromEntries(SV.moodles(s, t, w).map((m) => [m.id, m.level]));
+	assert.equal(ids().grime, 2);
+	assert.equal(ids().stress, 2);
+	s.traits = ["neat"];
+	assert.equal(ids().grime, 3, "a neat freak minds the mess sooner");
+	assert.equal(ids({ today: 0, goal: 500, streak: 5 }, at(2, 22)).anxiety, 3);
+	assert.equal(ids({ today: 10, goal: 500, streak: 5 }, at(2, 22)).anxiety, undefined);
+	s.traits = ["coffee"];
+	s.coffeeDay = "";
+	assert.equal(ids(W0, at(3, 10)).coffee, undefined);
+	assert.equal(ids(W0, at(3, 14)).coffee, 2);
+	SV.eat(s, 10, 500, at(3, 14));
+	assert.equal(ids(W0, at(3, 14)).coffee, undefined);
+	// Bad moodles come first.
+	const list = SV.moodles(s, at(3, 14), W0);
+	const firstGood = list.findIndex((m) => m.good);
+	assert.ok(firstGood === -1 || list.slice(firstGood).every((m) => m.good));
+});
+
+test("survivor: vault scans give XP only for what changed", () => {
+	const s = SV.createSurvivor("Т", [], false, at(2, 10));
+	const env = { rootNotes: 10, unresolved: 0, tasksOpen: 0, orphans: 0, notes: 50 };
+	SV.observe(s, env, { links: 100, organized: 40, rootNotes: 10, tags: 5 }, at(2, 10));
+	assert.deepEqual(s.xp, { write: 0, link: 0, order: 0, explore: 0 }, "the first scan is a baseline");
+	SV.observe(s, env, { links: 110, organized: 43, rootNotes: 8, tags: 6 }, at(2, 11));
+	assert.ok(s.xp.link > 0 && s.xp.order > 0 && s.xp.explore > 0);
+	const x = { ...s.xp };
+	SV.observe(s, env, { links: 90, organized: 30, rootNotes: 20, tags: 2 }, at(2, 12));
+	assert.deepEqual(s.xp, x, "losing things never costs XP");
+	SV.noteCreated(s, at(2, 13));
+	SV.noteCreated(s, at(2, 13));
+	SV.noteCreated(s, at(2, 13));
+	assert.ok(SV.moodles(s, at(2, 13), W0).some((m) => m.id === "inspired"));
+});
+
+test("survivor: room frames keep their size in every pose; saved state loads back", () => {
+	const size = (f: string) => {
+		const rows = f.split("\n");
+		assert.equal(rows.length, SV.RH);
+		for (const r of rows) assert.equal([...r].length, SV.RW, JSON.stringify(r));
+	};
+	const s = SV.createSurvivor("Очень-очень длинное имя жильца", ["coffee"], true, at(2, 10));
+	s.env = { rootNotes: 60, unresolved: 120, tasksOpen: 5, orphans: 0, notes: 5000 };
+	const w = { today: 300, goal: 500, streak: 3 };
+	for (let t = 0; t < 30; t++) size(SV.roomFrame(s, at(2, 10), t, w));
+	SV.eat(s, 100, 500, at(2, 12));
+	for (let t = 0; t < 10; t++) size(SV.roomFrame(s, at(2, 12) + 1000, t, w));
+	for (let t = 0; t < 10; t++) size(SV.roomFrame(s, at(3, 2), t, w));
+	for (let t = 0; t < 10; t++) size(SV.roomFrame(s, at(2, 22), t, { today: 0, goal: 500, streak: 4 }));
+	const back = SV.loadSurvivor(JSON.parse(JSON.stringify(s)));
+	assert.deepEqual(back, s);
+	SV.advance(s, at(2, 12) + 60 * 24 * SV.HOUR);
+	assert.ok(s.dead);
+	for (let t = 0; t < 10; t++) size(SV.roomFrame(s, at(30, 1), t, w));
+	assert.equal(SV.loadSurvivor(null), null);
+	assert.equal(SV.loadSurvivor({ name: 5 }), null);
+	const partial = SV.loadSurvivor({ name: "Старый", born: at(1, 1), traits: ["fast", "дракон"] });
+	assert.deepEqual(partial?.traits, ["fast"]);
+	assert.equal(partial?.needs.health, 100);
+});

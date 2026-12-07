@@ -2,6 +2,7 @@ import { ItemView, TFile, WorkspaceLeaf, moment, setIcon, setTooltip } from "obs
 import type FolderHubPlugin from "./main";
 import { findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
+import { AsciiPlayer } from "./ascii-view";
 import { addDays, computeStreak, heatLevel, pluralRu, toKey } from "./words";
 
 export const VIEW_TYPE_CALENDAR = "folder-hub-calendar";
@@ -96,6 +97,8 @@ export class CalendarView extends ItemView {
 		root.toggleClass("fh-no-anim", !this.animated);
 
 		this.renderToday(root.createDiv({ cls: "fh-card fh-today" }));
+		// A little ASCII scene that cheers you on (players clean up when the card is gone).
+		if (this.plugin.settings.asciiScene !== "off") new AsciiPlayer(root.createDiv({ cls: "fh-card fh-ascii-card" }), this.plugin.ascii, { key: "calendar" });
 		this.weekEl = root.createDiv({ cls: "fh-card fh-week" });
 		this.renderWeek(true);
 		this.branchesEl = root.createDiv({ cls: "fh-card fh-branches" });

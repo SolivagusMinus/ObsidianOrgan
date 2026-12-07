@@ -1,5 +1,6 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type { ProfileTheme } from "./profile-view";
+import type { SceneSetting } from "./ascii";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
 import { DIRECTIONS, TreeStyle } from "./skilltree";
@@ -79,6 +80,8 @@ export interface FolderHubSettings {
 	ownerStart: "off" | "page" | "full";
 	/** Desktop: the full-screen terminal also takes the whole monitor. */
 	ownerMonitor: boolean;
+	/** ASCII scene in the calendar and owner terminal ("off" hides the calendar card). */
+	asciiScene: SceneSetting;
 
 	// Graph effects
 	fxEnabled: boolean;
@@ -189,6 +192,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	ownerCrt: true,
 	ownerStart: "off",
 	ownerMonitor: false,
+	asciiScene: "auto",
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -579,6 +583,19 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					s.animations = v;
 					await save();
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("ASCII-сценка в календаре")
+			.setDesc("Живая картинка из символов с подбадривающей фразой. «Авто» сама выбирает по тому, как идут дела: росток — день ещё не начат, сова — пишешь, костёр — серия от трёх дней и цель выполнена. Её же можно вставить в любую заметку блоком ```obsorg-ascii```.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ auto: "Авто", owl: "Сова-писарь", plant: "Росток", fire: "Костёр серии", off: "Не показывать" })
+					.setValue(s.asciiScene)
+					.onChange(async (v) => {
+						s.asciiScene = v as SceneSetting;
+						await save();
+					}),
 			);
 
 		new Setting(containerEl)

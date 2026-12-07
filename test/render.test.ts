@@ -14,6 +14,9 @@ import {
 	sortItems,
 } from "../src/render";
 
+import { FIREWORK_FRAMES, H, SceneKind, W, WriteState, autoScene, fireworkFrame, motivation, progressOf, sceneFrame } from "../src/ascii";
+import { parseScene, sameTemplate } from "../src/ascii-view";
+import { idleDays } from "../src/words";
 const item = (name: string, extra: Partial<Item> = {}): Item => ({
 	linktext: name,
 	name,
@@ -485,4 +488,83 @@ test("profile: options in the block and byte formatting", () => {
 	assert.deepEqual(parseOptions("имя: Аня\nтема: amber\nмусор"), { имя: "Аня", тема: "amber" });
 	assert.equal(formatBytes(512), "512 Б");
 	assert.equal(formatBytes(1536).replace(/\s/g, " "), "1,5 КБ");
+});
+
+// ------------------------------------------------------------ ASCII scenes
+
+const ws = (o: Partial<WriteState> = {}): WriteState => ({ today: 0, goal: 500, streak: 0, idleDays: 0, hour: 14, ...o });
+const sizeOk = (frame: string) => {
+	const rows = frame.split("\n");
+	assert.equal(rows.length, H);
+	for (const r of rows) assert.equal([...r].length, W, JSON.stringify(r));
+};
+
+test("ascii: every frame of every scene has the same size", () => {
+	const states = [ws(), ws({ today: 120 }), ws({ today: 499, typing: true }), ws({ today: 500 }), ws({ today: 2000, streak: 40 }), ws({ goal: 0, today: 3 }), ws({ streak: 9 })];
+	for (const kind of ["owl", "plant", "fire"] as SceneKind[]) {
+		for (const st of states) for (let t = 0; t < 40; t++) sizeOk(sceneFrame(kind, st, t));
+	}
+	for (let t = 0; t < FIREWORK_FRAMES; t++) sizeOk(fireworkFrame(t));
+});
+
+test("ascii: frames animate and are deterministic", () => {
+	const st = ws({ today: 200, streak: 4 });
+	for (const kind of ["owl", "plant", "fire"] as SceneKind[]) {
+		const frames = new Set(Array.from({ length: 12 }, (_, t) => sceneFrame(kind, st, t)));
+		assert.ok(frames.size > 1, `${kind} should move`);
+		assert.equal(sceneFrame(kind, st, 7), sceneFrame(kind, st, 7));
+	}
+});
+
+test("ascii: scenes reflect progress", () => {
+	assert.match(sceneFrame("owl", ws(), 0), /0%/);
+	assert.match(sceneFrame("owl", ws({ today: 200 }), 0), /40%/);
+	assert.match(sceneFrame("owl", ws({ today: 600 }), 0), /100%/);
+	assert.match(sceneFrame("owl", ws(), 0), /\(-,-\)/, "asleep before the first word");
+	assert.match(sceneFrame("plant", ws({ today: 500 }), 0), /@/, "blooms at the goal");
+	assert.doesNotMatch(sceneFrame("plant", ws({ today: 100 }), 0), /@/);
+	// The fire grows with the streak.
+	const flame = (streak: number) => sceneFrame("fire", ws({ today: 500, streak }), 3).split("\n").filter((r) => /[()^*{}]/.test(r)).length;
+	assert.ok(flame(12) > flame(1));
+	assert.equal(progressOf(ws({ today: 250 })), 0.5);
+	assert.equal(progressOf(ws({ goal: 0, today: 1 })), 1);
+});
+
+test("ascii: auto picks a scene by how the day goes", () => {
+	assert.equal(autoScene(ws()), "plant");
+	assert.equal(autoScene(ws({ today: 10 })), "owl");
+	assert.equal(autoScene(ws({ streak: 2 })), "owl");
+	assert.equal(autoScene(ws({ today: 600, streak: 3 })), "fire");
+	assert.equal(autoScene(ws({ today: 100, streak: 5 })), "owl");
+});
+
+test("ascii: motivational lines fit the situation", () => {
+	assert.match(motivation(ws({ streak: 4 })), /4 дня/);
+	assert.match(motivation(ws({ idleDays: 5 })), /5 дней|Давно/);
+	assert.match(motivation(ws({ today: 200 }), 0), /300 слов/);
+	assert.match(motivation(ws({ today: 450 }), 0), /50 слов/);
+	assert.match(motivation(ws({ today: 1000 }), 0), /Двойная|вдвое/);
+	assert.match(motivation(ws({ today: 501 }), 0), /Цель|501|Норма/);
+	for (let seed = 0; seed < 6; seed++) assert.ok(motivation(ws({ hour: 8 }), seed).length > 5);
+});
+
+test("ascii: number changes don't re-type the line, new sentences do", () => {
+	assert.ok(sameTemplate("Осталось 120 слов.", "Осталось 81 слово."));
+	assert.ok(sameTemplate("Серия 4 дня сгорит", "Серия 11 дней сгорит"));
+	assert.ok(sameTemplate("Ещё 1\u202f200 слов", "Ещё 900 слов"));
+	assert.ok(!sameTemplate("Осталось 120 слов.", "Цель выполнена!"));
+	assert.ok(!sameTemplate("словарь 5", "словарь"));
+});
+
+test("ascii: scene names and idle days", () => {
+	assert.equal(parseScene("Костёр"), "fire");
+	assert.equal(parseScene(" сова "), "owl");
+	assert.equal(parseScene("plant"), "plant");
+	assert.equal(parseScene("авто"), "auto");
+	assert.equal(parseScene("дракон"), undefined);
+	assert.equal(idleDays({}, "2026-03-10"), Infinity);
+	assert.equal(idleDays({ "2026-03-10": { added: 5, removed: 0 } }, "2026-03-10"), 0);
+	assert.equal(idleDays({ "2026-03-07": { added: 5, removed: 0 }, "2026-03-09": { added: 0, removed: 3 } }, "2026-03-10"), 3);
+	// Across the end of March (DST in many zones).
+	assert.equal(idleDays({ "2026-03-25": { added: 5, removed: 0 } }, "2026-04-02"), 8);
 });

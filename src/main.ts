@@ -14,6 +14,7 @@ import {
 import { CalendarView, VIEW_TYPE_CALENDAR } from "./calendar-view";
 import { BranchLevels } from "./branch-levels";
 import { OwnerProfile } from "./profile-view";
+import { AsciiScenes } from "./ascii-view";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
@@ -51,6 +52,7 @@ export default class FolderHubPlugin extends Plugin {
 	private colorSyncTimer: number | null = null;
 	levels = new BranchLevels(this);
 	profile = new OwnerProfile(this);
+	ascii = new AsciiScenes(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -73,6 +75,7 @@ export default class FolderHubPlugin extends Plugin {
 		this.levels.start();
 		this.modules.start();
 		this.profile.start();
+		this.ascii.start();
 
 		// Index lookups are cached; any change to files or frontmatter clears the cache.
 		const clearIndex = () => this.invalidateIndexCache();
@@ -347,6 +350,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.lastCalendarSig = sig;
 			this.calendarViews().forEach((v) => v.render());
 		}
+		this.ascii.redraw();
 	}
 
 	private lastCalendarSig = "";
@@ -362,7 +366,7 @@ export default class FolderHubPlugin extends Plugin {
 	}
 	private calendarSignature(): string {
 		const s = this.settings;
-		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName]);
+		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene]);
 	}
 
 	// ------------------------------------------------------------ modules
@@ -427,10 +431,12 @@ export default class FolderHubPlugin extends Plugin {
 		this.profile.scheduleRefresh();
 		const views = this.calendarViews();
 		views.forEach((v) => v.updateToday());
+		this.ascii.bump(after > before);
 
 		const goal = this.settings.dailyGoal;
 		if (goal > 0 && before < goal && after >= goal) {
 			views.forEach((v) => v.celebrate());
+			this.ascii.celebrate();
 			new Notice(`🎉 Цель на сегодня выполнена: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
 		}
 	}

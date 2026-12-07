@@ -3,7 +3,8 @@ import type FolderHubPlugin from "./main";
 import type { BranchStats } from "./branch-levels";
 import { Profile, VaultFacts, computeProfile, formatBytes } from "./profile";
 import { todayKey } from "./tracker";
-import { addDays, computeStreak, pluralRu } from "./words";
+import { AsciiPlayer, parseScene } from "./ascii-view";
+import { addDays, computeStreak, idleDays as idleDaysOf, pluralRu } from "./words";
 
 export const PROFILE_BLOCK = "obsorg-profile";
 export type ProfileTheme = "green" | "amber" | "blue" | "white";
@@ -241,6 +242,7 @@ class ProfileCard extends MarkdownRenderChild {
 	}
 
 	private renderStat(body: HTMLElement, d: ProfileData, name: string) {
+		const p = this.manager.plugin;
 		const grid = body.createDiv({ cls: "fh-term-stat" });
 		const left = grid.createDiv({ cls: "fh-term-who" });
 		left.appendChild(crystal(d.profile.level.level));
@@ -253,6 +255,9 @@ class ProfileCard extends MarkdownRenderChild {
 			const chip = moods.createDiv({ cls: `fh-term-mood is-${m.tone}`, attr: { "aria-label": m.desc } });
 			setIcon(chip.createSpan({ cls: "fh-term-mood-icon" }), m.icon);
 			chip.createSpan({ text: m.name });
+		}
+		if (p.settings.asciiScene !== "off" || this.options["сцена"]) {
+			new AsciiPlayer(left, this.manager.plugin.ascii, { scene: parseScene(this.options["сцена"] ?? this.options["scene"]), cls: "fh-term-ascii", key: "terminal" });
 		}
 
 		const right = grid.createDiv({ cls: "fh-term-attrs" });
@@ -641,9 +646,6 @@ export class OwnerProfile {
 		for (let i = 0; i < 7; i++) sum7 += stats[addDays(today, -i)]?.added ?? 0;
 		let active30 = 0;
 		for (let i = 0; i < 30; i++) if ((stats[addDays(today, -i)]?.added ?? 0) > 0) active30++;
-		const written = Object.keys(stats).filter((k) => (stats[k]?.added ?? 0) > 0).sort();
-		const lastKey = written[written.length - 1];
-		const idleDays = lastKey ? Math.max(0, Math.round((window.moment(today).valueOf() - window.moment(lastKey).valueOf()) / DAY)) : Infinity;
 
 		const branches = p.levels.topBranches();
 		const facts: VaultFacts = {
@@ -667,7 +669,7 @@ export class OwnerProfile {
 			avg7: sum7 / 7,
 			activeDays30: active30,
 			streak: computeStreak(stats, today, p.settings.dailyGoal),
-			idleDays,
+			idleDays: idleDaysOf(stats, today),
 		};
 		return {
 			facts,

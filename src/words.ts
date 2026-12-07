@@ -70,3 +70,11 @@ export function pluralRu(n: number, forms: [string, string, string]): string {
 	if (b === 1) return forms[0];
 	return forms[2];
 }
+
+/** Days since words were last written (0 = today, Infinity = never). */
+export function idleDays(stats: StatsData, todayKey: string): number {
+	let last = "";
+	for (const k in stats) if ((stats[k]?.added ?? 0) > 0 && k <= todayKey && k > last) last = k;
+	if (!last) return Infinity;
+	return Math.max(0, Math.round((fromKey(todayKey).getTime() - fromKey(last).getTime()) / 86_400_000));
+}

@@ -767,3 +767,58 @@
 	.fh-term-meter { grid-template-columns: 1fr; }
 	.fh-term-meter-text { text-align: left; }
 }
+
+/* ---- ASCII scenes (calendar, terminal, ```obsorg-ascii```) -------- */
+
+.fh-ascii {
+	--fh-ascii-color: var(--fh-accent, var(--interactive-accent));
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	cursor: pointer;
+	user-select: none;
+	container-type: inline-size;
+}
+.fh-ascii-scene {
+	margin: 0;
+	padding: 0;
+	background: none;
+	border: 0;
+	font-family: var(--font-monospace, "JetBrains Mono", Consolas, monospace);
+	/* 30 columns always fit: shrink the font on narrow panels. */
+	font-size: min(13px, 5.4cqi);
+	line-height: 1.15;
+	white-space: pre;
+	color: var(--fh-ascii-color);
+	overflow: hidden;
+}
+.fh-ascii[data-scene="fireworks"] .fh-ascii-scene { color: var(--color-yellow, var(--fh-ascii-color)); }
+.fh-ascii-line {
+	min-height: 2.6em;
+	max-width: 32em;
+	text-align: center;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+	line-height: 1.3;
+}
+.fh-ascii-cursor {
+	display: inline-block;
+	margin-left: 1px;
+	color: var(--fh-ascii-color);
+	animation: fh-ascii-blink 1s steps(1) infinite;
+}
+.fh-ascii.is-typing .fh-ascii-cursor { animation: none; }
+.fh-ascii-cursor.is-hidden { display: none; }
+@keyframes fh-ascii-blink { 50% { opacity: 0; } }
+
+.fh-ascii-card { padding: 10px 8px; }
+.fh-ascii-block { margin: 0.5em 0; padding: 10px; border: 1px dashed var(--background-modifier-border); border-radius: 10px; }
+
+/* In the owner terminal: theme colour, glowing like the rest. */
+.fh-term .fh-term-ascii { --fh-ascii-color: var(--t); width: 100%; margin-top: 12px; }
+.fh-term .fh-term-ascii .fh-ascii-scene { font-family: inherit; text-shadow: 0 0 6px rgba(var(--t-rgb), 0.55); font-size: min(12px, 5.2cqi); }
+.fh-term .fh-term-ascii .fh-ascii-line { color: var(--t); font-size: 0.85em; opacity: 0.9; }
+.fh-term .fh-term-ascii[data-scene="fireworks"] .fh-ascii-scene { color: var(--t); }
+
+.fh-reduce-motion .fh-ascii-cursor { animation: none !important; }

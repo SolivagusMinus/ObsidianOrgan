@@ -3,6 +3,7 @@ import type FolderHubPlugin from "./main";
 import { findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer } from "./ascii-view";
+import { renderDayWorkouts, renderTrainCard, summarize } from "./workout-view";
 import { addDays, computeStreak, heatLevel, pluralRu, toKey } from "./words";
 
 export const VIEW_TYPE_CALENDAR = "folder-hub-calendar";
@@ -34,6 +35,7 @@ export class CalendarView extends ItemView {
 	private detailsEl!: HTMLElement;
 	private branchesEl: HTMLElement | null = null;
 	private cells = new Map<string, HTMLElement>();
+	private trainEl: HTMLElement | null = null;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: FolderHubPlugin) {
 		super(leaf);
@@ -82,6 +84,13 @@ export class CalendarView extends ItemView {
 		this.registerEvent(this.app.vault.on("create", refreshMonth));
 		this.registerEvent(this.app.vault.on("delete", refreshMonth));
 		this.registerEvent(this.app.vault.on("rename", refreshMonth));
+		// Workouts written in daily notes: campfire card, marks in the grid, the day card.
+		const off = this.plugin.workouts.onChange(() => {
+			if (this.trainEl?.isConnected) renderTrainCard(this.trainEl, this.plugin);
+			refreshMonth();
+			this.renderDetails(false);
+		});
+		this.register(off);
 	}
 
 	async onClose() {
@@ -99,6 +108,11 @@ export class CalendarView extends ItemView {
 		this.renderToday(root.createDiv({ cls: "fh-card fh-today" }));
 		// A little ASCII scene that cheers you on (players clean up when the card is gone).
 		if (this.plugin.settings.asciiScene !== "off") new AsciiPlayer(root.createDiv({ cls: "fh-card fh-ascii-card" }), this.plugin.ascii, { key: "calendar" });
+		this.trainEl = null;
+		if (this.plugin.settings.workoutsEnabled && this.plugin.settings.workoutCalendar) {
+			this.trainEl = root.createDiv({ cls: "fh-card fh-train-card" });
+			renderTrainCard(this.trainEl, this.plugin);
+		}
 		this.weekEl = root.createDiv({ cls: "fh-card fh-week" });
 		this.renderWeek(true);
 		this.branchesEl = root.createDiv({ cls: "fh-card fh-branches" });
@@ -339,6 +353,7 @@ export class CalendarView extends ItemView {
 		const createdByDay = this.createdNotesByDay();
 		const today = todayKey();
 		const monthIdx = this.month.month();
+		const workouts = this.plugin.workouts.enabled ? this.plugin.workouts.log() : {};
 		const start = this.month.clone().startOf("isoWeek");
 		const end = this.month.clone().endOf("month").endOf("isoWeek");
 
@@ -370,6 +385,12 @@ export class CalendarView extends ItemView {
 			this.applyHeat(cell, words);
 			const parts = [`${d.format("D MMMM")}: ${words.toLocaleString()} ${pluralRu(words, WORDS)}`];
 			if (created) parts.push(`${created} ${pluralRu(created, NOTES)} создано`);
+			const wo = workouts[key];
+			if (wo?.length) {
+				cell.addClass("has-workout");
+				setIcon(cell.createSpan({ cls: "fh-day-train" }), "flame");
+				parts.push(`тренировка: ${summarize(wo, 3)}`);
+			}
 			setTooltip(cell, parts.join(" · "));
 			cell.addEventListener("click", () => {
 				if (this.selected === key) void this.openDay(key);
@@ -427,6 +448,8 @@ export class CalendarView extends ItemView {
 		setIcon(line.createSpan({ cls: "fh-icon" }), "pencil");
 		line.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS)} написано` });
 		if (stat.removed) line.createSpan({ cls: "fh-muted", text: ` · ${stat.removed.toLocaleString()} удалено` });
+
+		renderDayWorkouts(el, this.plugin, key);
 
 		const btn = el.createEl("button", { cls: "mod-cta fh-daily-btn" });
 		setIcon(btn.createSpan(), daily ? "file-text" : "file-plus");

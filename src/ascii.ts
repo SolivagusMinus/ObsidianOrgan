@@ -233,7 +233,7 @@ function fire(st: WriteState, t: number): string {
 /** One-shot celebration when the goal is reached; `t` from 0 to FIREWORK_FRAMES-1. */
 export const FIREWORK_FRAMES = 16;
 
-export function fireworkFrame(t: number): string {
+export function fireworkFrame(t: number, label?: string): string {
 	const c = new Canvas();
 	const bursts = [
 		{ x: 7, y: 3, at: 0 },
@@ -256,7 +256,8 @@ export function fireworkFrame(t: number): string {
 			c.put(b.x + Math.round(Math.cos(ang) * (r + 1) * 1.8), b.y + Math.round(Math.sin(ang) * (r + 1) * 0.8), ch);
 		}
 	}
-	if (t >= 6) c.center(H - 1, t % 2 ? "ЦЕЛЬ ВЫПОЛНЕНА" : "цель выполнена");
+	const text = label ?? "цель выполнена";
+	if (t >= 6) c.center(H - 1, t % 2 ? text.toUpperCase() : text.toLowerCase());
 	return c.toString();
 }
 

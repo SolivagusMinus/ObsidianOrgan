@@ -26,3 +26,7 @@ export class Modal {
 	constructor(public app: unknown) {}
 }
 export const Platform = { isMobile: false, isDesktopApp: false };
+export class ItemView {
+	constructor(public leaf: unknown) {}
+}
+export const setTooltip = () => {};

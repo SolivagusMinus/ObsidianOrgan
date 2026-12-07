@@ -16,6 +16,7 @@ import { BranchLevels } from "./branch-levels";
 import { OwnerProfile } from "./profile-view";
 import { AsciiScenes } from "./ascii-view";
 import { SurvivorManager } from "./survivor-view";
+import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./workout-view";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
 import { GraphModules } from "./modules";
@@ -55,6 +56,7 @@ export default class FolderHubPlugin extends Plugin {
 	profile = new OwnerProfile(this);
 	ascii = new AsciiScenes(this);
 	survivor = new SurvivorManager(this);
+	workouts = new WorkoutTracker(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -91,6 +93,20 @@ export default class FolderHubPlugin extends Plugin {
 		this.registerView(VIEW_TYPE_CALENDAR, (leaf) => new CalendarView(leaf, this));
 		this.addRibbonIcon("calendar-days", "ObsOrg: календарь и счётчик слов", () => void this.activateCalendar());
 		this.addRibbonIcon("monitor", "ObsOrg: терминал владельца на весь экран", () => this.profile.openFullscreen());
+
+		// ---- Workouts & statistics
+		this.registerView(VIEW_TYPE_STATS, (leaf) => new StatsView(leaf, this));
+		this.addRibbonIcon("dumbbell", "ObsOrg: статистика тренировок", () => void this.activateStats());
+		this.addCommand({
+			id: "open-stats",
+			name: "Статистика: открыть тренировки",
+			callback: () => void this.activateStats(),
+		});
+		this.addCommand({
+			id: "add-workout",
+			name: "Тренировка: записать в заметку дня",
+			callback: () => new AddWorkoutModal(this).open(),
+		});
 		this.addCommand({
 			id: "open-owner-terminal",
 			name: "Владелец: открыть терминал на весь экран",
@@ -283,6 +299,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.registerEvent(this.app.vault.on("delete", (f) => this.onDelete(f)));
 			this.registerEvent(this.app.vault.on("rename", (f, old) => this.onRename(f, old)));
 			this.tracker.start();
+			this.workouts.start();
 			this.updateStatusBar();
 			if (this.settings.ownerStart === "page") void this.profile.open();
 			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
@@ -354,6 +371,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.lastCalendarSig = sig;
 			this.calendarViews().forEach((v) => v.render());
 		}
+		this.workouts.configChanged();
 		this.ascii.redraw();
 	}
 
@@ -370,7 +388,7 @@ export default class FolderHubPlugin extends Plugin {
 	}
 	private calendarSignature(): string {
 		const s = this.settings;
-		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene]);
+		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar]);
 	}
 
 	// ------------------------------------------------------------ modules
@@ -415,6 +433,16 @@ export default class FolderHubPlugin extends Plugin {
 		if (!leaf) {
 			leaf = workspace.getRightLeaf(false) ?? workspace.getLeaf(true);
 			await leaf.setViewState({ type: VIEW_TYPE_CALENDAR, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+	}
+
+	async activateStats() {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_STATS)[0];
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({ type: VIEW_TYPE_STATS, active: true });
 		}
 		await workspace.revealLeaf(leaf);
 	}

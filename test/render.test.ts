@@ -727,3 +727,141 @@ test("survivor: room frames keep their size in every pose; saved state loads bac
 	assert.deepEqual(partial?.traits, ["fast"]);
 	assert.equal(partial?.needs.health, 100);
 });
+
+// ------------------------------------------------------------- workouts
+import * as WO from "../src/workout";
+import { blockBars } from "../src/workout-view";
+
+test("workouts: the user's format and the common ones", () => {
+	const e = WO.parseWorkouts("- Отжимания: Заходов 3 по 15\n- Приседания: 4х20 · 40 кг\n- Подтягивания: 10+8+6\n* Жим лёжа: 3 подхода по 8 раз @60\n1. Бёрпи: 5x10");
+	assert.deepEqual(
+		e.map((x) => [x.key, x.sets, x.unit, x.weight]),
+		[
+			["отжимания", [15, 15, 15], "reps", undefined],
+			["приседания", [20, 20, 20, 20], "reps", 40],
+			["подтягивания", [10, 8, 6], "reps", undefined],
+			["жим лежа", [8, 8, 8], "reps", 60],
+			["берпи", [10, 10, 10, 10, 10], "reps", undefined],
+		],
+	);
+});
+
+test("workouts: units, sections and what is not a workout", () => {
+	const note = [
+		"---", "a: 1", "---",
+		"Встреча: 15 минут с Петей",
+		"Купить: 2 молока",
+		"Пресс: 50",
+		"- [ ] Подтягивания: 3 по 8",
+		"## Тренировка",
+		"- Планка: 3 по 60 сек",
+		"- Бег: 5 км",
+		"- Пресс: 25, 20, 15",
+		"- [x] Скакалка: 1:30",
+		"- Вис: 2 мин",
+		"- Заметка: сегодня тяжело",
+		"```", "- Код: 3x3", "```",
+		"## Мысли",
+		"Пресс: 40",
+		"- Гантели: 3x12 #тренировка",
+	].join("\n");
+	const e = WO.parseWorkouts(note);
+	assert.deepEqual(
+		e.map((x) => [x.key, x.sets.reduce((a, b) => a + b, 0), x.unit]),
+		[
+			["планка", 180, "sec"],
+			["бег", 5000, "m"],
+			["пресс", 60, "reps"],
+			["скакалка", 90, "sec"],
+			["вис", 120, "sec"],
+			["гантели", 36, "reps"],
+		],
+	);
+	// A custom heading counts too.
+	assert.equal(WO.parseWorkouts("### Утренняя зарядка\nПрисед: 30", "зарядка").length, 1);
+	assert.equal(WO.parseWorkouts("### Утренняя зарядка\nПрисед: 30", "Тренировка").length, 0);
+});
+
+const W1 = (sets: number[], key = "отжимания", weight?: number): WO.WorkoutEntry => ({ name: key[0].toUpperCase() + key.slice(1), key, sets, unit: "reps", weight, line: 0 });
+
+test("workouts: streak with rest days, idle, records", () => {
+	const log: WO.WorkoutLog = {
+		"2026-11-20": [W1([10, 10])],
+		"2026-12-01": [W1([15, 15, 15])],
+		"2026-12-03": [W1([20, 20])],
+		"2026-12-06": [W1([25]), W1([30, 30], "приседания")],
+	};
+	let st = WO.workoutStats(log, "2026-12-06", 2);
+	assert.equal(st.streak, 3);
+	assert.equal(st.bestStreak, 3);
+	assert.equal(st.days, 4);
+	assert.equal(st.trainedToday, true);
+	assert.deepEqual(st.records, ["Отжимания"]); // best set 25 > 20
+	const push = st.exercises.find((x) => x.key === "отжимания")!;
+	assert.equal(push.total, 20 + 45 + 40 + 25);
+	assert.equal(push.bestDay.total, 45);
+	assert.equal(push.weeks.length, WO.WEEKS);
+	assert.equal(push.weeks[WO.WEEKS - 1], 45 + 40 + 25); // week of Mon 30 Nov
+	assert.equal(push.weeks[WO.WEEKS - 3], 20);
+	// No rest allowed: 12-01 → 12-03 breaks the chain.
+	assert.equal(WO.workoutStats(log, "2026-12-06", 0).streak, 1);
+	// Three days later with 2 rest days: last chance (embers); a day more: out.
+	st = WO.workoutStats(log, "2026-12-09", 2);
+	assert.equal(st.streak, 3);
+	assert.equal(st.idle, 3);
+	assert.equal(WO.workoutStats(log, "2026-12-10", 2).streak, 0);
+	assert.equal(WO.workoutStats({}, "2026-12-10", 2).idle, Infinity);
+});
+
+test("workouts: campfire frames are 30×9 and follow the state", () => {
+	const log: WO.WorkoutLog = { "2026-12-05": [W1([10])], "2026-12-06": [W1([10])] };
+	for (const today of ["2026-12-06", "2026-12-07", "2026-12-20"]) {
+		const st = WO.workoutStats(log, today, 2);
+		for (let t = 0; t < 8; t++) {
+			const rows = WO.campFrame(st, t).split("\n");
+			assert.equal(rows.length, 9);
+			for (const r of rows) assert.equal(r.length, 30);
+		}
+	}
+	assert.match(WO.campFrame(WO.workoutStats(log, "2026-12-06", 2), 0), /\\o\/|\/\|\\/); // jumping
+	assert.match(WO.campFrame(WO.workoutStats(log, "2026-12-20", 2), 0), /o-\|-</); // lying in the cold
+	assert.equal(WO.fireLevel(WO.workoutStats(log, "2026-12-20", 2)), 0);
+});
+
+test("workouts: lines for a burning fire, laziness and custom ones", () => {
+	const log: WO.WorkoutLog = { "2026-12-01": [W1([10])] };
+	const lazy = WO.workoutStats(log, "2026-12-11", 2);
+	const lines = new Set(Array.from({ length: 20 }, (_, i) => WO.trainingPhrase(lazy, i)));
+	assert.ok([...lines].some((l) => /Белиар|Спящ/.test(l)));
+	for (const l of lines) assert.doesNotMatch(l, /\{|\}/);
+	assert.ok([...lines].some((l) => l.includes("10 дней")));
+	const mine = WO.trainingPhrase(lazy, 0, { lazy: ["Вставай, {i} {дней} прошло"] });
+	assert.equal(mine, "Вставай, 10 дней прошло");
+	assert.match(WO.trainingPhrase(WO.workoutStats({}, "2026-12-11"), 0), /Костёр|костёр|Лагерь/);
+	assert.deepEqual(WO.splitLines("a\n\n# comment\n b "), ["a", "b"]);
+});
+
+test("workouts: writing a line into the daily note", () => {
+	const line = WO.formatWorkout("Отжимания", 3, 15, "reps");
+	assert.equal(line, "- Отжимания: Заходов 3 по 15");
+	assert.equal(WO.formatWorkout("Планка", 1, 60, "sec"), "- Планка: 60 сек");
+	assert.equal(WO.formatWorkout("Жим", 3, 8, "reps", 60), "- Жим: Заходов 3 по 8 · 60 кг");
+	// Round trip: what we write is parsed back.
+	assert.deepEqual(WO.parseWorkouts(WO.formatWorkout("Жим", 3, 8, "reps", 60))[0].sets, [8, 8, 8]);
+	assert.equal(WO.parseWorkouts(WO.formatWorkout("Планка", 1, 60, "sec"), "x").length, 0); // single amount: only in a section
+	assert.equal(WO.insertWorkoutLine("# День\nтекст", "Тренировка", line), "# День\nтекст\n\n## Тренировка\n- Отжимания: Заходов 3 по 15\n");
+	assert.equal(
+		WO.insertWorkoutLine("# День\n## Тренировка\n- Бег: 5 км\n\n## Мысли\nхорошо", "Тренировка", line),
+		"# День\n## Тренировка\n- Бег: 5 км\n- Отжимания: Заходов 3 по 15\n\n## Мысли\nхорошо",
+	);
+	assert.equal(WO.insertWorkoutLine("## Тренировка\n- Бег: 5 км\n", "тренировка", line), "## Тренировка\n- Бег: 5 км\n- Отжимания: Заходов 3 по 15\n");
+});
+
+test("workouts: formatting amounts and terminal bars", () => {
+	assert.equal(WO.formatAmount(90, "sec"), "1:30");
+	assert.equal(WO.formatAmount(45, "sec"), "45 сек");
+	assert.equal(WO.formatAmount(5000, "m"), "5 км");
+	assert.equal(WO.formatSets([15, 15, 15], "reps"), "3×15");
+	assert.equal(WO.formatSets([10, 8, 6], "reps", 20), "10+8+6 · 20 кг");
+	assert.equal(blockBars([0, 1, 2, 4]), "·▂▄█");
+});

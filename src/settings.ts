@@ -83,6 +83,18 @@ export interface FolderHubSettings {
 	/** ASCII scene in the calendar and owner terminal ("off" hides the calendar card). */
 	asciiScene: SceneSetting;
 
+	// Workouts (from daily notes)
+	workoutsEnabled: boolean;
+	/** Heading of the workout section in daily notes. */
+	workoutHeading: string;
+	/** Rest days allowed between workouts before the campfire goes out. */
+	workoutRest: number;
+	/** Campfire card in the calendar. */
+	workoutCalendar: boolean;
+	/** Own lines for a burning campfire / for laziness, one per line. */
+	workoutGood: string;
+	workoutLazy: string;
+
 	// Graph effects
 	fxEnabled: boolean;
 	fxColor: string;
@@ -193,6 +205,13 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	ownerStart: "off",
 	ownerMonitor: false,
 	asciiScene: "auto",
+
+	workoutsEnabled: true,
+	workoutHeading: "Тренировка",
+	workoutRest: 2,
+	workoutCalendar: true,
+	workoutGood: "",
+	workoutLazy: "",
 
 	fxEnabled: true,
 	fxColor: "#e5a50a",
@@ -648,6 +667,68 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					b.setButtonText("Сброшено ✓").buttonEl.removeClass("mod-warning");
 				}),
 			);
+
+		// ------------------------------------------------------------------
+		new Setting(containerEl).setName("Тренировки").setHeading();
+
+		new Setting(containerEl)
+			.setName("Считать тренировки из заметок дня")
+			.setDesc("Строки вида «- Отжимания: Заходов 3 по 15», «- Приседания: 4x20 · 40 кг», «- Планка: 3 по 60 сек», «- Бег: 5 км» в заметках дня попадают в статистику, календарь и терминал (вкладка ТРЕН).")
+			.addToggle((t) =>
+				t.setValue(s.workoutsEnabled).onChange(async (v) => {
+					s.workoutsEnabled = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Заголовок раздела тренировки")
+			.setDesc("Под этим заголовком (## Тренировка) засчитываются и короткие записи: «Пресс: 50», «Скакалка: 1:30», «Отжимания: 15, 12, 10». Сюда же кнопка «Тренировка» дописывает строки. Заголовки со словами «спорт», «зал», «упражнения» тоже подходят.")
+			.addText((t) =>
+				t.setPlaceholder("Тренировка").setValue(s.workoutHeading).onChange(async (v) => {
+					s.workoutHeading = v.trim() || "Тренировка";
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Дней отдыха без потери серии")
+			.setDesc("Сколько дней можно пропустить между тренировками, чтобы костёр не погас.")
+			.addSlider((sl) =>
+				sl
+					.setLimits(0, 6, 1)
+					.setValue(s.workoutRest)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						s.workoutRest = v;
+						await save();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Костёр тренировок в календаре")
+			.setDesc("Карточка с костром серии, фразой и кнопкой добавления. Дни с тренировкой в любом случае отмечаются в сетке месяца.")
+			.addToggle((t) =>
+				t.setValue(s.workoutCalendar).onChange(async (v) => {
+					s.workoutCalendar = v;
+					await save();
+				}),
+			);
+
+		const phrases = (name: string, desc: string, key: "workoutGood" | "workoutLazy", ph: string) =>
+			new Setting(containerEl)
+				.setName(name)
+				.setDesc(desc)
+				.addTextArea((t) => {
+					t.setPlaceholder(ph).setValue(s[key]).onChange(async (v) => {
+						s[key] = v;
+						await save();
+					});
+					t.inputEl.rows = 4;
+					t.inputEl.addClass("fh-wide-textarea");
+				});
+		phrases("Свои фразы: костёр горит", "По одной на строку, добавляются к встроенным (в духе Готики). Подстановки: {n} — серия, {дней} — «дня/дней», {w} — тренировок за неделю.", "workoutGood", "Спящий не пройдёт!");
+		phrases("Свои фразы: разленился", "По одной на строку. {i} — сколько дней без тренировки, {дней} — склонение.", "workoutLazy", "Белиар уже здесь… {i} {дней} без тренировки.");
 
 		// ------------------------------------------------------------------
 		new Setting(containerEl).setName("Граф: дерево прокачки").setHeading();

@@ -14,7 +14,7 @@ const SAVE_EVERY = 15 * 60_000;
 const ICONS: Record<string, string> = {
 	hunger: "utensils", fatigue: "bed", boredom: "meh", unhappy: "frown", health: "heart-pulse",
 	grime: "trash-2", nausea: "pill", stress: "list-todo", lonely: "user-x", anxiety: "alarm-clock",
-	coffee: "coffee", stuffed: "cookie", inspired: "sparkles", sleep: "moon", content: "smile",
+	coffee: "coffee", stuffed: "cookie", inspired: "sparkles", sleep: "moon", content: "smile", stiff: "armchair", fit: "dumbbell",
 };
 
 const fmt = (n: number) => Math.round(n).toLocaleString("ru-RU");
@@ -66,11 +66,24 @@ export class SurvivorManager {
 	writeInfo(): S.WriteInfo {
 		const p = this.plugin;
 		const today = todayKey();
-		return {
+		const w: S.WriteInfo = {
 			today: p.wordStats[today]?.added ?? 0,
 			goal: p.settings.dailyGoal,
 			streak: computeStreak(p.wordStats, today, p.settings.dailyGoal),
 		};
+		if (p.workouts.enabled && p.workouts.ready) {
+			const st = p.workouts.stats();
+			if (st.days > 0) {
+				w.trainIdle = st.idle;
+				w.trainStreak = st.streak;
+			}
+		}
+		return w;
+	}
+
+	/** Workouts changed: moodles depend on them. */
+	trainingChanged() {
+		this.refresh();
 	}
 
 	/** Applies a change, announces death/hibernation, saves soon, refreshes the panels. */

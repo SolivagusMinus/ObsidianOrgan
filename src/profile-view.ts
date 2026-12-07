@@ -5,15 +5,17 @@ import { Profile, VaultFacts, computeProfile, formatBytes } from "./profile";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, parseScene } from "./ascii-view";
 import { renderLife } from "./survivor-view";
+import { renderTraining } from "./workout-view";
 import { addDays, computeStreak, idleDays as idleDaysOf, pluralRu } from "./words";
 
 export const PROFILE_BLOCK = "obsorg-profile";
 export type ProfileTheme = "green" | "amber" | "blue" | "white";
-type Tab = "stat" | "life" | "skills" | "inv" | "quests" | "map";
+type Tab = "stat" | "life" | "train" | "skills" | "inv" | "quests" | "map";
 
 const TABS: [Tab, string][] = [
 	["stat", "СТАТ"],
 	["life", "ЖИЛЕЦ"],
+	["train", "ТРЕН"],
 	["skills", "НАВЫКИ"],
 	["inv", "ИНВ"],
 	["quests", "КВЕСТЫ"],
@@ -244,6 +246,7 @@ class ProfileCard extends MarkdownRenderChild {
 	private renderTab(body: HTMLElement, tab: Tab, d: ProfileData, name: string) {
 		if (tab === "stat") this.renderStat(body, d, name);
 		else if (tab === "life") renderLife(body, this.manager.plugin.survivor);
+		else if (tab === "train") renderTraining(body, this.manager.plugin);
 		else if (tab === "skills") this.renderSkills(body, d);
 		else if (tab === "inv") this.renderInventory(body, d);
 		else if (tab === "quests") this.renderQuests(body, d);

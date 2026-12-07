@@ -29,7 +29,17 @@ export function parseScene(v: string | undefined): SceneKind | "auto" | undefine
 	return v ? SCENES[v.trim().toLowerCase()] : undefined;
 }
 
+/** A scene that isn't about writing (e.g. the workout campfire). */
+export interface SceneSource {
+	/** data-scene value. */
+	name: string;
+	frame(tick: number): string;
+	phrase(seed: number): string;
+}
+
 export interface PlayerOptions {
+	/** Draw this instead of a writing scene. */
+	source?: SceneSource;
 	/** Overrides the setting (block option, terminal). */
 	scene?: SceneKind | "auto";
 	/** Extra class on the root (e.g. for the terminal's colours). */
@@ -99,34 +109,42 @@ export class AsciiPlayer {
 		return want === "auto" ? autoScene(st) : want;
 	}
 
-	celebrate() {
+	/** Fireworks for a player showing this source. */
+	celebrateSource(name: string) {
+		if (this.options.source?.name === name) this.celebrate(true);
+	}
+
+	celebrate(force = false) {
+		if (this.options.source && !force) return; // writing fireworks belong to writing scenes
 		if (this.scenes.animated) this.fw = 0;
 	}
 
 	/** Draws the next frame; `advance` = false redraws without moving time. */
 	step(advance = true) {
+		const src = this.options.source;
 		const st = this.scenes.state();
 		const anim = this.scenes.animated;
 		if (advance && anim) this.tick++;
 
 		let frame: string;
-		if (this.fw >= 0) {
-			frame = fireworkFrame(this.fw);
+		const fireworks = this.fw >= 0;
+		if (fireworks) {
+			frame = fireworkFrame(this.fw, src ? "РЕКОРД!" : undefined);
 			if (advance) this.fw++;
 			if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
 		} else {
-			frame = sceneFrame(this.kind(st), st, anim ? this.tick : 0);
+			frame = src ? src.frame(anim ? this.tick : 0) : sceneFrame(this.kind(st), st, anim ? this.tick : 0);
 		}
 		if (frame !== this.lastFrame) {
 			this.pre.textContent = frame;
 			this.lastFrame = frame;
 		}
-		this.el.dataset.scene = this.fw >= 0 ? "fireworks" : this.kind(st);
+		this.el.dataset.scene = fireworks ? "fireworks" : src ? src.name : this.kind(st);
 
 		// The line: picked by state, changes every PHRASE_MS or on click, typed out.
 		// Only a new sentence is typed out; new numbers in the same one just appear.
 		const seed = Math.floor(Date.now() / PHRASE_MS) + this.clickSeed;
-		const phrase = motivation(st, seed);
+		const phrase = src ? src.phrase(seed) : motivation(st, seed);
 		if (phrase !== this.phrase) {
 			const retype = anim && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
 			this.typed = retype ? 0 : phrase.length;
@@ -198,6 +216,11 @@ export class AsciiScenes {
 	celebrate() {
 		this.cached = null;
 		this.players.forEach((pl) => pl.celebrate());
+	}
+
+	celebrateSource(name: string) {
+		this.prune();
+		this.players.forEach((pl) => pl.celebrateSource(name));
 	}
 
 	/** Settings changed or similar: redraw without advancing time. */

@@ -61,6 +61,13 @@ async function readTemplate(app: App, template: string): Promise<string> {
 
 /** Opens the daily note for `key` (YYYY-MM-DD), creating it from the template if needed. */
 export async function openDaily(app: App, s: FolderHubSettings, key: string): Promise<TFile> {
+	const file = await ensureDaily(app, s, key);
+	await app.workspace.getLeaf(false).openFile(file);
+	return file;
+}
+
+/** The daily note for `key`, created from the template if missing (not opened). */
+export async function ensureDaily(app: App, s: FolderHubSettings, key: string): Promise<TFile> {
 	let file = findDaily(app, s, key);
 	if (!file) {
 		const cfg = dailyConfig(app, s);
@@ -76,6 +83,5 @@ export async function openDaily(app: App, s: FolderHubSettings, key: string): Pr
 		await ensureFolder(app, path);
 		file = await app.vault.create(path, content);
 	}
-	await app.workspace.getLeaf(false).openFile(file);
 	return file;
 }

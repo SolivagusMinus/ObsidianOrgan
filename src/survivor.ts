@@ -162,6 +162,10 @@ export interface WriteInfo {
 	today: number;
 	goal: number;
 	streak: number;
+	/** Days since the last workout (undefined: workouts off or never logged). */
+	trainIdle?: number;
+	/** Workout streak (for the "fit" moodle). */
+	trainStreak?: number;
 }
 
 const has = (s: SurvivorState, id: TraitId) => s.traits.includes(id);
@@ -315,10 +319,17 @@ export function moodles(s: SurvivorState, now: number, w: WriteInfo): Moodle[] {
 	if (wd > 0) add("coffee", wd < 2 ? 1 : wd < 4 ? 2 : wd < 7 ? 3 : 4, ["Хочет кофе", "Ломка", "Сильная ломка", "Невыносимая ломка"], false,
 		"Кофеману с утра нужна хоть строчка. Напишите что-нибудь.");
 
+	const ti = w.trainIdle;
+	if (ti !== undefined && Number.isFinite(ti) && ti >= 3) {
+		add("stiff", ti >= 14 ? 4 : ti >= 8 ? 3 : ti >= 5 ? 2 : 1, ["Засиделся", "Затёк", "Ломит спину", "Окостенел"], false,
+			`${ti} ${pluralRu(ti, ["день", "дня", "дней"])} без тренировки. Запишите её в заметке дня: «- Отжимания: Заходов 3 по 15».`);
+	}
+
 	add("stuffed", lv(n.stuffed, [10, 35, 65, 90]), ["Сыт", "Наелся", "Объелся", "Пир горой"], true,
 		"Слова сверх нормы: пока сытость не пройдёт, голод почти не растёт.");
 	const insp = inspired(s, now) as Lv;
 	if (insp) add("inspired", insp, ["Вдохновлён", "Очень вдохновлён", "", ""], true, "Цель дня выполнена или создано 3+ заметки: опыт +20 %.");
+	if (ti === 0) add("fit", (w.trainStreak ?? 0) >= 5 ? 2 : 1, ["Бодр", "Полон сил"], true, "Сегодня была тренировка. Костёр горит!");
 	if (s.asleep && !s.hibernating) add("sleep", 1, ["Спит"], true, "Сон снимает усталость.");
 	if (!out.some((m) => !m.good) && n.health > 90) add("content", 1, ["Доволен"], true, "Всё хорошо. Так держать!");
 
@@ -533,6 +544,8 @@ export function thoughtOf(ms: Moodle[], pose: Pose): string {
 		grime: "Ну и бардак в корне…",
 		stress: "Столько задач висит…",
 		lonely: "Заметкам одиноко без ссылок",
+		stiff: "Спина затекла… пора размяться",
+		fit: "После тренировки хоть горы сворачивай!",
 		inspired: "Вдохновение прёт!",
 		stuffed: "Ох, наелся слов!",
 		content: "Хорошо-то как!",

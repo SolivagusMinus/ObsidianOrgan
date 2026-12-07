@@ -7,6 +7,7 @@ import type FolderHubPlugin from "./main";
 import { dailyConfig, ensureDaily, findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, SceneSource } from "./ascii-view";
+import { campScene } from "./camp";
 import { addDays, computeStreak, pluralRu } from "./words";
 import { renderDiet, renderWeight, terminalBody } from "./health-view";
 import { DayHealth, DietStats, HealthLog, WeightStats, dietStats, emptyDay, parseHealth, setWeightLine, weightStats } from "./health";
@@ -16,7 +17,6 @@ import {
 	WorkoutEntry,
 	WorkoutLog,
 	WorkoutStats,
-	campFrame,
 	formatAmount,
 	formatSets,
 	formatWorkout,
@@ -299,7 +299,9 @@ export class WorkoutTracker {
 	/** The campfire for ASCII players. */
 	readonly source: SceneSource = {
 		name: "camp",
-		frame: (t) => campFrame(this.stats(), t),
+		smooth: true,
+		fireworks: true,
+		frame: (t, fw) => campScene(this.stats(), t, fw),
 		phrase: (seed) => {
 			const s = this.plugin.settings;
 			return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });

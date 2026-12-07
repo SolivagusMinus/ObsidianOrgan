@@ -9,7 +9,6 @@
 // unambiguous forms count (N×M, "заходов/подходов", 10+8+6), so ordinary
 // notes like "Встреча: 15 минут" are not mistaken for exercise.
 
-import { Canvas, noise } from "./ascii";
 import { addDays, fromKey, pluralRu } from "./words";
 import { NOT_EXERCISE } from "./health";
 
@@ -362,66 +361,6 @@ export function fireLevel(st: WorkoutStats): number {
 	const base = 1 + Math.ceil(Math.min(st.streak, 15) / 3);
 	// A day without training dims it; training today feeds it.
 	return Math.max(1, Math.min(6, base + (st.trainedToday ? 1 : 0) - Math.max(0, st.idle - 1)));
-}
-
-/** Campfire scene (30×9, plain ASCII): the flame follows the streak, the figure the day. */
-export function campFrame(st: WorkoutStats, t: number): string {
-	const c = new Canvas();
-	const cx = 10;
-	c.put(cx - 5, 7, "==\\\\=-=//==");
-	c.put(cx - 5, 8, "==//=-=\\\\==");
-	const rows = fireLevel(st);
-	if (rows === 0) {
-		for (let k = 0; k < 4; k++) {
-			const x = cx + Math.round(Math.sin((t + k * 2) / 2) * 1.5);
-			if ((t + k) % 5 !== 0) c.put(x, 6 - k, k % 2 ? ")" : "(");
-		}
-	} else {
-		const core = ["(", ")", "(", ")", "^", "*", "{", "}"];
-		const tips = ["'", "^", ".", "`", ",", "*"];
-		for (let r = 0; r < rows; r++) {
-			const half = Math.max(1, Math.round((rows - r) * 1.2));
-			for (let dx = -half; dx <= half; dx++) {
-				if (noise(dx + 50, r, t) < (Math.abs(dx) / (half + 0.5)) * 0.75) continue;
-				const set = r >= rows - 2 ? tips : core;
-				const ch = r === 0 ? (dx < 0 ? "(" : dx > 0 ? ")" : "|") : set[Math.floor(noise(dx, r, t + 99) * set.length)];
-				c.put(cx + dx, 6 - r, ch);
-			}
-		}
-		for (let k = 0; k < 3; k++) {
-			const ph = (t + k * 4) % 8;
-			const y = 6 - rows - Math.floor(ph / 2);
-			if (y >= 0) c.put(cx - 3 + k * 3 + (ph % 2), y, ".");
-		}
-	}
-	// The trainee, right of the fire.
-	const fx = 22;
-	if (st.trainedToday) {
-		// Jumping jacks.
-		if (t % 4 < 2) {
-			c.put(fx, 4, "\\o/");
-			c.put(fx, 5, " | ");
-			c.put(fx, 6, "/ \\");
-		} else {
-			c.put(fx, 4, " o ");
-			c.put(fx, 5, "/|\\");
-			c.put(fx, 6, "/ \\");
-		}
-		c.put(fx - 3, 8, "o=o");
-	} else if (rows > 0) {
-		// Resting by the fire, warming hands.
-		c.put(fx, 5, " o");
-		c.put(fx - 1, 6, "</|");
-		c.put(fx, 7, "/ >");
-		c.put(fx + 3, 8, "o=o");
-	} else {
-		// Lying in the cold, snoring.
-		c.put(fx - 1, 8, "o-|-<");
-		const z = t % 6;
-		if (z < 5) c.put(fx + 1 + (z > 2 ? 1 : 0), 7 - Math.floor(z / 2), z > 2 ? "Z" : "z");
-	}
-	if (st.records.length && t % 4 < 3) c.put(fx - 1, 1, "*REC*");
-	return c.toString();
 }
 
 // ------------------------------------------------------------------ lines

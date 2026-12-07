@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type { ProfileTheme } from "./profile-view";
 import type { SceneSetting } from "./ascii";
+import { COMPANIONS, Companion } from "./companions";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
 import { DIRECTIONS, TreeStyle } from "./skilltree";
@@ -82,6 +83,10 @@ export interface FolderHubSettings {
 	ownerMonitor: boolean;
 	/** ASCII scene in the calendar and owner terminal ("off" hides the calendar card). */
 	asciiScene: SceneSetting;
+	/** Who sits in the writing scene instead of the owl (each with its own backdrop). */
+	companion: Companion;
+	/** How phrases under ASCII scenes appear: decoding glitch, typewriter or at once. */
+	phraseFx: "glitch" | "type" | "none";
 
 	// Workouts (from daily notes)
 	workoutsEnabled: boolean;
@@ -224,6 +229,8 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	ownerStart: "off",
 	ownerMonitor: false,
 	asciiScene: "auto",
+	companion: "owl",
+	phraseFx: "glitch",
 
 	workoutsEnabled: true,
 	workoutHeading: "Тренировка",
@@ -644,6 +651,32 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					.setValue(s.asciiScene)
 					.onChange(async (v) => {
 						s.asciiScene = v as SceneSetting;
+						await save();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Спутник писаря")
+			.setDesc("Кто сидит в сценке вместо совы. У каждого свой фон: ночной лес, кладбище, скалы, круг призыва, луг у частокола, шахта. Настроение и фразы тоже свои.")
+			.addDropdown((d) =>
+				d
+					.addOptions(COMPANIONS as Record<string, string>)
+					.setValue(s.companion)
+					.onChange(async (v) => {
+						s.companion = v as Companion;
+						await save();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Эффект фраз")
+			.setDesc("Как появляются фразы под сценками (писарь и костёр тренировок). «Глюк» — текст проявляется из мусорных символов и иногда коротко сбоит. Без анимаций фраза показывается сразу.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ glitch: "Глюк", type: "Печатная машинка", none: "Сразу" })
+					.setValue(s.phraseFx)
+					.onChange(async (v) => {
+						s.phraseFx = v as "glitch" | "type" | "none";
 						await save();
 					}),
 			);

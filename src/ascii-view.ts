@@ -3,19 +3,35 @@
 
 import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
 import type FolderHubPlugin from "./main";
-import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, owlFrame, owlMotivation, sceneFrame } from "./ascii";
+import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, sceneFrame } from "./ascii";
+import { Companion, companionFrame, companionMotivation } from "./companions";
 import { todayKey } from "./tracker";
 import { computeStreak, idleDays } from "./words";
 
 export const ASCII_BLOCK = "obsorg-ascii";
 
+/** Writing scenes and the typewriter step every FRAME_MS; smooth scenes and glitches every FINE_MS. */
 const FRAME_MS = 250;
+const FINE_MS = 125;
 /** "Typing" look lasts this long after the last word. */
 const TYPING_MS = 3000;
 /** A new phrase every so often. */
 const PHRASE_MS = 20_000;
 /** Typewriter speed, characters per frame. */
 const TYPE_CHARS = 3;
+/** Glitch reveal: characters settled per fine tick, and how many scrambled ones run ahead. */
+const GLITCH_CHARS = 2;
+const GLITCH_FRONT = 6;
+const NOISE = "!<>-_\\/[]{}=+*^?#%&@$~░▒▓";
+
+/** `text` with letters swapped for noise: all of them, or only `count` random ones. */
+export function scramble(text: string, count = Infinity, rnd: () => number = Math.random): string {
+	const chars = [...text];
+	const spots = chars.map((c, i) => (c.trim() ? i : -1)).filter((i) => i >= 0);
+	const pick = count >= spots.length ? spots : spots.sort(() => rnd() - 0.5).slice(0, count);
+	for (const i of pick) chars[i] = NOISE[Math.floor(rnd() * NOISE.length)];
+	return chars.join("");
+}
 
 const SCENES: Record<string, SceneKind | "auto"> = {
 	owl: "owl", сова: "owl", совушка: "owl",
@@ -23,6 +39,20 @@ const SCENES: Record<string, SceneKind | "auto"> = {
 	fire: "fire", костёр: "fire", костер: "fire", огонь: "fire",
 	auto: "auto", авто: "auto",
 };
+
+const WHO: Record<string, Companion> = {
+	волк: "wolf", wolf: "wolf",
+	ворон: "raven", ворона: "raven", raven: "raven",
+	гарпия: "harpy", harpy: "harpy",
+	демон: "demon", demon: "demon",
+	падальщик: "scavenger", падальщики: "scavenger", scavenger: "scavenger", scavengers: "scavenger",
+	ползун: "crawler", "ползун-воин": "crawler", crawler: "crawler",
+};
+
+/** A creature named instead of a scene ("волк") → its companion; else undefined. */
+export function parseCompanion(v: string | undefined): Companion | undefined {
+	return v ? WHO[v.trim().toLowerCase()] : undefined;
+}
 
 /** Parses a scene name in Russian or English; unknown → undefined. */
 export function parseScene(v: string | undefined): SceneKind | "auto" | undefined {
@@ -33,8 +63,13 @@ export function parseScene(v: string | undefined): SceneKind | "auto" | undefine
 export interface SceneSource {
 	/** data-scene value. */
 	name: string;
-	frame(tick: number): string;
+	/** `fw` ≥ 0: fireworks frame, for sources that draw their own (`fireworks`). */
+	frame(tick: number, fw?: number): string;
 	phrase(seed: number): string;
+	/** Steps every FINE_MS instead of FRAME_MS (tick counts fine steps). */
+	smooth?: boolean;
+	/** Draws fireworks inside its own scene. */
+	fireworks?: boolean;
 }
 
 export interface PlayerOptions {
@@ -42,6 +77,8 @@ export interface PlayerOptions {
 	source?: SceneSource;
 	/** Overrides the setting (block option, terminal). */
 	scene?: SceneKind | "auto";
+	/** Overrides the companion setting (a block naming a creature). */
+	companion?: Companion;
 	/** Extra class on the root (e.g. for the terminal's colours). */
 	cls?: string;
 	/** Players re-created under the same key carry on where the last one stopped. */
@@ -50,6 +87,7 @@ export interface PlayerOptions {
 
 interface Memo {
 	tick: number;
+	sub: number;
 	phrase: string;
 	typed: number;
 	seed: number;
@@ -72,8 +110,13 @@ export class AsciiPlayer {
 	readonly el: HTMLElement;
 	private pre: HTMLElement;
 	private textEl: HTMLElement;
+	private srEl: HTMLElement;
 	private cursor: HTMLElement;
 	private tick = 0;
+	/** Fine steps since start (two per FRAME_MS). */
+	private sub = 0;
+	/** A short glitch flash runs until this time. */
+	private glitchUntil = 0;
 	/** Index into the fireworks, or -1 when not celebrating. */
 	private fw = -1;
 	private phrase = "";
@@ -85,9 +128,11 @@ export class AsciiPlayer {
 	constructor(parent: HTMLElement, private scenes: AsciiScenes, private options: PlayerOptions = {}) {
 		this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
 		this.pre = this.el.createEl("pre", { cls: "fh-ascii-scene", attr: { "aria-hidden": "true" } });
-		const line = this.el.createDiv({ cls: "fh-ascii-line", attr: { "aria-live": "polite" } });
-		this.textEl = line.createSpan({ cls: "fh-ascii-text" });
-		this.cursor = line.createSpan({ cls: "fh-ascii-cursor", text: "▌" });
+		const line = this.el.createDiv({ cls: "fh-ascii-line" });
+		// Screen readers get the whole sentence once; the animated copy is hidden from them.
+		this.srEl = line.createSpan({ cls: "fh-sr-only", attr: { "aria-live": "polite" } });
+		this.textEl = line.createSpan({ cls: "fh-ascii-text", attr: { "aria-hidden": "true" } });
+		this.cursor = line.createSpan({ cls: "fh-ascii-cursor", text: "▌", attr: { "aria-hidden": "true" } });
 		this.el.setAttribute("aria-label", "Нажмите — другая фраза");
 		this.el.addEventListener("click", () => {
 			this.clickSeed++;
@@ -119,52 +164,92 @@ export class AsciiPlayer {
 		if (this.scenes.animated) this.fw = 0;
 	}
 
-	/** Draws the next frame; `advance` = false redraws without moving time. */
+	/**
+	 * Called every FINE_MS (`advance`) or to redraw in place. Writing scenes and
+	 * the typewriter move on every other call; smooth sources and the glitch on each.
+	 */
 	step(advance = true) {
 		const src = this.options.source;
-		const st = this.scenes.state();
 		const anim = this.scenes.animated;
-		if (advance && anim) this.tick++;
+		const moving = advance && anim;
+		if (moving) this.sub++;
+		const major = !moving || this.sub % 2 === 0;
+		const smooth = !!src?.smooth;
+		if (moving && (smooth || major)) this.tick++;
+		if (!major && !smooth) {
+			this.text(moving);
+			return;
+		}
+		const st = this.scenes.state();
 
 		let frame: string;
 		const kind = src ? null : this.kind(st);
+		const who = this.options.companion ?? this.scenes.companion;
 		const fireworks = this.fw >= 0;
-		if (fireworks && kind === "owl") {
-			// The owl celebrates in its own (larger) scene, so the card keeps its size.
-			frame = owlFrame(st, anim ? this.tick : 0, this.fw);
-			if (advance) this.fw++;
-			if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
+		const t = anim ? this.tick : 0;
+		if (fireworks && (kind === "owl" || src?.fireworks)) {
+			// These celebrate inside their own (larger) scene, so the card keeps its size.
+			frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
 		} else if (fireworks) {
 			frame = fireworkFrame(this.fw, src ? "РЕКОРД!" : undefined);
-			if (advance) this.fw++;
-			if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
+		} else if (src) {
+			frame = src.frame(t);
 		} else {
-			frame = src ? src.frame(anim ? this.tick : 0) : sceneFrame(this.kind(st), st, anim ? this.tick : 0);
+			frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind!, st, t);
 		}
+		if (fireworks && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
 		if (frame !== this.lastFrame) {
 			this.pre.textContent = frame;
 			this.lastFrame = frame;
 		}
-		this.el.dataset.scene = fireworks && kind !== "owl" ? "fireworks" : src ? src.name : kind!;
+		const inScene = kind === "owl" || !!src?.fireworks;
+		this.el.dataset.scene = fireworks && !inScene ? "fireworks" : src ? src.name : kind!;
+		if (kind === "owl") this.el.dataset.who = who;
+		else delete this.el.dataset.who;
 		this.el.toggleClass("is-celebrating", fireworks);
 
-		// The line: picked by state, changes every PHRASE_MS or on click, typed out.
-		// Only a new sentence is typed out; new numbers in the same one just appear.
+		// The line: picked by state, changes every PHRASE_MS or on click, then revealed.
+		// Only a new sentence is revealed again; new numbers in the same one just appear.
 		const seed = Math.floor(Date.now() / PHRASE_MS) + this.clickSeed;
-		const phrase = src ? src.phrase(seed) : kind === "owl" ? owlMotivation(st, seed) : motivation(st, seed);
+		const phrase = src ? src.phrase(seed) : kind === "owl" ? companionMotivation(who, st, seed) : motivation(st, seed);
 		if (phrase !== this.phrase) {
-			const retype = anim && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
-			this.typed = retype ? 0 : phrase.length;
+			const reveal = anim && this.scenes.phraseFx !== "none" && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
+			this.typed = reveal ? 0 : phrase.length;
+			if (reveal && this.scenes.phraseFx === "glitch") this.glitchUntil = Date.now() + 320;
 			this.phrase = phrase;
+			this.srEl.textContent = phrase;
 		}
 		this.seed = seed;
-		if (this.typed < phrase.length) this.typed = Math.min(phrase.length, this.typed + (advance ? TYPE_CHARS : 0));
-		this.textEl.textContent = phrase.slice(0, this.typed);
-		this.el.toggleClass("is-typing", this.typed < phrase.length);
+		this.text(moving);
 		this.cursor.toggleClass("is-hidden", !anim);
 		if (this.options.key) {
-			this.scenes.memo.set(this.options.key, { tick: this.tick, phrase: this.phrase, typed: this.typed, seed: this.seed, clickSeed: this.clickSeed });
+			this.scenes.memo.set(this.options.key, { tick: this.tick, sub: this.sub, phrase: this.phrase, typed: this.typed, seed: this.seed, clickSeed: this.clickSeed });
 		}
+	}
+
+	/** Reveals the phrase a little further and draws it (typewriter or glitch). */
+	private text(moving: boolean) {
+		const phrase = this.phrase;
+		const fx = this.scenes.phraseFx;
+		const glitch = fx === "glitch" && this.scenes.animated;
+		if (fx === "none" || !this.scenes.animated) this.typed = phrase.length;
+		if (moving && this.typed < phrase.length) {
+			const step = glitch ? GLITCH_CHARS : this.sub % 2 === 0 ? TYPE_CHARS : 0;
+			this.typed = Math.min(phrase.length, this.typed + step);
+		}
+		const now = Date.now();
+		let shown = phrase.slice(0, this.typed);
+		if (glitch && this.typed < phrase.length) {
+			shown += scramble(phrase.slice(this.typed, this.typed + GLITCH_FRONT));
+		} else if (glitch && moving && now >= this.glitchUntil && Math.random() < 1 / 110) {
+			// Now and then the finished line flickers for a moment.
+			this.glitchUntil = now + 160 + Math.random() * 160;
+		}
+		const flash = glitch && now < this.glitchUntil;
+		if (flash && this.typed >= phrase.length) shown = scramble(phrase, 1 + Math.floor(Math.random() * 3));
+		this.textEl.textContent = shown;
+		this.el.toggleClass("is-glitch", flash);
+		this.el.toggleClass("is-typing", this.typed < phrase.length);
 	}
 }
 
@@ -182,6 +267,14 @@ export class AsciiScenes {
 		return this.plugin.settings.asciiScene ?? "auto";
 	}
 
+	get companion(): Companion {
+		return this.plugin.settings.companion ?? "owl";
+	}
+
+	get phraseFx(): "glitch" | "type" | "none" {
+		return this.plugin.settings.phraseFx ?? "glitch";
+	}
+
 	get animated(): boolean {
 		return this.plugin.settings.animations && !this.plugin.motionReduced();
 	}
@@ -191,10 +284,10 @@ export class AsciiScenes {
 		p.registerMarkdownCodeBlockProcessor(ASCII_BLOCK, (src: string, el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
 			ctx.addChild(new AsciiBlock(el, this, src));
 		});
-		p.registerInterval(window.setInterval(() => this.frame(), FRAME_MS));
+		p.registerInterval(window.setInterval(() => this.frame(), FINE_MS));
 	}
 
-	/** Today's writing, cached for a few seconds (the timer runs 4× a second). */
+	/** Today's writing, cached for a few seconds (the timer runs 8× a second). */
 	state(): WriteState {
 		const now = Date.now();
 		if (!this.cached || now - this.cachedAt > 5000) {
@@ -248,7 +341,7 @@ export class AsciiScenes {
 	}
 }
 
-/** ```obsorg-ascii``` — optional "сцена: сова|росток|костёр|авто". */
+/** ```obsorg-ascii``` — optional "сцена: сова|росток|костёр|авто" or a creature ("волк", "демон"…). */
 class AsciiBlock extends MarkdownRenderChild {
 	constructor(el: HTMLElement, private scenes: AsciiScenes, private src: string) {
 		super(el);
@@ -256,12 +349,17 @@ class AsciiBlock extends MarkdownRenderChild {
 
 	onload() {
 		let scene: SceneKind | "auto" | undefined;
+		let companion: Companion | undefined;
+		const take = (v: string) => {
+			companion = parseCompanion(v);
+			scene = companion ? "owl" : parseScene(v);
+		};
 		for (const line of this.src.split("\n")) {
 			const m = line.match(/^\s*(?:сцена|scene)\s*:\s*(.+?)\s*$/iu);
-			if (m) scene = parseScene(m[1]);
-			else if (line.trim() && !scene) scene = parseScene(line);
+			if (m) take(m[1]);
+			else if (line.trim() && !scene) take(line);
 		}
-		new AsciiPlayer(this.containerEl, this.scenes, { scene, cls: "fh-ascii-block" });
+		new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, cls: "fh-ascii-block" });
 	}
 
 	onunload() {

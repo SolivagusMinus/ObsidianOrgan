@@ -356,7 +356,24 @@ var Raster = class {
       return inside;
     });
   }
-  /** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z"); px = pixel size in world units. */
+  /** Per-sample fill over a world box: `f(x, y)` gets pre-transform units and returns a value, or < 0 to keep the sample. */
+  shade(x0, y0, x1, y1, f) {
+    const [ax, ay] = this.pt(x0, y0);
+    const [bx, by] = this.pt(x1, y1);
+    const ky = this.sy / ASPECT;
+    const i0 = Math.max(0, Math.floor(Math.min(ax, bx) * this.sx));
+    const i1 = Math.min(this.w - 1, Math.ceil(Math.max(ax, bx) * this.sx));
+    const j0 = Math.max(0, Math.floor(Math.min(ay, by) * ky));
+    const j1 = Math.min(this.h - 1, Math.ceil(Math.max(ay, by) * ky));
+    for (let j = j0; j <= j1; j++) {
+      const y = ((j + 0.5) / ky - this.oy) / this.k;
+      for (let i = i0; i <= i1; i++) {
+        const v = f(((i + 0.5) / this.sx - this.ox) / this.k, y);
+        if (v >= 0) this.buf[j * this.w + i] = v;
+      }
+    }
+  }
+  /** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z", "~", "*", "+"); px = pixel size in world units. */
   text(s, x, y, px, v) {
     let cx = x;
     for (const ch of s) {
@@ -407,7 +424,10 @@ var GLYPHS = {
   R: ["110", "101", "110", "101", "101"],
   I: ["111", "010", "010", "010", "111"],
   P: ["110", "101", "110", "100", "100"],
-  Z: ["111", "001", "010", "100", "111"]
+  Z: ["111", "001", "010", "100", "111"],
+  "~": ["000", "000", "011", "110", "000"],
+  "*": ["000", "101", "010", "101", "000"],
+  "+": ["000", "010", "111", "010", "000"]
 };
 
 // src/ascii.ts
@@ -468,9 +488,9 @@ function owlFrame(st, t, fw = -1) {
   r.scaleAround(OWL_COLS / 64, 0, 0);
   const p = progressOf(st);
   const mood = fw >= 0 ? "happy" : owlMood(st);
-  const HH = OWL_ROWS * 64 * ASPECT / OWL_COLS;
-  const stars = Math.min(16, 4 + st.streak * 2);
-  for (let i = 0; i < stars; i++) {
+  const HH3 = OWL_ROWS * 64 * ASPECT / OWL_COLS;
+  const stars2 = Math.min(16, 4 + st.streak * 2);
+  for (let i = 0; i < stars2; i++) {
     const x = 2 + noise(i, 3, 11) * 60;
     const y = 1.5 + noise(i, 5, 13) * 20;
     if (x > 46 && y < 15) continue;
@@ -505,7 +525,7 @@ function owlFrame(st, t, fw = -1) {
       }
     }
   }
-  r.poly([[-1, HH + 1], [-1, 41.5], [7, 40], [14, 41.2], [24, 40.4], [36, 42], [48, 40.6], [58, 41.6], [65, 40.2], [65, HH + 1]], 0.14);
+  r.poly([[-1, HH3 + 1], [-1, 41.5], [7, 40], [14, 41.2], [24, 40.4], [36, 42], [48, 40.6], [58, 41.6], [65, 40.2], [65, HH3 + 1]], 0.14);
   r.rect(5.6, 31, 9.4, 41, 0.32);
   r.poly([[5, 31.3], [7.5, 25.8], [10, 31.3]], 0.34);
   r.rect(4.8, 30.8, 10.2, 31.8, 0.4);
@@ -515,9 +535,9 @@ function owlFrame(st, t, fw = -1) {
   r.line([[-2, 33.6], [12, 32.3], [30, 31.3], [45, 29.6]], 0.35, 0.5);
   r.line([[38, 31.2], [46, 27.5], [50 + sway * 0.3, 25.2]], 0.6, 0.7);
   r.line([[16, 33], [12, 37.5], [10 + sway * 0.3, 39.5]], 0.5, 0.7);
-  for (const [lx, ly, rot] of [[50.5, 24.6, -0.4], [48, 26, 0.6], [9.6, 40.2, 0.3], [12.6, 38.8, -0.5], [42, 30.2, 0.8]]) {
-    const dx = Math.cos(rot) * 1.6 + sway * 0.4;
-    const dy = Math.sin(rot) * 0.9;
+  for (const [lx, ly, rot2] of [[50.5, 24.6, -0.4], [48, 26, 0.6], [9.6, 40.2, 0.3], [12.6, 38.8, -0.5], [42, 30.2, 0.8]]) {
+    const dx = Math.cos(rot2) * 1.6 + sway * 0.4;
+    const dy = Math.sin(rot2) * 0.9;
     r.capsule([lx - dx, ly - dy], [lx + dx, ly + dy], 0.75, 0.46);
   }
   const sx = 47.5 + sway * 0.25;
@@ -769,12 +789,637 @@ function owlMotivation(st, seed = 0) {
   return pick([`\u0420\u0443\u043D\u0430 \u0437\u0430\u0440\u044F\u0436\u0430\u0435\u0442\u0441\u044F. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${w(rem)}.`, `\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E, \u043F\u043E\u0441\u043B\u0443\u0448\u043D\u0438\u043A. \u0414\u043E \u0446\u0435\u043B\u0438 ${w(rem)}.`, `\u041F\u0438\u0448\u0438 \u0434\u0430\u043B\u044C\u0448\u0435 \u2014 \u0441\u043E\u0432\u0430 \u0441\u043B\u0435\u0434\u0438\u0442. \u0415\u0449\u0451 ${w(rem)}.`]);
 }
 
+// src/companions.ts
+var COMPANIONS = {
+  owl: "\u0421\u043E\u0432\u0430 \u2014 \u0431\u0430\u0448\u043D\u044F \u043C\u0430\u0433\u0430, \u043D\u043E\u0447\u044C",
+  wolf: "\u0412\u043E\u043B\u043A \u2014 \u043D\u043E\u0447\u043D\u043E\u0439 \u043B\u0435\u0441",
+  raven: "\u0412\u043E\u0440\u043E\u043D \u2014 \u0441\u0442\u0430\u0440\u043E\u0435 \u043A\u043B\u0430\u0434\u0431\u0438\u0449\u0435",
+  harpy: "\u0413\u0430\u0440\u043F\u0438\u044F \u2014 \u0433\u043E\u0440\u043D\u044B\u0435 \u0441\u043A\u0430\u043B\u044B",
+  demon: "\u0414\u0435\u043C\u043E\u043D \u2014 \u043A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430",
+  scavenger: "\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u2014 \u043B\u0443\u0433 \u0443 \u0447\u0430\u0441\u0442\u043E\u043A\u043E\u043B\u0430",
+  crawler: "\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u2014 \u0448\u0430\u0445\u0442\u0430"
+};
+var STAGE = 64;
+var HH = OWL_ROWS * STAGE * ASPECT / OWL_COLS;
+function companionFrame(who, st, t, fw = -1) {
+  if (who === "owl" || !DRAW[who]) return owlFrame(st, t, fw);
+  const r = new Raster(OWL_COLS, OWL_ROWS);
+  r.scaleAround(OWL_COLS / STAGE, 0, 0);
+  const mood = fw >= 0 ? "happy" : owlMood(st);
+  const p = progressOf(st);
+  const sign = DRAW[who](r, { st, t, mood, p, fw });
+  if (fw >= 0) fireworks(r, fw);
+  const rows = r.toString().split("\n");
+  const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
+  const col = Math.round(sign[0] * OWL_COLS / STAGE);
+  const row = Math.round(sign[1] * OWL_COLS / STAGE / ASPECT);
+  const line2 = rows[row];
+  if (line2) {
+    const at = Math.max(0, Math.min(OWL_COLS - label.length, col - Math.floor(label.length / 2)));
+    rows[row] = line2.slice(0, at) + label + line2.slice(at + label.length);
+  }
+  return rows.join("\n");
+}
+var rot = (pts, a, cx, cy) => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return pts.map(([x, y]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]);
+};
+var rp = (x, y, a, cx, cy) => rot([[x, y]], a, cx, cy)[0];
+function stars(r, st, t, keep, max = 16, top = 22) {
+  const n = Math.min(max, 4 + st.streak * 2);
+  for (let i = 0; i < n * 2; i++) {
+    const x = 1 + noise(i, 7, 23) * 62;
+    const y = 1 + noise(i, 9, 29) * top;
+    if (!keep(x, y)) continue;
+    const tw = noise(i, Math.floor(t / 3), 31);
+    if (tw < 0.15) continue;
+    r.disk(x, y, tw > 0.85 ? 0.5 : 0.32, tw > 0.85 ? 0.9 : 0.55);
+  }
+}
+function moon(r, x, y, R, p, v = 0.55) {
+  r.disk(x, y, R, p >= 1 ? v + 0.15 : v);
+  const off = 1.3 + Math.min(1, p) * (2 * R - 1.3);
+  if (off < 2 * R) r.disk(x - off, y - 0.3, R * 1.02, 0);
+  if (p >= 0.6) {
+    r.disk(x + R * 0.3, y - R * 0.3, R * 0.17, v + 0.3);
+    r.disk(x - R * 0.25, y + R * 0.35, R * 0.13, v + 0.3);
+  }
+}
+function fireworks(r, fw) {
+  for (const [bx, by, at] of [[12, 8, 0], [50, 12, 4], [32, 5, 8]]) {
+    const k = fw - at;
+    if (k < 0 || k > 7) continue;
+    const rad2 = 1 + k * 1.1;
+    const v = k < 4 ? 1 : 0.55;
+    for (let a = 0; a < 10; a++) {
+      const ang = a / 10 * Math.PI * 2 + at;
+      r.capsule([bx + Math.cos(ang) * rad2 * 0.55, by + Math.sin(ang) * rad2 * 0.55], [bx + Math.cos(ang) * rad2, by + Math.sin(ang) * rad2], 0.28, v);
+    }
+  }
+}
+function zzz(r, x, y, t) {
+  for (let k = 0; k < 3; k++) {
+    const ph = (t + k * 5) % 15;
+    if (ph > 12) continue;
+    r.text("Z", x + ph * 0.45, y - ph * 0.55, 0.5 + ph * 0.035, ph < 9 ? 0.95 : 0.55);
+  }
+}
+function board(r, x, y, w, h, post = 0) {
+  if (post) r.rect(x + w / 2 - 0.7, y + h, x + w / 2 + 0.7, y + h + post, 0.42);
+  r.rect(x, y, x + w, y + h, 0.24);
+  r.frame(x, y, x + w, y + h, 0.45, 0.6);
+  return [x + w / 2, y + h / 2];
+}
+function eye(r, x, y, size, mood, blink, look = 0) {
+  if (mood === "sleep" || blink) {
+    r.line([[x - size, y], [x + size, y + 0.2]], 0.22, 1);
+  } else if (mood === "happy") {
+    r.line([[x - size, y + 0.4], [x, y - 0.5], [x + size, y + 0.4]], 0.24, 1);
+  } else {
+    r.disk(x, y, size, 0);
+    r.disk(x + look * size * 0.45, y + 0.1, size * 0.55, 1);
+  }
+}
+var blinkAt = (t, mood, seed = 0) => mood !== "sleep" && mood !== "happy" && (t + seed) % 19 === 0;
+var wolf = (r, { st, t, mood, p }) => {
+  stars(r, st, t, (x, y) => !(x > 44 && y < 18) && y < 18);
+  moon(r, 51, 8, 5, p);
+  for (let i = 0; i < 9; i++) {
+    const x = -2 + i * 8.6 + noise(i, 1, 3) * 3;
+    const h = 9 + noise(i, 2, 5) * 6;
+    for (let k = 0; k < 3; k++) r.poly([[x - 4.2 + k, 36 - k * h * 0.28], [x, 36 - h - k * 1.2], [x + 4.2 - k, 36 - k * h * 0.28]], 0.13);
+  }
+  for (const [x, h] of [[2, 30], [61, 28]]) {
+    r.rect(x - 0.8, 34, x + 0.8, 44, 0.3);
+    for (let k = 0; k < 5; k++) {
+      const y = 44 - h + k * 5.2;
+      r.poly([[x - 3 - k * 1.1, y + 5], [x, y], [x + 3 + k * 1.1, y + 5]], 0.22);
+    }
+  }
+  r.poly([[-1, HH + 1], [-1, 39], [12, 38], [30, 39.5], [50, 38.2], [65, 39], [65, HH + 1]], 0.15);
+  r.ellipse(33, 40.5, 12, 3.4, 0.32);
+  r.line([[24, 39.5], [30, 38.6], [38, 39]], 0.2, 0.5);
+  for (let i = 0; i < 12; i++) {
+    const gx = 4 + i * 5.2;
+    const sw2 = Math.sin(t / 4 + i) * 0.5;
+    r.line([[gx, 43.5], [gx + sw2, 41.4]], 0.16, 0.35);
+  }
+  const sign = board(r, 6, 33, 12, 4.4, 4);
+  const cx = 32;
+  r.scaleAround(1.12, cx, 39.5);
+  if (mood === "sleep") {
+    r.ellipse(cx + 2, 35.6, 10, 3.6, 0.84);
+    r.line([[cx + 11, 36], [cx + 13, 38.4], [cx + 5, 39.2]], 1.1, 0.8);
+    for (const s of [-1, 1]) r.ellipse(cx - 3 + s * 2, 38.6, 2, 0.9, 0.9);
+    r.ellipse(cx - 3, 34.4, 5, 3.6, 0.88);
+    for (const s of [-1, 1]) r.poly([[cx - 3 + s * 1.6, 31.6], [cx - 3 + s * 4.6, 28.6], [cx - 3 + s * 4.4, 32.6]], 0.9);
+    r.ellipse(cx - 3, 36, 2.2, 1.7, 0.5);
+    r.disk(cx - 3, 35, 0.8, 1);
+    for (const s of [-1, 1]) r.line([[cx - 3 + s * 1.2, 33.2], [cx - 3 + s * 3, 33]], 0.18, 0);
+    zzz(r, cx + 2, 29, t);
+    return sign;
+  }
+  const howl = mood === "happy";
+  const sw = Math.sin(t / 3) * (mood === "watch" ? 1.4 : 0.7);
+  r.line([[cx + 6, 35], [cx + 10 + sw * 0.4, 37.4], [cx + 8, 39.4], [cx + 2, 39.8]], 1.2, 0.82);
+  for (const s of [-1, 1]) r.ellipse(cx + s * 5, 33.6, 3.6, 4.8, 0.8);
+  r.ellipse(cx, 27.5, 5.6, 8, 0.86);
+  for (const s of [-1, 1]) {
+    r.capsule([cx + s * 2, 29], [cx + s * 2, 38.4], 1.15, 0.9);
+    r.ellipse(cx + s * 2.3, 38.8, 1.6, 0.8, 0.95);
+  }
+  r.line([[cx, 31], [cx, 39.5]], 0.25, 0);
+  r.poly([[cx - 3.6, 21], [cx + 3.6, 21], [cx + 2.6, 27], [cx + 1.2, 25.6], [cx, 28.6], [cx - 1.2, 25.6], [cx - 2.6, 27]], 0.42);
+  const hy = howl ? 17 : 16;
+  const tilt = mood === "watch" ? Math.sin(t / 2) * 0.6 : 0;
+  const hx = cx + tilt;
+  for (const s of [-1, 1]) r.poly([[hx + s * 5, hy - 1], [hx + s * 7.8, hy + 3.4], [hx + s * 3.6, hy + 4.2]], 0.84);
+  r.ellipse(hx, hy, 5.6, 4.6, 0.88);
+  const ear = howl ? 4.5 : mood === "watch" ? 7.6 : 6.6;
+  for (const s of [-1, 1]) {
+    r.poly([[hx + s * 1.4, hy - 3.6], [hx + s * 5, hy - 3.6 - ear], [hx + s * 5.6, hy - 1.6]], 0.92);
+    r.poly([[hx + s * 2.6, hy - 3.8], [hx + s * 4.6, hy - 2.6 - ear * 0.7], [hx + s * 4.8, hy - 2.6]], 0.4);
+  }
+  if (howl) {
+    r.ellipse(hx, hy - 6.4, 2.3, 4.6, 0.86);
+    r.ellipse(hx, hy - 6.4, 1.5, 3.6, 0.4);
+    r.disk(hx, hy - 10.6, 1, 1);
+    r.ellipse(hx, hy - 7.2, 0.8, 1.8, 0);
+    for (const s of [-1, 1]) r.line([[hx + s * 3.6, hy + 0.2], [hx + s * 2, hy - 0.6], [hx + s * 0.8, hy + 0.4]], 0.22, 1);
+    for (let k = 0; k < 3; k++) {
+      const ph = (t + k * 3) % 9;
+      r.text("~", hx - 4 + k * 3.2 + Math.sin(ph) * 0.4, hy - 11 - ph * 0.8, 0.5, ph < 6 ? 0.9 : 0.5);
+    }
+  } else {
+    r.ellipse(hx, hy + 2.8, 2.7, 2.7, 0.3);
+    r.ellipse(hx, hy + 1.7, 1.3, 0.9, 1);
+    r.line([[hx - 1.6, hy + 4.2], [hx, hy + 3.4], [hx + 1.6, hy + 4.2]], 0.16, 1);
+    for (const s of [-1, 1]) {
+      r.line([[hx + s * 1.2, hy - 2.6], [hx + s * 3.8, hy - 1.6]], 0.2, 0.3);
+      eye(r, hx + s * 2.7, hy - 0.6, 1.3, mood, blinkAt(t, mood), mood === "watch" ? Math.sin(t * 1.3) : 0);
+    }
+  }
+  return sign;
+};
+var raven = (r, { st, t, mood, p }) => {
+  stars(r, st, t, (x, y) => y < 16 && !(x > 36 && x < 58));
+  moon(r, 47, 12, 8, p, 0.42);
+  for (let k = 0; k < 3; k++) {
+    const y = 33 + k * 3.2;
+    const dx = (t * 0.25 + k * 20) % 90 - 20;
+    r.capsule([dx, y], [dx + 22, y], 0.8, 0.1);
+  }
+  r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.16);
+  r.poly([[3, 44], [4.5, 22], [6.5, 22], [8.5, 44]], 0.34);
+  r.line([[5.5, 26], [1, 20], [-1, 18]], 0.6, 0.34);
+  r.line([[5.5, 24], [10, 17], [13, 15.5]], 0.6, 0.34);
+  r.line([[10, 17], [9.5, 13]], 0.35, 0.34);
+  r.line([[6, 30], [12, 27.5]], 0.45, 0.34);
+  for (const [x, y, s] of [[17, 36.5, 0.8], [55, 35.5, 1], [61.5, 37.5, 0.7]]) {
+    r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.4);
+    r.rect(x - 2.2 * s, y - 4.6 * s, x + 2.2 * s, y - 3.7 * s, 0.4);
+  }
+  r.rect(10.5, 37, 14.5, 41, 0.3);
+  r.disk(12.5, 37, 2, 0.3);
+  r.rect(45, 37.5, 49, 41.5, 0.28);
+  r.disk(47, 37.5, 2, 0.28);
+  r.rect(25.5, 33, 38.5, 42.5, 0.3);
+  r.disk(32, 33, 6.5, 0.3);
+  r.frame(26.8, 34, 37.2, 41.6, 0.3, 0.5);
+  r.rect(24, 42, 40, 43.4, 0.42);
+  const sign = [32, 38];
+  const cx = 32;
+  const by = 19.6;
+  r.scaleAround(1.75, cx, 26.6);
+  if (mood === "happy") {
+    const up = t % 4 < 2 ? -3 : 1.5;
+    for (const side of [-1, 1]) {
+      r.poly([[cx + side * 2, by - 1], [cx + side * 13, by - 6 + up], [cx + side * 16, by - 2 + up], [cx + side * 11, by + 1 + up * 0.3], [cx + side * 3, by + 2.5]], 0.84);
+      for (let k = 0; k < 4; k++) r.line([[cx + side * (9 + k * 1.8), by - 3 + up], [cx + side * (10.2 + k * 1.8), by + 0.8 + up * 0.5]], 0.15, 0.4);
+    }
+  }
+  r.poly([[cx + 3, by + 1.5], [cx + 9.5, by + 5.5], [cx + 8.5, by + 6.8], [cx + 2, by + 3.6]], 0.86);
+  r.ellipse(cx, by, 5, 3.6, 0.88);
+  if (mood !== "happy") r.line([[cx - 2.5, by - 1.5], [cx + 3, by - 1], [cx + 6, by + 2.5]], 0.2, 0.45);
+  for (const lx of [cx - 0.8, cx + 1.4]) {
+    r.capsule([lx, by + 3], [lx - 0.3, by + 6.6], 0.25, 0.9);
+    r.line([[lx - 1.4, by + 7], [lx - 0.2, by + 6.7], [lx + 0.9, by + 7]], 0.2, 0.9);
+  }
+  const tilt = mood === "watch" ? Math.floor(t / 6) % 2 ? 0.35 : -0.2 : mood === "sleep" ? 0.5 : 0;
+  const hx = cx - 4.2;
+  const hy = mood === "sleep" ? by - 1.2 : by - 3.6;
+  r.disk(hx, hy, 2.5, 0.9);
+  r.poly(rot([[hx - 1.6, hy - 0.4], [hx - 6.6, hy + 0.7], [hx - 1.6, hy + 1.4]], tilt, hx, hy), 0.75);
+  r.line(rot([[hx - 6.2, hy + 0.7], [hx - 2, hy + 0.6]], tilt, hx, hy), 0.08, 0.2);
+  const [ex, ey] = rp(hx - 0.6, hy - 0.6, tilt, hx, hy);
+  eye(r, ex, ey, 0.7, mood, blinkAt(t, mood, 3), mood === "watch" ? -1 : 0);
+  if (mood === "sleep") zzz(r, hx + 1, hy - 3, t);
+  return sign;
+};
+var harpy = (r, { st, t, mood, p }) => {
+  stars(r, st, t, (x, y) => y < 14 && (x < 20 || x > 44), 10);
+  moon(r, 8, 7, 3.6, p, 0.5);
+  for (let k = 0; k < 3; k++) {
+    const x = (t * 0.2 + k * 31) % 100 - 18;
+    const y = 8 + k * 5;
+    r.ellipse(x, y, 7, 1.3, 0.12);
+    r.ellipse(x + 4, y - 0.8, 4, 1.2, 0.12);
+  }
+  r.poly([[-1, HH + 1], [-1, 30], [5, 22], [9, 27], [14, 18], [19, 26], [23, 24], [27, 33], [36, 34], [42, 21], [47, 26], [52, 16], [57, 24], [61, 20], [65, 26], [65, HH + 1]], 0.13);
+  r.poly([[-1, HH + 1], [-1, 38], [8, 35], [16, 39], [48, 38.5], [56, 34], [65, 37], [65, HH + 1]], 0.2);
+  r.poly([[26, HH + 1], [27.5, 33], [26.5, 31.6], [37.5, 31.4], [36.6, 33], [38.5, HH + 1]], 0.34);
+  r.line([[29, 35], [30.5, 40]], 0.2, 0.18);
+  r.line([[35, 34], [34, 42]], 0.2, 0.18);
+  r.poly([[49, 43.5], [49.6, 34.4], [52, 32.8], [58.4, 33], [60, 34.6], [60.4, 43.5]], 0.28);
+  r.frame(50.8, 35.6, 58.8, 41.5, 0.3, 0.5);
+  const sign = [54.8, 38.6];
+  const cx = 32;
+  const sh = 20;
+  r.scaleAround(1.3, cx, 31.4);
+  const folded = mood === "sleep";
+  const flap = folded ? 0 : mood === "happy" ? Math.sin(t * 1.6) * 3.5 : Math.sin(t / 3) * 0.8;
+  for (const s of [-1, 1]) {
+    if (folded) {
+      r.poly([[cx + s * 2.6, sh - 1.6], [cx + s * 6.4, sh - 3.6], [cx + s * 6.6, sh + 5], [cx + s * 4, sh + 10], [cx + s * 3, sh + 4]], 0.32);
+      r.line([[cx + s * 2.6, sh - 1.6], [cx + s * 6.4, sh - 3.6], [cx + s * 6.4, sh + 6]], 0.25, 0.85);
+      continue;
+    }
+    const elbow = [cx + s * 8.5, sh - 6 + flap * 0.5];
+    const tip = [cx + s * 18, sh - 8 + flap];
+    const fingers = [tip, [cx + s * 17.5, sh - 1 + flap * 0.8], [cx + s * 14, sh + 4 + flap * 0.5], [cx + s * 9, sh + 6.5 + flap * 0.2]];
+    r.poly([[cx + s * 2.8, sh - 0.6], elbow, ...fingers, [cx + s * 3.4, sh + 4]], 0.26);
+    r.line([[cx + s * 2.8, sh - 0.6], elbow, tip], 0.3, 0.9);
+    for (const f of fingers.slice(1)) r.line([elbow, f], 0.16, 0.7);
+    for (let k = 0; k < fingers.length - 1; k++) {
+      const [ax, ay] = fingers[k];
+      const [bx, by] = fingers[k + 1];
+      r.disk((ax + bx) / 2, (ay + by) / 2 + 0.7, 1.4, 0);
+    }
+    r.poly([tip, [tip[0] + s * 1.3, tip[1] - 2], [tip[0] - s * 0.6, tip[1] - 0.3]], 0.92);
+  }
+  r.ellipse(cx, sh + 3.8, 3.2, 5, 0.86);
+  r.ellipse(cx, sh + 1.4, 2.4, 1.4, 0.45);
+  r.ellipse(cx, sh + 8.6, 3.2, 2, 0.82);
+  for (const s of [-1, 1]) {
+    r.capsule([cx + s * 2.8, sh + 0.4], [cx + s * 4.6, sh + 6], 0.65, 0.84);
+    r.capsule([cx + s * 4.6, sh + 6], [cx + s * 4.2, sh + 9.6], 0.55, 0.84);
+    for (let k = -1; k <= 1; k++) r.capsule([cx + s * 4.2, sh + 9.6], [cx + s * (4.2 + k * 0.6), sh + 11], 0.15, 1);
+    r.ellipse(cx + s * 2.2, sh + 9.6, 1.6, 1.3, 0.86);
+    r.capsule([cx + s * 2.4, sh + 10.4], [cx + s * 2.8, sh + 11], 0.42, 0.9);
+    for (let k = -1; k <= 1; k++) r.capsule([cx + s * 2.8, sh + 11], [cx + s * 2.8 + k * 0.9, sh + 11.4], 0.17, 1);
+  }
+  const hx = cx + (mood === "watch" ? Math.sin(t / 2) * 0.6 : 0);
+  const hy = sh - 4.4;
+  for (let k = 0; k < 8; k++) {
+    const a = -1.3 + k * 0.37;
+    const len = 3.6 + noise(k, 4, 9) * 2;
+    const swy = Math.sin(t / 2 + k) * 0.35;
+    r.line([[hx + Math.sin(a) * 2, hy - 2], [hx + Math.sin(a) * 4 + swy, hy + len - 1.2]], 0.36, 0.7);
+  }
+  r.ellipse(hx, hy, 2.6, 3.1, 0.88);
+  r.ellipse(hx, hy + 0.6, 1.9, 2.1, 0.5);
+  for (const s of [-1, 1]) {
+    if (mood === "sleep") r.line([[hx + s * 0.5, hy - 0.1], [hx + s * 1.5, hy + 0.1]], 0.14, 1);
+    else r.capsule([hx + s * 0.5, hy - 0.2], [hx + s * 1.4, hy - 0.5], mood === "watch" ? 0.34 : 0.28, 1);
+  }
+  r.line([[hx - 0.7, hy + 1.8], [hx, hy + (mood === "happy" ? 2.4 : 2)], [hx + 0.7, hy + 1.8]], 0.13, 1);
+  if (mood === "sleep") zzz(r, hx + 3.5, hy - 3, t);
+  return sign;
+};
+var demon = (r, { st, t, mood, p }) => {
+  void st;
+  r.poly([[-1, -1], [-1, HH + 1], [6, HH + 1], [9, 30], [6, 18], [9, 8], [5, -1]], 0.17);
+  r.poly([[65, -1], [65, HH + 1], [58, HH + 1], [55, 28], [58, 16], [55, 6], [59, -1]], 0.17);
+  for (let i = 0; i < 9; i++) {
+    const x = 8 + i * 6 + noise(i, 3, 3) * 2;
+    const h = 2 + noise(i, 4, 7) * 4;
+    r.poly([[x - 1.6, -1], [x, h], [x + 1.6, -1]], 0.2);
+  }
+  for (let i = 0; i < 4; i++) {
+    const lit = i < Math.round(p * 4);
+    const [x, y] = [[4, 14], [60, 12], [3.5, 26], [60.5, 24]][i];
+    r.text(i % 2 ? "*" : "+", x, y, 0.6, lit ? 0.95 : 0.3);
+  }
+  const ccx = 32;
+  const ccy = 39.5;
+  const RX = 21;
+  const RY = 3.9;
+  const glow = 0.5 + 0.2 * Math.sin(t / 2);
+  r.ellipse(ccx, ccy, RX + 1, RY + 0.6, 0.22);
+  r.ellipse(ccx, ccy, RX, RY, 0);
+  r.ellipse(ccx, ccy, RX - 1.4, RY - 0.5, 0.12);
+  const star = [];
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + k * 2 % 5 * (Math.PI * 2 / 5);
+    star.push([ccx + Math.cos(a) * (RX - 2), ccy + Math.sin(a) * (RY - 0.7)]);
+  }
+  r.line([...star, star[0]], 0.18, glow);
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + k * (Math.PI * 2 / 5) + 0.3;
+    const x = ccx + Math.cos(a) * RX;
+    const y = ccy + Math.sin(a) * RY;
+    r.rect(x - 0.45, y - 2.2, x + 0.45, y, 0.7);
+    const fl = noise(k, t, 5);
+    if (mood !== "sleep" || fl > 0.5) r.ellipse(x + (fl - 0.5) * 0.3, y - 3 - fl * 0.3, 0.45, 0.9 + fl * 0.4, 0.95);
+  }
+  const sign = [ccx, ccy];
+  const cx = 32;
+  const kneel = mood === "sleep";
+  const breathe = Math.sin(t / 2.5) * 0.35;
+  const hip = kneel ? 31 : 29;
+  const spread = mood === "happy" ? 1.3 : 1;
+  for (const s of [-1, 1]) {
+    const root = [cx + s * 4, 17];
+    const top2 = [cx + s * 14 * spread, 6 - (mood === "happy" ? 3 : 0) + breathe];
+    const tipA = [cx + s * 19 * spread, 13 + breathe];
+    const tipB = [cx + s * 17 * spread, 22];
+    const tipC = [cx + s * 11 * spread, 27];
+    r.poly([root, top2, tipA, tipB, tipC, [cx + s * 5, 24]], 0.3);
+    r.line([root, top2, tipA], 0.4, 0.72);
+    for (const f of [tipB, tipC]) r.line([top2, f], 0.2, 0.6);
+  }
+  const tw = Math.sin(t / 3) * 1.5;
+  r.line([[cx + 2, hip], [cx + 8, hip + 4], [cx + 12, hip + 3 + tw], [cx + 14, hip - 1 + tw]], 0.45, 0.78);
+  r.poly([[cx + 14, hip - 3 + tw], [cx + 15.5, hip - 0.4 + tw], [cx + 12.5, hip + 0.2 + tw]], 0.9);
+  for (const s of [-1, 1]) {
+    if (kneel) {
+      r.capsule([cx + s * 2.6, hip], [cx + s * 4.5, hip + 4.5], 1.2, 0.84);
+      r.capsule([cx + s * 4.5, hip + 4.5], [cx + s * 1.5, 37.8], 0.9, 0.84);
+    } else {
+      r.capsule([cx + s * 2.4, hip], [cx + s * 4, hip + 4.5], 1.3, 0.84);
+      r.capsule([cx + s * 4, hip + 4.5], [cx + s * 3, hip + 7.8], 0.8, 0.84);
+      r.capsule([cx + s * 3, hip + 7.8], [cx + s * 3.6, 38.4], 0.65, 0.84);
+      r.rect(cx + s * 3.6 - 1, 38.3, cx + s * 3.6 + 1, 39.3, 1);
+    }
+  }
+  const top = kneel ? 19 : 16.5;
+  r.poly([[cx - 6.5, top + breathe * 0.3], [cx + 6.5, top + breathe * 0.3], [cx + 3.5, hip + 0.5], [cx - 3.5, hip + 0.5]], 0.86);
+  r.line([[cx, top + 2], [cx, hip - 2]], 0.15, 0.45);
+  for (const s of [-1, 1]) r.line([[cx + s * 0.6, top + 3.6], [cx + s * 4.5, top + 3], [cx + s * 4.6, top + 5.4]], 0.15, 0.45);
+  for (let k = 0; k < 3; k++) r.line([[cx - 2.2, top + 7.4 + k * 1.6], [cx + 2.2, top + 7.4 + k * 1.6]], 0.12, 0.5);
+  for (const s of [-1, 1]) {
+    const sx = cx + s * 6.6;
+    if (mood === "happy") {
+      r.capsule([sx, top + 1], [sx + s * 3.5, top - 4], 1, 0.86);
+      r.capsule([sx + s * 3.5, top - 4], [sx + s * 3, top - 9], 0.8, 0.86);
+      for (let k = -1; k <= 1; k++) r.capsule([sx + s * 3, top - 9], [sx + s * (3 + k * 0.7), top - 10.6], 0.2, 1);
+    } else {
+      r.capsule([sx, top + 1], [sx + s * 1.5, top + 6.5], 1, 0.86);
+      r.capsule([sx + s * 1.5, top + 6.5], [cx - s * 2.5, top + 5.2], 0.85, 0.9);
+    }
+  }
+  const hx = cx;
+  const hy = top - 3.6 + (kneel ? 1.2 : 0);
+  r.ellipse(hx, hy, 2.9, 3.2, 0.88);
+  r.poly([[hx - 2, hy + 1.6], [hx + 2, hy + 1.6], [hx, hy + 4.2]], 0.88);
+  for (const s of [-1, 1]) {
+    r.line([[hx + s * 1.8, hy - 2.2], [hx + s * 4.6, hy - 4.6], [hx + s * 5, hy - 8.2], [hx + s * 4, hy - 10]], 0.55, 0.9);
+    if (kneel) r.line([[hx + s * 0.6, hy - 0.2], [hx + s * 1.8, hy]], 0.12, 0.2);
+    else r.poly([[hx + s * 0.4, hy - 0.8], [hx + s * 2, hy - 1.2], [hx + s * 1.8, hy - 0.1]], 0);
+  }
+  r.line([[hx - 1, hy + 1.7], [hx + 1, hy + 1.7]], 0.12, mood === "happy" ? 0 : 0.3);
+  if (mood === "happy") {
+    for (let k = 0; k < 7; k++) {
+      const x = ccx - RX + 3 + k * ((2 * RX - 6) / 6);
+      const h = 3 + noise(k, t, 11) * 4;
+      r.poly([[x - 1.2, ccy], [x + (noise(k, t, 3) - 0.5), ccy - h], [x + 1.2, ccy]], 0.7);
+    }
+  }
+  if (kneel) zzz(r, hx + 4, hy - 5, t);
+  return sign;
+};
+function scavenger(r, x, y, k, face, t, mood, phase) {
+  const sit = mood === "sleep";
+  const hop = mood === "happy" ? Math.abs(Math.sin(t * 0.9 + phase)) * 2.2 : 0;
+  const by = y - (sit ? 3.2 : 6.5) * k - hop;
+  const cyc = (t + phase * 7) % 16;
+  const peck = mood === "wait" && cyc < 4 ? Math.sin(cyc / 4 * Math.PI) : 0;
+  const look = mood === "watch";
+  if (!sit) {
+    for (const s of [-1, 1]) {
+      const lx = x + s * 1.2 * k;
+      r.capsule([lx, by + 1.5 * k], [lx + face * 0.6 * k, by + 4 * k], 0.8 * k, 0.8);
+      r.capsule([lx + face * 0.6 * k, by + 4 * k], [lx, y - 0.6 - hop], 0.45 * k, 0.86);
+      r.line([[lx - 1.2 * k, y - hop], [lx, y - 0.6 - hop], [lx + face * 1.4 * k, y - hop]], 0.2 * k, 0.9);
+    }
+  }
+  r.ellipse(x, by, 4.4 * k, 3.3 * k, 0.84);
+  r.poly([[x - face * 3.6 * k, by - 0.8 * k], [x - face * 7 * k, by - 2.6 * k], [x - face * 6.4 * k, by + 0.4 * k], [x - face * 3.8 * k, by + 1.6 * k]], 0.8);
+  const flap = mood === "happy" ? Math.sin(t * 1.8 + phase) * 1.2 : 0;
+  r.ellipse(x - face * 0.6 * k, by - 0.4 * k - flap * k, 2.2 * k, 1.3 * k, 0.5);
+  if (sit) {
+    r.disk(x + face * 2.6 * k, by - 2.2 * k, 1.5 * k, 0.88);
+    r.line([[x + face * 2 * k, by - 2 * k], [x + face * 0.6 * k, by - 1.4 * k]], 0.14 * k, 0.3);
+    return;
+  }
+  const hx = x + face * (4.6 + peck * 1.2) * k;
+  const hy = by - (6.2 - peck * 9.4) * k;
+  r.line([[x + face * 2.6 * k, by - 1.4 * k], [x + face * (4.2 + peck) * k, by - (3.6 - peck * 3) * k], [hx, hy + 1 * k]], 0.75 * k, 0.82);
+  r.disk(hx, hy, 1.5 * k, 0.88);
+  const ba = peck * 1.1 + (look ? -0.15 : 0);
+  r.poly(rot([[hx + face * 1.1 * k, hy - 0.5 * k], [hx + face * 4.4 * k, hy + 0.4 * k], [hx + face * 1.1 * k, hy + 0.8 * k]], face * ba, hx, hy), 0.7);
+  eye(r, hx + face * 0.2 * k, hy - 0.4 * k, 0.5 * k, mood, blinkAt(t, mood, Math.round(phase * 5)), look ? face : 0);
+  r.line([[hx - face * 0.6 * k, hy - 1.2 * k], [hx - face * 1.8 * k, hy - 2.6 * k]], 0.2 * k, 0.7);
+}
+var scavengers = (r, { st, t, mood, p }) => {
+  stars(r, st, t, (x, y) => y < 12, 8, 12);
+  moon(r, 52, 6.5, 4, p, 0.5);
+  r.poly([[-1, HH + 1], [-1, 30], [10, 27.5], [22, 29.5], [36, 27], [50, 29], [65, 27.6], [65, HH + 1]], 0.07);
+  for (let i = 0; i < 16; i++) {
+    const x = 20 + i * 1.6;
+    const h = 4 + noise(i, 1, 1) * 0.8;
+    r.poly([[x - 0.6, 30.6], [x - 0.6, 30.6 - h], [x, 29.6 - h], [x + 0.6, 30.6 - h], [x + 0.6, 30.6]], 0.26);
+  }
+  r.rect(43.5, 22, 46.5, 30.6, 0.26);
+  r.poly([[42.6, 22.2], [45, 19], [47.4, 22.2]], 0.3);
+  r.poly([[-1, HH + 1], [-1, 39], [20, 38], [40, 39.2], [65, 38.2], [65, HH + 1]], 0.1);
+  for (let i = 0; i < 18; i++) {
+    const gx = 1 + i * 3.6 + noise(i, 2, 2) * 1.5;
+    const sw = Math.sin(t / 3 + i * 0.7) * 0.7;
+    r.line([[gx, 44.5], [gx + sw * 0.6, 42.4], [gx + sw, 40.6 + noise(i, 3, 3)]], 0.17, 0.42);
+  }
+  const sign = board(r, 51, 33.5, 11, 4, 3.6);
+  scavenger(r, 10, 41.4, 1.08, 1, t, mood, 0.3);
+  scavenger(r, 41, 41.8, 0.96, -1, t, mood, 1.4);
+  scavenger(r, 26, 43.6, 1.38, 1, t, mood, 0.9);
+  if (mood === "sleep") zzz(r, 31, 33, t);
+  return sign;
+};
+var crawler = (r, { st, t, mood, p }) => {
+  void st;
+  r.rect(-1, -1, 65, HH + 1, 0.08);
+  r.poly([[16, -1], [24, 14], [40, 14], [48, -1]], 0.04);
+  r.rect(22, 12, 42, 30, 0);
+  r.poly([[-1, HH + 1], [22, 30], [42, 30], [65, HH + 1]], 0.14);
+  for (const [l, rr, top, bot, w] of [[3, 61, 2, HH + 1, 2.2], [22, 42, 12, 30, 1]]) {
+    r.rect(l, top, l + w, bot, 0.42);
+    r.rect(rr - w, top, rr, bot, 0.42);
+    r.rect(l - 1, top, rr + 1, top + w, 0.46);
+    r.line([[l + w, top + w + 3 * w], [l + w + 3 * w, top + w]], 0.3 * w, 0.4);
+    r.line([[rr - w, top + w + 3 * w], [rr - w - 3 * w, top + w]], 0.3 * w, 0.4);
+  }
+  r.line([[18, HH + 1], [29, 30]], 0.35, 0.5);
+  r.line([[46, HH + 1], [35, 30]], 0.35, 0.5);
+  for (let k = 0; k < 6; k++) {
+    const f = k / 6;
+    const y = 30 + (HH - 30) * f * f + 0.5;
+    const half = 3.2 + 11 * f * f;
+    r.rect(32 - half, y, 32 + half, y + 0.4 + f * 0.6, 0.32);
+  }
+  for (const [x, y, s] of [[8, 14, 1], [57, 20, 1.2], [10, 33, 0.8], [53, 9, 0.7], [15, 6, 0.6]]) {
+    const tw = noise(Math.round(x), Math.floor(t / 2), 7) > 0.7;
+    r.poly([[x - 1.2 * s, y + 1.5 * s], [x - 0.4 * s, y - 2 * s], [x + 0.5 * s, y - 0.6 * s], [x + 1.3 * s, y + 1.5 * s]], tw ? 1 : 0.7);
+    if (tw) r.text("*", x + 1.4 * s, y - 2.2 * s, 0.45, 0.9);
+  }
+  const sw = Math.sin(t / 4) * 1.2;
+  r.line([[50, 4.2], [50 + sw, 8]], 0.1, 0.6);
+  r.rect(49 + sw, 8, 51 + sw, 10.4, 0.5);
+  r.disk(50 + sw, 9.2, 0.6 + noise(1, t, 1) * 0.2, 1);
+  r.poly([[45, 36], [59, 36], [57.5, 42], [46.5, 42]], 0.3);
+  r.frame(46.6, 37, 57.4, 41, 0.3, 0.5);
+  r.disk(48.5, 42.6, 1.2, 0.6);
+  r.disk(55.5, 42.6, 1.2, 0.6);
+  const sign = [52, 39];
+  const cx = 25;
+  const low = mood === "sleep";
+  const gy = 42.5;
+  const by = low ? 37 : 33.5;
+  for (let k = 0; k < 4; k++) r.ellipse(cx + 5 + k * 2.6, by - 0.5 + k * 0.6, 3.6 - k * 0.5, 2.6 - k * 0.3, 0.8 - k * 0.06);
+  for (let k = 0; k < 3; k++) r.line([[cx + 6.2 + k * 2.6, by - 2.4 + k * 0.6], [cx + 6.6 + k * 2.6, by + 1.8 + k * 0.6]], 0.14, 0.4);
+  for (let k = 0; k < 3; k++) {
+    for (const s of [-1, 1]) {
+      const hx2 = cx + 1 + k * 2.4;
+      const kneeX = hx2 + s * (4 + k) - (s < 0 ? 0 : 0);
+      const kneeY = by - (low ? 0.5 : 3) - k * 0.3;
+      const footX = hx2 + s * (6.5 + k * 1.2);
+      const step2 = mood === "watch" ? Math.sin(t + k + s) * 0.6 : 0;
+      r.line([[hx2, by + 0.5], [kneeX, kneeY], [footX + step2, gy - 0.2]], 0.32, 0.72);
+    }
+  }
+  r.ellipse(cx, by - 1, 4.6, 3.4, 0.86);
+  r.line([[cx - 2, by - 3.2], [cx + 2.6, by - 3.6]], 0.15, 0.45);
+  const up = mood === "happy" ? 1 : mood === "sleep" ? -0.6 : 0;
+  for (const s of [-1, 1]) {
+    const sway = Math.sin(t / 3 + s) * (mood === "watch" ? 1.2 : 0.5);
+    const sh = [cx + s * 3, by - 3];
+    const el = [cx + s * 7.5, by - 9 - up * 4 + sway];
+    const tip = [cx + s * (4.5 - up * 2), by - 15 - up * 5 + sway];
+    r.line([sh, el], 0.75, 0.86);
+    r.poly([el, [el[0] + s * 1.6, el[1] - 2], [tip[0] + s * 0.6, tip[1] - 0.4], tip, [el[0] - s * 0.6, el[1] - 1.2]], 0.92);
+    r.line([[el[0] + s * 0.6, el[1] - 1.4], [tip[0] + s * 0.2, tip[1] + 0.8]], 0.1, 0.35);
+  }
+  const hx = cx - 4.6;
+  const hy = by - 3;
+  r.ellipse(hx, hy, 2.8, 2.4, 0.88);
+  const open = mood === "sleep" ? 0 : (t % 6 < 2 ? 1 : 0.2) + (mood === "happy" ? 0.6 : 0);
+  for (const s of [-1, 1]) {
+    r.line([[hx - 1.6, hy + s * 0.9], [hx - 4, hy + s * (1.6 + open)], [hx - 5.2, hy + s * (0.5 + open * 0.4)]], 0.32, 0.92);
+    const fx = Math.sin(t / 2 + s) * 1;
+    r.line([[hx - 0.6, hy - 1.8], [hx - 2.6 + fx, hy - 6 - s], [hx - 5 + fx, hy - 7.6 - s * 0.6]], 0.13, 0.7);
+  }
+  if (mood === "sleep") {
+    r.line([[hx - 1.4, hy - 0.6], [hx + 0.2, hy - 0.4]], 0.15, 0);
+    zzz(r, hx + 3, hy - 5, t);
+  } else {
+    r.disk(hx - 0.9, hy - 0.6, 1.1, 0.35);
+    r.disk(hx - 1.2 + (mood === "watch" ? Math.sin(t) * 0.3 : 0), hy - 0.9, 0.35, 0);
+  }
+  return sign;
+};
+var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler };
+var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var LINES = {
+  wolf: {
+    streakAtRisk: ["\u0412\u043E\u043B\u043A \u0432\u043E\u0435\u0442 \u043D\u0430 \u043B\u0443\u043D\u0443: \u0441\u0435\u0440\u0438\u044F {s} \u0441\u0433\u043E\u0440\u0438\u0442 \u043A \u0440\u0430\u0441\u0441\u0432\u0435\u0442\u0443. \u041F\u0430\u0440\u0430 \u0441\u0442\u0440\u043E\u043A \u2014 \u0438 \u0441\u0442\u0430\u044F \u0441\u044B\u0442\u0430.", "\u0421\u0442\u0430\u044F \u043D\u0435 \u0431\u0440\u043E\u0441\u0430\u0435\u0442 \u0441\u0432\u043E\u0438\u0445. {s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u043D\u0435 \u043E\u0442\u0434\u0430\u0432\u0430\u0439 \u0438\u0445 \u043D\u043E\u0447\u0438."],
+    idle: ["{i} \u0431\u0435\u0437 \u043E\u0445\u043E\u0442\u044B. \u0412\u043E\u043B\u043A \u0438\u0441\u0445\u0443\u0434\u0430\u043B \u0438 \u0441\u043C\u043E\u0442\u0440\u0438\u0442 \u043D\u0430 \u0442\u0435\u0431\u044F \u0441 \u0443\u043A\u043E\u0440\u043E\u043C.", "\u041B\u0435\u0441 \u043C\u043E\u043B\u0447\u0438\u0442 \u0443\u0436\u0435 {i}. \u0412\u043E\u043B\u043A \u0436\u0434\u0451\u0442 \u0445\u043E\u0442\u044C \u043E\u0434\u043D\u043E\u0433\u043E \u0441\u043B\u0435\u0434\u0430 \u043D\u0430 \u0431\u0443\u043C\u0430\u0433\u0435."],
+    empty: ["\u0412\u043E\u043B\u043A \u0441\u0438\u0434\u0438\u0442 \u043D\u0430 \u043A\u0430\u043C\u043D\u0435 \u0438 \u0436\u0434\u0451\u0442 \u0434\u043E\u0431\u044B\u0447\u0438. \u041F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E \u2014 \u043F\u0435\u0440\u0432\u044B\u0439 \u0441\u043B\u0435\u0434.", "\u041E\u0445\u043E\u0442\u0430 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 \u043E\u0434\u043D\u043E\u0433\u043E \u0448\u0430\u0433\u0430. \u0418 \u0441 \u043E\u0434\u043D\u043E\u0439 \u0441\u0442\u0440\u043E\u0447\u043A\u0438.", "\u041B\u0443\u043D\u0430 \u0432\u0437\u043E\u0448\u043B\u0430, \u0430 \u0441\u0432\u0438\u0442\u043E\u043A \u043F\u0443\u0441\u0442. \u0412\u043E\u043B\u043A \u0442\u0438\u0445\u043E \u0440\u044B\u0447\u0438\u0442."],
+    start: ["\u0421\u043B\u0435\u0434 \u0432\u0437\u044F\u0442. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0412\u043E\u043B\u043A \u043F\u043E\u0447\u0443\u044F\u043B \u0434\u043E\u0431\u044B\u0447\u0443 \u2014 \u0435\u0449\u0451 {rem}.", "\u0425\u043E\u0440\u043E\u0448\u0430\u044F \u043E\u0445\u043E\u0442\u0430 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0442\u0430\u043A. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u0414\u043E\u0431\u044B\u0447\u0430 \u0431\u043B\u0438\u0437\u043A\u043E! \u0415\u0449\u0451 {rem}.", "\u0421\u0442\u0430\u044F \u0433\u043E\u043D\u0438\u0442 \u0437\u0432\u0435\u0440\u044F \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0414\u043E\u0431\u044B\u0447\u0430 \u043F\u043E\u0439\u043C\u0430\u043D\u0430! \u0412\u043E\u043B\u043A \u0432\u043E\u0435\u0442 \u043D\u0430 \u043F\u043E\u043B\u043D\u0443\u044E \u043B\u0443\u043D\u0443.", "\u041D\u043E\u0440\u043C\u0430 \u0432\u0437\u044F\u0442\u0430 \u2014 {w}. \u0421\u0442\u0430\u044F \u0441\u044B\u0442\u0430.", "\u041E\u0445\u043E\u0442\u0430 \u0443\u0434\u0430\u043B\u0430\u0441\u044C. \u0412\u043E\u043B\u043A \u0434\u043E\u0432\u043E\u043B\u0435\u043D \u0438 \u0441\u043F\u043E\u043A\u043E\u0435\u043D."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u0434\u043E\u0431\u044B\u0447\u0430! \u041E\u0431 \u044D\u0442\u043E\u0439 \u043E\u0445\u043E\u0442\u0435 \u0431\u0443\u0434\u0443\u0442 \u0432\u044B\u0442\u044C \u0433\u043E\u0434\u0430\u043C\u0438.", "{w} \u2014 \u0432\u043E\u0436\u0430\u043A \u0441\u0442\u0430\u0438 \u0433\u043E\u0440\u0434\u0438\u0442\u0441\u044F."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0412\u043E\u043B\u043A \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0441\u043A\u0430\u043B\u0438\u0442\u0441\u044F.", "\u0423\u0436\u0435 {w} \u2014 \u0441\u043B\u0435\u0434 \u0442\u044F\u043D\u0435\u0442\u0441\u044F \u0434\u0430\u043B\u044C\u0448\u0435."]
+  },
+  raven: {
+    streakAtRisk: ["\u0412\u043E\u0440\u043E\u043D \u043A\u0430\u0440\u043A\u0430\u0435\u0442 \u043D\u0430\u0434 \u043C\u043E\u0433\u0438\u043B\u043E\u0439 \u0441\u0435\u0440\u0438\u0438: {s} \u2014 \u0435\u0449\u0451 \u043C\u043E\u0436\u043D\u043E \u0441\u043F\u0430\u0441\u0442\u0438.", "\u041D\u0435 \u0434\u0430\u0439 \u043A\u043B\u0430\u0434\u0431\u0438\u0449\u0443 \u0437\u0430\u0431\u0440\u0430\u0442\u044C \u0441\u0435\u0440\u0438\u044E \u0432 {s}. \u041F\u0430\u0440\u0430 \u0441\u0442\u0440\u043E\u043A \u2014 \u0438 \u0432\u043E\u0440\u043E\u043D \u0437\u0430\u043C\u043E\u043B\u0447\u0438\u0442."],
+    idle: ["{i} \u0442\u0438\u0448\u0438\u043D\u044B. \u0412\u043E\u0440\u043E\u043D \u0443\u0436\u0435 \u0432\u044B\u0431\u0438\u043B \u043D\u0430 \u043A\u0430\u043C\u043D\u0435: \xAB\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u043A\u043E\u0438\u0442\u0441\u044F \u0432\u0434\u043E\u0445\u043D\u043E\u0432\u0435\u043D\u0438\u0435\xBB.", "\u0412\u043E\u0440\u043E\u043D \u0441\u0438\u0434\u0438\u0442 \u043D\u0430 \u043D\u0430\u0434\u0433\u0440\u043E\u0431\u0438\u0438 {i} \u043F\u043E\u0434\u0440\u044F\u0434 \u0438 \u0436\u0434\u0451\u0442. \u041D\u0430\u043F\u0438\u0448\u0438, \u043F\u043E\u043A\u0430 \u043D\u0435 \u043F\u043E\u0437\u0434\u043D\u043E."],
+    empty: ["\u0412\u043E\u0440\u043E\u043D \u0441\u043C\u043E\u0442\u0440\u0438\u0442 \u043D\u0430 \u043F\u0443\u0441\u0442\u043E\u0439 \u043A\u0430\u043C\u0435\u043D\u044C. \u0412\u044B\u0441\u0435\u043A\u0438 \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u041A\u0430\u0440\u0440\u0440! \u0427\u0438\u0441\u0442\u044B\u0439 \u043B\u0438\u0441\u0442 \u2014 \u043F\u043B\u043E\u0445\u0430\u044F \u043F\u0440\u0438\u043C\u0435\u0442\u0430.", "\u041C\u0451\u0440\u0442\u0432\u044B\u0435 \u043D\u0435 \u043F\u0438\u0448\u0443\u0442. \u0410 \u0442\u044B \u2014 \u0436\u0438\u0432\u043E\u0439. \u041D\u0430\u0447\u043D\u0438."],
+    start: ["\u0412\u043E\u0440\u043E\u043D \u043A\u0438\u0432\u0430\u0435\u0442: \u043D\u0435\u043F\u043B\u043E\u0445\u043E. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u041D\u0430\u0434\u043F\u0438\u0441\u044C \u043F\u0440\u043E\u0441\u0442\u0443\u043F\u0430\u0435\u0442 \u043D\u0430 \u043A\u0430\u043C\u043D\u0435 \u2014 \u0435\u0449\u0451 {rem}.", "\u041A\u0430\u0440\u0440\u0440! \u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u0439 \u2014 {rem} \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u044D\u043F\u0438\u0442\u0430\u0444\u0438\u0438 \u0432\u044B\u0441\u0435\u0447\u0435\u043D\u0430. \u0415\u0449\u0451 {rem}.", "\u0412\u043E\u0440\u043E\u043D \u0443\u0436\u0435 \u0447\u0438\u0441\u0442\u0438\u0442 \u043F\u0435\u0440\u044C\u044F \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u041D\u0430\u0434\u043F\u0438\u0441\u044C \u0432\u044B\u0441\u0435\u0447\u0435\u043D\u0430! \u0412\u043E\u0440\u043E\u043D \u0440\u0430\u0441\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442 \u043A\u0440\u044B\u043B\u044C\u044F.", "{w} \u2014 \u0434\u0430\u0436\u0435 \u043A\u043B\u0430\u0434\u0431\u0438\u0449\u0435 \u043E\u0436\u0438\u0432\u0438\u043B\u043E\u0441\u044C.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u0412\u043E\u0440\u043E\u043D \u0443\u043B\u0435\u0442\u0430\u0435\u0442 \u0441 \u0434\u043E\u0431\u0440\u043E\u0439 \u0432\u0435\u0441\u0442\u044C\u044E."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0412\u043E\u0440\u043E\u043D \u0440\u0430\u0437\u043D\u0435\u0441\u0451\u0442 \u044D\u0442\u0443 \u0432\u0435\u0441\u0442\u044C \u043F\u043E \u0432\u0441\u0435\u043C \u043F\u043E\u0433\u043E\u0441\u0442\u0430\u043C.", "{w} \u2014 \u043B\u0435\u0442\u043E\u043F\u0438\u0441\u044C, \u0430 \u043D\u0435 \u043D\u0430\u0434\u043F\u0438\u0441\u044C."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0412\u043E\u0440\u043E\u043D \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u043A\u0430\u0440\u043A\u0430\u0435\u0442.", "\u0423\u0436\u0435 {w}. \u0412\u043E\u0440\u043E\u043D \u0432\u043D\u0438\u043C\u0430\u0442\u0435\u043B\u044C\u043D\u043E \u0447\u0438\u0442\u0430\u0435\u0442."]
+  },
+  harpy: {
+    streakAtRisk: ["\u0413\u0430\u0440\u043F\u0438\u044F \u043A\u0440\u0443\u0436\u0438\u0442 \u043D\u0430\u0434 \u0441\u0435\u0440\u0438\u0435\u0439 \u0432 {s}: \u0443\u043F\u0430\u0434\u0451\u0442 \u043A \u043D\u043E\u0447\u0438, \u0435\u0441\u043B\u0438 \u043D\u0435 \u043D\u0430\u043F\u0438\u0441\u0430\u0442\u044C.", "\u0421\u043A\u0430\u043B\u044B \u0448\u0435\u043F\u0447\u0443\u0442: {s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u043D\u0435 \u0434\u0430\u0439 \u0432\u0435\u0442\u0440\u0443 \u0438\u0445 \u0441\u0434\u0443\u0442\u044C."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u043B\u043E\u0432. \u0413\u0430\u0440\u043F\u0438\u044F \u0441\u0432\u0438\u043B\u0430 \u0433\u043D\u0435\u0437\u0434\u043E \u0438\u0437 \u0442\u0432\u043E\u0438\u0445 \u043F\u0443\u0441\u0442\u044B\u0445 \u043B\u0438\u0441\u0442\u043E\u0432.", "\u0413\u0430\u0440\u043F\u0438\u044F \u0441\u043A\u0443\u0447\u0430\u0435\u0442 \u043D\u0430 \u0441\u043A\u0430\u043B\u0435 \u0443\u0436\u0435 {i}. \u0411\u0440\u043E\u0441\u044C \u0435\u0439 \u0445\u043E\u0442\u044C \u0441\u0442\u0440\u043E\u0447\u043A\u0443."],
+    empty: ["\u0413\u0430\u0440\u043F\u0438\u044F \u0436\u0434\u0451\u0442 \u043D\u0430 \u0441\u043A\u0430\u043B\u0435. \u041F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E \u2014 \u0438 \u043E\u043D\u0430 \u0432\u0437\u043B\u0435\u0442\u0438\u0442.", "\u0412\u0435\u0442\u0435\u0440 \u0432 \u0433\u043E\u0440\u0430\u0445 \u0441\u0432\u0438\u0441\u0442\u0438\u0442 \u043D\u0430\u0434 \u043F\u0443\u0441\u0442\u044B\u043C \u043B\u0438\u0441\u0442\u043E\u043C.", "\u0421 \u0432\u0435\u0440\u0448\u0438\u043D\u044B \u0432\u0438\u0434\u043D\u043E \u0432\u0441\u0451 \u2014 \u043A\u0440\u043E\u043C\u0435 \u0442\u0432\u043E\u0438\u0445 \u0437\u0430\u043F\u0438\u0441\u0435\u0439."],
+    start: ["\u041A\u0440\u044B\u043B\u044C\u044F \u0440\u0430\u0441\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u044B. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0413\u0430\u0440\u043F\u0438\u044F \u043D\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0432\u044B\u0441\u043E\u0442\u0443 \u2014 \u0435\u0449\u0451 {rem}.", "\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E. \u0415\u0449\u0451 {rem}."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u043F\u043E\u0434\u044A\u0451\u043C\u0430 \u043F\u043E\u0437\u0430\u0434\u0438. \u0415\u0449\u0451 {rem}.", "\u0412\u044B\u0448\u0435 \u043E\u0431\u043B\u0430\u043A\u043E\u0432! \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0412\u0435\u0440\u0448\u0438\u043D\u0430 \u0432\u0437\u044F\u0442\u0430! \u0413\u0430\u0440\u043F\u0438\u044F \u043A\u0440\u0438\u0447\u0438\u0442 \u043D\u0430 \u0432\u0435\u0441\u044C \u043F\u0435\u0440\u0435\u0432\u0430\u043B.", "{w} \u2014 \u0441 \u044D\u0442\u043E\u0439 \u0441\u043A\u0430\u043B\u044B \u0432\u0438\u0434\u043D\u043E \u0432\u0441\u044E \u0434\u043E\u043B\u0438\u043D\u0443.", "\u0426\u0435\u043B\u044C \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442\u0430. \u0413\u0430\u0440\u043F\u0438\u044F \u043A\u0440\u0443\u0436\u0438\u0442 \u043E\u0442 \u0440\u0430\u0434\u043E\u0441\u0442\u0438."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0413\u0430\u0440\u043F\u0438\u044F \u043B\u0435\u0442\u0438\u0442 \u0432\u044B\u0448\u0435 \u0433\u043E\u0440.", "{w} \u2014 \u043D\u0435\u0431\u043E \u0442\u0432\u043E\u0451."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0413\u0430\u0440\u043F\u0438\u044F \u043F\u0430\u0440\u0438\u0442 \u043D\u0430\u0434 \u0442\u0432\u043E\u0438\u043C\u0438 \u0441\u0442\u0440\u043E\u043A\u0430\u043C\u0438.", "\u0423\u0436\u0435 {w}. \u0412\u0435\u0442\u0435\u0440 \u043F\u043E\u043F\u0443\u0442\u043D\u044B\u0439."]
+  },
+  demon: {
+    streakAtRisk: ["\u0414\u0435\u043C\u043E\u043D \u043D\u0430\u043F\u043E\u043C\u0438\u043D\u0430\u0435\u0442 \u043E \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0435: \u0441\u0435\u0440\u0438\u044F {s} \u0441\u0433\u043E\u0440\u0438\u0442 \u0432 \u043F\u043E\u043B\u043D\u043E\u0447\u044C.", "\u041A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430 \u0441\u043B\u0430\u0431\u0435\u0435\u0442. {s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u043F\u043E\u0434\u043F\u0438\u0442\u0430\u0439 \u0435\u0433\u043E \u0441\u0442\u0440\u043E\u0447\u043A\u043E\u0439."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u043B\u043E\u0432. \u0414\u0435\u043C\u043E\u043D \u0443\u0436\u0435 \u0447\u0438\u0442\u0430\u0435\u0442 \u043F\u0443\u043D\u043A\u0442 \u0434\u043E\u0433\u043E\u0432\u043E\u0440\u0430 \u043E \u043D\u0435\u0443\u0441\u0442\u043E\u0439\u043A\u0435.", "\u0421\u0432\u0435\u0447\u0438 \u043E\u043F\u043B\u044B\u043B\u0438 \u0437\u0430 {i}. \u0414\u0435\u043C\u043E\u043D \u0437\u0430\u0441\u043A\u0443\u0447\u0430\u043B \u0432 \u043A\u0440\u0443\u0433\u0435."],
+    empty: ["\u0414\u0435\u043C\u043E\u043D \u0432 \u043A\u0440\u0443\u0433\u0435 \u0436\u0434\u0451\u0442 \u043F\u0440\u0438\u043A\u0430\u0437\u0430. \u0421\u043B\u043E\u0432\u043E \u2014 \u0438 \u043E\u043D \u0441\u043B\u0443\u0436\u0438\u0442.", "\u0414\u043E\u0433\u043E\u0432\u043E\u0440 \u043F\u043E\u0434\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0447\u0435\u0440\u043D\u0438\u043B\u0430\u043C\u0438. \u041D\u0430\u0447\u043D\u0438.", "\u0421\u0432\u0435\u0447\u0438 \u0433\u043E\u0440\u044F\u0442, \u043A\u0440\u0443\u0433 \u043D\u0430\u0447\u0435\u0440\u0447\u0435\u043D. \u041D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0442\u0435\u043A\u0441\u0442\u0430."],
+    start: ["\u0420\u0443\u043D\u044B \u0437\u0430\u0433\u043E\u0440\u0430\u044E\u0442\u0441\u044F. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0414\u0435\u043C\u043E\u043D \u0441\u043A\u043B\u043E\u043D\u044F\u0435\u0442 \u0433\u043E\u043B\u043E\u0432\u0443: \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0430\u0439, \u0435\u0449\u0451 {rem}.", "\u0421\u0438\u043B\u0430 \u0440\u0430\u0441\u0442\u0451\u0442 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u044F \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u043D\u0430. \u0415\u0449\u0451 {rem}.", "\u041A\u0440\u0443\u0433 \u043F\u044B\u043B\u0430\u0435\u0442 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0420\u0438\u0442\u0443\u0430\u043B \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043D! \u0414\u0435\u043C\u043E\u043D \u0432 \u0432\u043E\u0441\u0442\u043E\u0440\u0433\u0435 \u043E\u0442 \u0442\u0432\u043E\u0435\u0439 \u0432\u043E\u043B\u0438.", "{w} \u2014 \u0434\u0430\u0436\u0435 \u0422\u0451\u043C\u043D\u044B\u0439 \u0411\u043E\u0433 \u0432\u043F\u0435\u0447\u0430\u0442\u043B\u0451\u043D.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u0414\u0435\u043C\u043E\u043D \u0432\u0435\u0440\u043D\u043E \u0441\u043B\u0443\u0436\u0438\u0442 \u0445\u043E\u0437\u044F\u0438\u043D\u0443."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0414\u0435\u043C\u043E\u043D \u043F\u0440\u043E\u0441\u0438\u0442 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u0438\u044F \u0434\u043E \u0430\u0440\u0445\u0438\u0434\u0435\u043C\u043E\u043D\u0430.", "{w} \u2014 \u044D\u0442\u0438\u043C \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u043C\u043E\u0436\u043D\u043E \u043F\u0440\u0438\u0437\u044B\u0432\u0430\u0442\u044C \u043B\u0435\u0433\u0438\u043E\u043D\u044B."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0414\u0435\u043C\u043E\u043D \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0440\u044B\u0447\u0438\u0442.", "\u0423\u0436\u0435 {w}. \u041F\u043B\u0430\u043C\u044F \u0432 \u043A\u0440\u0443\u0433\u0435 \u0440\u043E\u0432\u043D\u043E\u0435."]
+  },
+  scavenger: {
+    streakAtRisk: ["\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u0447\u0443\u044E\u0442, \u0447\u0442\u043E \u0441\u0435\u0440\u0438\u044F \u0432 {s} \u0441\u043B\u0430\u0431\u0435\u0435\u0442. \u041D\u0435 \u0434\u0430\u0439 \u0435\u0451 \u0441\u043A\u043B\u0435\u0432\u0430\u0442\u044C!", "{s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u0430 \u0441\u0442\u0430\u044F \u0443\u0436\u0435 \u043A\u0440\u0443\u0436\u0438\u0442. \u041F\u0430\u0440\u0430 \u0441\u0442\u0440\u043E\u043A, \u0438 \u043E\u043D\u0438 \u0440\u0430\u0437\u0431\u0435\u0433\u0443\u0442\u0441\u044F."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u0442\u0440\u043E\u043A. \u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u0432\u044B\u043A\u043B\u0435\u0432\u0430\u043B\u0438 \u0432\u0441\u0435 \u0438\u0434\u0435\u0438 \u043D\u0430 \u043B\u0443\u0433\u0443.", "\u041B\u0443\u0433 \u043F\u0443\u0441\u0442 \u0443\u0436\u0435 {i}. \u0414\u0430\u0436\u0435 \u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u0443\u0448\u043B\u0438 \u0438\u0441\u043A\u0430\u0442\u044C \u0441\u043B\u043E\u0432\u0430 \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043C\u0435\u0441\u0442\u0435."],
+    empty: ["\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u043A\u043B\u044E\u044E\u0442 \u043F\u0443\u0441\u0442\u043E\u0439 \u043B\u0443\u0433. \u0411\u0440\u043E\u0441\u044C \u0438\u043C \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u0421\u0442\u0430\u044F \u0433\u043E\u043B\u043E\u0434\u043D\u0430, \u0430 \u043B\u0438\u0441\u0442 \u043F\u0443\u0441\u0442.", "\u0414\u0430\u0436\u0435 \u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A \u043D\u0430\u0445\u043E\u0434\u0438\u0442, \u0447\u0442\u043E \u043A\u043B\u044E\u043D\u0443\u0442\u044C. \u041D\u0430\u0439\u0434\u0438 \u0438 \u0442\u044B \u2014 \u043E\u0434\u043D\u0443 \u0441\u0442\u0440\u043E\u0447\u043A\u0443."],
+    start: ["\u0421\u0442\u0430\u044F \u043A\u043B\u044E\u0451\u0442 \u0441 \u0430\u043F\u043F\u0435\u0442\u0438\u0442\u043E\u043C. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0415\u0441\u0442\u044C \u0447\u0435\u043C \u043F\u043E\u0436\u0438\u0432\u0438\u0442\u044C\u0441\u044F \u2014 \u0435\u0449\u0451 {rem}.", "\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E. \u0415\u0449\u0451 {rem}."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u043B\u0443\u0433\u0430 \u0441\u043A\u043B\u0451\u0432\u0430\u043D\u0430. \u0415\u0449\u0451 {rem}.", "\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u0434\u043E\u0432\u043E\u043B\u044C\u043D\u043E \u0443\u0440\u0447\u0430\u0442 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u041F\u0438\u0440 \u043D\u0430 \u043B\u0443\u0433\u0443! \u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u043F\u0440\u044B\u0433\u0430\u044E\u0442 \u043E\u0442 \u0440\u0430\u0434\u043E\u0441\u0442\u0438.", "{w} \u2014 \u0441\u0442\u0430\u044F \u043D\u0430\u0435\u043B\u0430\u0441\u044C \u0434\u043E \u043E\u0442\u0432\u0430\u043B\u0430.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u0441\u044B\u0442\u044B \u0438 \u043C\u0438\u0440\u043D\u044B."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u043D\u0435 \u043C\u043E\u0433\u0443\u0442 \u0441\u0434\u0432\u0438\u043D\u0443\u0442\u044C\u0441\u044F \u0441 \u043C\u0435\u0441\u0442\u0430.", "{w} \u2014 \u043D\u0430 \u044D\u0442\u043E\u043C \u043B\u0443\u0433\u0443 \u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043D\u0435\u0434\u0435\u043B\u044E."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0421\u0442\u0430\u044F \u0434\u043E\u0432\u043E\u043B\u044C\u043D\u0430.", "\u0423\u0436\u0435 {w}. \u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u043A\u043B\u044E\u044E\u0442 \u0434\u0430\u043B\u044C\u0448\u0435."]
+  },
+  crawler: {
+    streakAtRisk: ["\u041F\u043E\u043B\u0437\u0443\u043D \u0442\u043E\u0447\u0438\u0442 \u043A\u043B\u0435\u0448\u043D\u0438: \u0441\u0435\u0440\u0438\u044F \u0432 {s} \u0440\u0443\u0445\u043D\u0435\u0442, \u043A\u0430\u043A \u0441\u0442\u0430\u0440\u0430\u044F \u043A\u0440\u0435\u043F\u044C.", "{s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u0443\u043A\u0440\u0435\u043F\u0438 \u0448\u0442\u043E\u043B\u044C\u043D\u044E \u043F\u0430\u0440\u043E\u0439 \u0441\u0442\u0440\u043E\u043A."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u0442\u0440\u043E\u043A. \u041F\u043E\u043B\u0437\u0443\u043D\u044B \u043E\u0431\u0436\u0438\u043B\u0438 \u043F\u0443\u0441\u0442\u044B\u0435 \u0448\u0442\u043E\u043B\u044C\u043D\u0438 \u0442\u0432\u043E\u0438\u0445 \u0437\u0430\u043C\u0435\u0442\u043E\u043A.", "\u0428\u0430\u0445\u0442\u0430 \u043C\u043E\u043B\u0447\u0438\u0442 \u0443\u0436\u0435 {i}. \u041F\u043E\u043B\u0437\u0443\u043D \u043F\u0440\u0438\u0441\u043B\u0443\u0448\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u043A \u0442\u0438\u0448\u0438\u043D\u0435."],
+    empty: ["\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u0441\u0442\u0435\u0440\u0435\u0436\u0451\u0442 \u043F\u0443\u0441\u0442\u0443\u044E \u0436\u0438\u043B\u0443. \u0414\u043E\u0431\u0443\u0434\u044C \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u0420\u0443\u0434\u0430 \u0441\u0430\u043C\u0430 \u0441\u0435\u0431\u044F \u043D\u0435 \u0434\u043E\u0431\u0443\u0434\u0435\u0442. \u041A\u0430\u043A \u0438 \u0442\u0435\u043A\u0441\u0442.", "\u0412 \u0442\u0435\u043C\u043D\u043E\u0442\u0435 \u0448\u0430\u0445\u0442\u044B \u0449\u0451\u043B\u043A\u0430\u044E\u0442 \u0436\u0432\u0430\u043B\u0430. \u041D\u0430\u0447\u043D\u0438 \u043F\u0438\u0441\u0430\u0442\u044C."],
+    start: ["\u041A\u0438\u0440\u043A\u0430 \u0437\u0432\u0435\u043D\u0438\u0442. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0416\u0438\u043B\u0430 \u043F\u043E\u0448\u043B\u0430 \u2014 \u0435\u0449\u0451 {rem}.", "\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E, \u0440\u0443\u0434\u043E\u043A\u043E\u043F. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u0440\u0443\u0434\u044B \u0432 \u0432\u0430\u0433\u043E\u043D\u0435\u0442\u043A\u0435. \u0415\u0449\u0451 {rem}.", "\u041F\u043E\u043B\u0437\u0443\u043D \u043E\u0442\u0441\u0442\u0443\u043F\u0430\u0435\u0442 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0412\u0430\u0433\u043E\u043D\u0435\u0442\u043A\u0430 \u043F\u043E\u043B\u043D\u0430! \u041F\u043E\u043B\u0437\u0443\u043D \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442 \u043A\u043B\u0435\u0448\u043D\u0438 \u0432 \u0441\u0430\u043B\u044E\u0442\u0435.", "{w} \u2014 \u0431\u043E\u0433\u0430\u0442\u0430\u044F \u0436\u0438\u043B\u0430.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u0428\u0430\u0445\u0442\u0430 \u0433\u0443\u0434\u0438\u0442 \u043E\u0442 \u0440\u0430\u0431\u043E\u0442\u044B."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0411\u0430\u0440\u043E\u043D\u044B \u043F\u043E\u0437\u0430\u0432\u0438\u0434\u0443\u044E\u0442 \u0442\u0430\u043A\u043E\u0439 \u0434\u043E\u0431\u044B\u0447\u0435.", "{w} \u2014 \u0440\u0443\u0434\u044B \u0445\u0432\u0430\u0442\u0438\u0442 \u043D\u0430 \u0432\u0441\u044E \u043A\u043E\u043B\u043E\u043D\u0438\u044E."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041F\u043E\u043B\u0437\u0443\u043D \u0449\u0451\u043B\u043A\u0430\u0435\u0442 \u0436\u0432\u0430\u043B\u0430\u043C\u0438 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E.", "\u0423\u0436\u0435 {w}. \u0416\u0438\u043B\u0430 \u043D\u0435 \u043A\u043E\u043D\u0447\u0430\u0435\u0442\u0441\u044F."]
+  }
+};
+function companionMotivation(who, st, seed = 0) {
+  const set = LINES[who];
+  if (who === "owl" || !set) return owlMotivation(st, seed);
+  const p = progressOf(st);
+  const rem = Math.max(0, st.goal - st.today);
+  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS2)}`;
+  const d = (n) => `${n} ${pluralRu(n, DAYS2)}`;
+  const list = st.today === 0 ? st.streak > 0 ? set.streakAtRisk : st.idleDays >= 3 && Number.isFinite(st.idleDays) ? set.idle : set.empty : st.goal <= 0 ? set.nogoal : p >= 1 ? st.today >= st.goal * 2 ? set.double : set.done : p >= 0.5 ? set.half : set.start;
+  const line2 = list[Math.abs(seed) % list.length];
+  return line2.replace("{w}", w(st.today)).replace("{rem}", w(rem)).replace("{s}", d(st.streak)).replace("{i}", Number.isFinite(st.idleDays) ? d(st.idleDays) : "\u043C\u043D\u043E\u0433\u043E \u0434\u043D\u0435\u0439");
+}
+
 // src/ascii-view.ts
 var ASCII_BLOCK = "obsorg-ascii";
-var FRAME_MS = 250;
+var FINE_MS = 125;
 var TYPING_MS = 3e3;
 var PHRASE_MS = 2e4;
 var TYPE_CHARS = 3;
+var GLITCH_CHARS = 2;
+var GLITCH_FRONT = 6;
+var NOISE = "!<>-_\\/[]{}=+*^?#%&@$~\u2591\u2592\u2593";
+function scramble(text, count = Infinity, rnd = Math.random) {
+  const chars = [...text];
+  const spots = chars.map((c, i) => c.trim() ? i : -1).filter((i) => i >= 0);
+  const pick = count >= spots.length ? spots : spots.sort(() => rnd() - 0.5).slice(0, count);
+  for (const i of pick) chars[i] = NOISE[Math.floor(rnd() * NOISE.length)];
+  return chars.join("");
+}
 var SCENES = {
   owl: "owl",
   \u0441\u043E\u0432\u0430: "owl",
@@ -789,6 +1434,27 @@ var SCENES = {
   auto: "auto",
   \u0430\u0432\u0442\u043E: "auto"
 };
+var WHO = {
+  \u0432\u043E\u043B\u043A: "wolf",
+  wolf: "wolf",
+  \u0432\u043E\u0440\u043E\u043D: "raven",
+  \u0432\u043E\u0440\u043E\u043D\u0430: "raven",
+  raven: "raven",
+  \u0433\u0430\u0440\u043F\u0438\u044F: "harpy",
+  harpy: "harpy",
+  \u0434\u0435\u043C\u043E\u043D: "demon",
+  demon: "demon",
+  \u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A: "scavenger",
+  \u043F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438: "scavenger",
+  scavenger: "scavenger",
+  scavengers: "scavenger",
+  \u043F\u043E\u043B\u0437\u0443\u043D: "crawler",
+  "\u043F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D": "crawler",
+  crawler: "crawler"
+};
+function parseCompanion(v) {
+  return v ? WHO[v.trim().toLowerCase()] : void 0;
+}
 function parseScene(v) {
   return v ? SCENES[v.trim().toLowerCase()] : void 0;
 }
@@ -801,6 +1467,10 @@ var AsciiPlayer = class {
     this.scenes = scenes;
     this.options = options;
     this.tick = 0;
+    /** Fine steps since start (two per FRAME_MS). */
+    this.sub = 0;
+    /** A short glitch flash runs until this time. */
+    this.glitchUntil = 0;
     /** Index into the fireworks, or -1 when not celebrating. */
     this.fw = -1;
     this.phrase = "";
@@ -810,9 +1480,10 @@ var AsciiPlayer = class {
     this.lastFrame = "";
     this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
     this.pre = this.el.createEl("pre", { cls: "fh-ascii-scene", attr: { "aria-hidden": "true" } });
-    const line2 = this.el.createDiv({ cls: "fh-ascii-line", attr: { "aria-live": "polite" } });
-    this.textEl = line2.createSpan({ cls: "fh-ascii-text" });
-    this.cursor = line2.createSpan({ cls: "fh-ascii-cursor", text: "\u258C" });
+    const line2 = this.el.createDiv({ cls: "fh-ascii-line" });
+    this.srEl = line2.createSpan({ cls: "fh-sr-only", attr: { "aria-live": "polite" } });
+    this.textEl = line2.createSpan({ cls: "fh-ascii-text", attr: { "aria-hidden": "true" } });
+    this.cursor = line2.createSpan({ cls: "fh-ascii-cursor", text: "\u258C", attr: { "aria-hidden": "true" } });
     this.el.setAttribute("aria-label", "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u2014 \u0434\u0440\u0443\u0433\u0430\u044F \u0444\u0440\u0430\u0437\u0430");
     this.el.addEventListener("click", () => {
       this.clickSeed++;
@@ -839,47 +1510,85 @@ var AsciiPlayer = class {
     if (this.options.source && !force) return;
     if (this.scenes.animated) this.fw = 0;
   }
-  /** Draws the next frame; `advance` = false redraws without moving time. */
+  /**
+   * Called every FINE_MS (`advance`) or to redraw in place. Writing scenes and
+   * the typewriter move on every other call; smooth sources and the glitch on each.
+   */
   step(advance2 = true) {
     const src = this.options.source;
-    const st = this.scenes.state();
     const anim = this.scenes.animated;
-    if (advance2 && anim) this.tick++;
+    const moving = advance2 && anim;
+    if (moving) this.sub++;
+    const major = !moving || this.sub % 2 === 0;
+    const smooth2 = !!src?.smooth;
+    if (moving && (smooth2 || major)) this.tick++;
+    if (!major && !smooth2) {
+      this.text(moving);
+      return;
+    }
+    const st = this.scenes.state();
     let frame;
     const kind = src ? null : this.kind(st);
-    const fireworks = this.fw >= 0;
-    if (fireworks && kind === "owl") {
-      frame = owlFrame(st, anim ? this.tick : 0, this.fw);
-      if (advance2) this.fw++;
-      if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
-    } else if (fireworks) {
+    const who = this.options.companion ?? this.scenes.companion;
+    const fireworks2 = this.fw >= 0;
+    const t = anim ? this.tick : 0;
+    if (fireworks2 && (kind === "owl" || src?.fireworks)) {
+      frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
+    } else if (fireworks2) {
       frame = fireworkFrame(this.fw, src ? "\u0420\u0415\u041A\u041E\u0420\u0414!" : void 0);
-      if (advance2) this.fw++;
-      if (this.fw >= FIREWORK_FRAMES) this.fw = -1;
+    } else if (src) {
+      frame = src.frame(t);
     } else {
-      frame = src ? src.frame(anim ? this.tick : 0) : sceneFrame(this.kind(st), st, anim ? this.tick : 0);
+      frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind, st, t);
     }
+    if (fireworks2 && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
     if (frame !== this.lastFrame) {
       this.pre.textContent = frame;
       this.lastFrame = frame;
     }
-    this.el.dataset.scene = fireworks && kind !== "owl" ? "fireworks" : src ? src.name : kind;
-    this.el.toggleClass("is-celebrating", fireworks);
+    const inScene = kind === "owl" || !!src?.fireworks;
+    this.el.dataset.scene = fireworks2 && !inScene ? "fireworks" : src ? src.name : kind;
+    if (kind === "owl") this.el.dataset.who = who;
+    else delete this.el.dataset.who;
+    this.el.toggleClass("is-celebrating", fireworks2);
     const seed = Math.floor(Date.now() / PHRASE_MS) + this.clickSeed;
-    const phrase = src ? src.phrase(seed) : kind === "owl" ? owlMotivation(st, seed) : motivation(st, seed);
+    const phrase = src ? src.phrase(seed) : kind === "owl" ? companionMotivation(who, st, seed) : motivation(st, seed);
     if (phrase !== this.phrase) {
-      const retype = anim && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
-      this.typed = retype ? 0 : phrase.length;
+      const reveal = anim && this.scenes.phraseFx !== "none" && (seed !== this.seed || !sameTemplate(phrase, this.phrase));
+      this.typed = reveal ? 0 : phrase.length;
+      if (reveal && this.scenes.phraseFx === "glitch") this.glitchUntil = Date.now() + 320;
       this.phrase = phrase;
+      this.srEl.textContent = phrase;
     }
     this.seed = seed;
-    if (this.typed < phrase.length) this.typed = Math.min(phrase.length, this.typed + (advance2 ? TYPE_CHARS : 0));
-    this.textEl.textContent = phrase.slice(0, this.typed);
-    this.el.toggleClass("is-typing", this.typed < phrase.length);
+    this.text(moving);
     this.cursor.toggleClass("is-hidden", !anim);
     if (this.options.key) {
-      this.scenes.memo.set(this.options.key, { tick: this.tick, phrase: this.phrase, typed: this.typed, seed: this.seed, clickSeed: this.clickSeed });
+      this.scenes.memo.set(this.options.key, { tick: this.tick, sub: this.sub, phrase: this.phrase, typed: this.typed, seed: this.seed, clickSeed: this.clickSeed });
     }
+  }
+  /** Reveals the phrase a little further and draws it (typewriter or glitch). */
+  text(moving) {
+    const phrase = this.phrase;
+    const fx = this.scenes.phraseFx;
+    const glitch = fx === "glitch" && this.scenes.animated;
+    if (fx === "none" || !this.scenes.animated) this.typed = phrase.length;
+    if (moving && this.typed < phrase.length) {
+      const step2 = glitch ? GLITCH_CHARS : this.sub % 2 === 0 ? TYPE_CHARS : 0;
+      this.typed = Math.min(phrase.length, this.typed + step2);
+    }
+    const now = Date.now();
+    let shown = phrase.slice(0, this.typed);
+    if (glitch && this.typed < phrase.length) {
+      shown += scramble(phrase.slice(this.typed, this.typed + GLITCH_FRONT));
+    } else if (glitch && moving && now >= this.glitchUntil && Math.random() < 1 / 110) {
+      this.glitchUntil = now + 160 + Math.random() * 160;
+    }
+    const flash = glitch && now < this.glitchUntil;
+    if (flash && this.typed >= phrase.length) shown = scramble(phrase, 1 + Math.floor(Math.random() * 3));
+    this.textEl.textContent = shown;
+    this.el.toggleClass("is-glitch", flash);
+    this.el.toggleClass("is-typing", this.typed < phrase.length);
   }
 };
 var AsciiScenes = class {
@@ -894,6 +1603,12 @@ var AsciiScenes = class {
   get setting() {
     return this.plugin.settings.asciiScene ?? "auto";
   }
+  get companion() {
+    return this.plugin.settings.companion ?? "owl";
+  }
+  get phraseFx() {
+    return this.plugin.settings.phraseFx ?? "glitch";
+  }
   get animated() {
     return this.plugin.settings.animations && !this.plugin.motionReduced();
   }
@@ -902,9 +1617,9 @@ var AsciiScenes = class {
     p.registerMarkdownCodeBlockProcessor(ASCII_BLOCK, (src, el, ctx) => {
       ctx.addChild(new AsciiBlock(el, this, src));
     });
-    p.registerInterval(window.setInterval(() => this.frame(), FRAME_MS));
+    p.registerInterval(window.setInterval(() => this.frame(), FINE_MS));
   }
-  /** Today's writing, cached for a few seconds (the timer runs 4× a second). */
+  /** Today's writing, cached for a few seconds (the timer runs 8× a second). */
   state() {
     const now = Date.now();
     if (!this.cached || now - this.cachedAt > 5e3) {
@@ -959,12 +1674,17 @@ var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
   }
   onload() {
     let scene;
+    let companion;
+    const take = (v) => {
+      companion = parseCompanion(v);
+      scene = companion ? "owl" : parseScene(v);
+    };
     for (const line2 of this.src.split("\n")) {
       const m = line2.match(/^\s*(?:сцена|scene)\s*:\s*(.+?)\s*$/iu);
-      if (m) scene = parseScene(m[1]);
-      else if (line2.trim() && !scene) scene = parseScene(line2);
+      if (m) take(m[1]);
+      else if (line2.trim() && !scene) take(line2);
     }
-    new AsciiPlayer(this.containerEl, this.scenes, { scene, cls: "fh-ascii-block" });
+    new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, cls: "fh-ascii-block" });
   }
   onunload() {
     this.containerEl.empty();
@@ -973,9 +1693,6 @@ var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
 
 // src/workout-view.ts
 var import_obsidian5 = require("obsidian");
-
-// src/health-view.ts
-var import_obsidian4 = require("obsidian");
 
 // src/health.ts
 var DIET_HEADING = "\u041F\u0438\u0442\u0430\u043D\u0438\u0435";
@@ -1184,7 +1901,7 @@ function formatDelta(v) {
   return v > 0 ? `+${s} \u043A\u0433` : v < 0 ? `\u2212${s} \u043A\u0433` : "0 \u043A\u0433";
 }
 var formatKg = (v) => `${String(r1(v)).replace(".", ",")} \u043A\u0433`;
-var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var DAYS3 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 function bodyPhrase(w, d, seed = 0, wantDown = true) {
   const pick = (l) => l[Math.abs(seed) % l.length];
   const lines = [];
@@ -1201,496 +1918,12 @@ function bodyPhrase(w, d, seed = 0, wantDown = true) {
     lines.push(`${Math.round(t.kcal - d.goals.kcal)} \u043A\u043A\u0430\u043B \u0441\u0432\u0435\u0440\u0445 \u043D\u043E\u0440\u043C\u044B. \u041F\u0438\u0440, \u043A\u0430\u043A \u0432 \u0437\u0430\u043C\u043A\u0435 \u0440\u0443\u0434\u043D\u044B\u0445 \u0431\u0430\u0440\u043E\u043D\u043E\u0432.`, "\u0421\u0442\u043E\u043B\u044C\u043A\u043E \u043C\u044F\u0441\u043D\u043E\u0433\u043E \u0440\u0430\u0433\u0443 \u0434\u0430\u0436\u0435 \u0421\u043D\u0430\u0444 \u0437\u0430 \u0440\u0430\u0437 \u043D\u0435 \u0432\u0430\u0440\u0438\u0442.");
   }
   if (d.goals.water > 0 && (t.water ?? 0) < d.goals.water / 2 && (/* @__PURE__ */ new Date()).getHours() >= 15) lines.push("\u041F\u0435\u0439 \u0432\u043E\u0434\u0443, \u0430 \u043D\u0435 \u0431\u043E\u043B\u043E\u0442\u043D\u0438\u043A. \u0414\u043E \u043D\u043E\u0440\u043C\u044B \u0435\u0449\u0451 \u0434\u0430\u043B\u0435\u043A\u043E.");
-  if (w && w.idle >= 7) lines.push(`${w.idle} ${pluralRu(w.idle, DAYS2)} \u0431\u0435\u0437 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F. \u0412\u0435\u0441\u044B \u0432 \u0421\u0442\u0430\u0440\u043E\u043C \u043B\u0430\u0433\u0435\u0440\u0435 \u043F\u043E\u043A\u0440\u044B\u043B\u0438\u0441\u044C \u043F\u044B\u043B\u044C\u044E.`);
+  if (w && w.idle >= 7) lines.push(`${w.idle} ${pluralRu(w.idle, DAYS3)} \u0431\u0435\u0437 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F. \u0412\u0435\u0441\u044B \u0432 \u0421\u0442\u0430\u0440\u043E\u043C \u043B\u0430\u0433\u0435\u0440\u0435 \u043F\u043E\u043A\u0440\u044B\u043B\u0438\u0441\u044C \u043F\u044B\u043B\u044C\u044E.`);
   if (!lines.length) {
     if (ate(t)) lines.push("\u0420\u0430\u0446\u0438\u043E\u043D \u0437\u0430\u043F\u0438\u0441\u0430\u043D. \u0425\u043E\u0440\u043E\u0448\u0438\u0439 \u0441\u0442\u0440\u0430\u0436\u043D\u0438\u043A \u0437\u043D\u0430\u0435\u0442, \u0447\u0435\u043C \u043A\u043E\u0440\u043C\u0438\u0442\u0441\u044F.", "\u0415\u0434\u0430 \u0443\u0447\u0442\u0435\u043D\u0430 \u2014 \u0441\u0438\u043B\u044B \u0431\u0443\u0434\u0443\u0442 \u0438 \u0434\u043B\u044F \u043C\u0435\u0447\u0430, \u0438 \u0434\u043B\u044F \u043F\u0435\u0440\u0430.");
     else lines.push("\u0417\u0430\u043F\u0438\u0448\u0438, \u0447\u0442\u043E \u0435\u043B \u0441\u0435\u0433\u043E\u0434\u043D\u044F, \u2014 \u0434\u0430\u0436\u0435 \u0440\u0443\u0434\u043E\u043A\u043E\u043F\u0430\u043C \u0432 \u0448\u0430\u0445\u0442\u0435 \u0441\u0447\u0438\u0442\u0430\u043B\u0438 \u043F\u0430\u0451\u043A.", "\u041F\u0443\u0441\u0442\u043E\u0439 \u043B\u0438\u0441\u0442 \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u041F\u0438\u0442\u0430\u043D\u0438\u0435\xBB. \u0427\u0442\u043E \u0431\u044B\u043B\u043E \u043D\u0430 \u0437\u0430\u0432\u0442\u0440\u0430\u043A?");
   }
   return pick(lines);
-}
-
-// src/health-view.ts
-var KEY = "YYYY-MM-DD";
-var SVG_NS = "http://www.w3.org/2000/svg";
-var DAYS3 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
-var kg1 = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
-var int = (v) => Math.round(v).toLocaleString("ru-RU");
-function svg(tag, attrs) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const k in attrs) el.setAttribute(k, String(attrs[k]));
-  return el;
-}
-function countUp(el, to, animate, fmt3) {
-  if (!animate || !Number.isFinite(to)) {
-    el.textContent = fmt3(to);
-    return;
-  }
-  const t0 = performance.now();
-  const from = to * 0.9;
-  const tick = (t) => {
-    const k = Math.min(1, (t - t0) / 700);
-    el.textContent = fmt3(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-    if (k < 1 && el.isConnected) requestAnimationFrame(tick);
-  };
-  el.textContent = fmt3(from);
-  requestAnimationFrame(tick);
-}
-function disabledCard(root, p) {
-  const card = root.createDiv({ cls: "fh-card" });
-  card.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0441 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B" });
-  card.createDiv({ cls: "fh-muted", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0438\u0445 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 ObsOrg \u2192 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435\xBB." });
-  const b = card.createEl("button", { cls: "mod-cta", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C" });
-  b.addEventListener("click", async () => {
-    p.settings.healthEnabled = true;
-    await p.saveSettings();
-  });
-}
-function addButton(parent, icon, text, onClick, cta = true) {
-  const b = parent.createEl("button", { cls: (cta ? "mod-cta " : "") + "fh-stats-add" });
-  (0, import_obsidian4.setIcon)(b.createSpan(), icon);
-  b.createSpan({ text });
-  b.addEventListener("click", onClick);
-  return b;
-}
-function wantsDown(w) {
-  return !w || w.goal === void 0 || w.goal <= w.first.w;
-}
-var chartDays = 90;
-function renderWeight(root, p, anim) {
-  const tr = p.workouts;
-  if (!tr.healthOn) return disabledCard(root, p);
-  const w = tr.weight();
-  const d = tr.diet();
-  const down = wantsDown(w);
-  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
-  const head = hero.createDiv({ cls: "fh-row-between" });
-  const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-body-icon" }), "scale");
-  t.createSpan({ text: "\u0412\u0435\u0441 \u0442\u0435\u043B\u0430" });
-  addButton(head, "plus", "\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F", () => new WeightModal(p, w?.current).open());
-  if (!w) {
-    hero.createDiv({ cls: "fh-muted fh-body-empty", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u0443 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: 72,4\xBB \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F\xBB." });
-    return;
-  }
-  const big = hero.createDiv({ cls: "fh-body-big" });
-  countUp(big.createSpan({ cls: "fh-body-num" }), w.current, anim, kg1);
-  big.createSpan({ cls: "fh-body-unit", text: "\u043A\u0433" });
-  hero.createDiv({ cls: "fh-muted fh-body-when", text: w.idle === 0 ? "\u0441\u0435\u0433\u043E\u0434\u043D\u044F" : w.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${w.idle} ${pluralRu(w.idle, DAYS3)} \u043D\u0430\u0437\u0430\u0434` });
-  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4), down) });
-  const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
-  const tile = (label, value, tone2, tip, i) => {
-    const el = tiles.createDiv({ cls: `fh-stats-tile ${tone2 ? "is-" + tone2 : ""}` });
-    el.style.setProperty("--i", String(i));
-    (0, import_obsidian4.setTooltip)(el, tip);
-    el.createDiv({ cls: "fh-stats-num fh-body-delta", text: value });
-    el.createDiv({ cls: "fh-stats-label", text: label });
-  };
-  const tone = (v) => v === void 0 || Math.abs(v) < 0.1 ? "" : v < 0 === down ? "good" : "bad";
-  tile("\u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E", formatDelta(w.change7), tone(w.change7), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043D\u0435\u0434\u0435\u043B\u044E \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 0);
-  tile("\u0437\u0430 \u043C\u0435\u0441\u044F\u0446", formatDelta(w.change30), tone(w.change30), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043C\u0435\u0441\u044F\u0446 \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 1);
-  const total = Math.round((w.current - w.first.w) * 10) / 10;
-  tile("\u0441 \u043D\u0430\u0447\u0430\u043B\u0430", formatDelta(total), tone(total), `\u0421 ${(0, import_obsidian4.moment)(w.first.date, KEY).format("D MMMM YYYY")}: ${formatKg(w.first.w)}`, 2);
-  if (w.goal !== void 0) tile("\u0434\u043E \u0446\u0435\u043B\u0438", w.toGoal === 0 ? "\u2713" : formatKg(Math.abs(w.toGoal)), "", `\u0426\u0435\u043B\u044C ${formatKg(w.goal)}`, 3);
-  else tile("\u043C\u0438\u043D / \u043C\u0430\u043A\u0441", `${kg1(w.min.w)} / ${kg1(w.max.w)}`, "", "\u041C\u0438\u043D\u0438\u043C\u0443\u043C \u0438 \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 3);
-  if (w.goal !== void 0) {
-    const g = hero.createDiv({ cls: "fh-body-goal" });
-    const labels = g.createDiv({ cls: "fh-row-between fh-muted" });
-    labels.createSpan({ text: `\u0441\u0442\u0430\u0440\u0442 ${formatKg(w.first.w)}` });
-    labels.createSpan({ text: `${Math.round((w.progress ?? 0) * 100)}% \u043F\u0443\u0442\u0438` });
-    labels.createSpan({ text: `\u0446\u0435\u043B\u044C ${formatKg(w.goal)}` });
-    const fill = g.createDiv({ cls: "fh-body-goal-bar" }).createDiv({ cls: "fh-body-goal-fill" });
-    const pct = `${Math.round((w.progress ?? 0) * 100)}%`;
-    if (anim) {
-      fill.style.width = "0%";
-      window.setTimeout(() => fill.style.width = pct, 120);
-    } else fill.style.width = pct;
-  }
-  const card = root.createDiv({ cls: "fh-card fh-body-chart-card" });
-  const ch = card.createDiv({ cls: "fh-row-between" });
-  ch.createDiv({ cls: "fh-title", text: "\u0414\u0438\u043D\u0430\u043C\u0438\u043A\u0430" });
-  const per = ch.createDiv({ cls: "fh-seg fh-seg-small" });
-  for (const [n, label] of [[30, "30 \u0434\u043D"], [90, "90 \u0434\u043D"], [0, "\u0432\u0441\u0451"]]) {
-    const b = per.createEl("button", { cls: "fh-seg-btn" + (chartDays === n ? " is-active" : ""), text: label });
-    b.addEventListener("click", () => {
-      chartDays = n;
-      root.dispatchEvent(new CustomEvent("fh-stats-rerender"));
-    });
-  }
-  weightChart(card.createDiv({ cls: "fh-body-chart" }), w, chartDays, anim);
-  const rec = root.createDiv({ cls: "fh-card" });
-  rec.createDiv({ cls: "fh-title", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F" });
-  const list = rec.createDiv({ cls: "fh-stats-entries" });
-  const pts = w.points.slice(-10).reverse();
-  pts.forEach((pt, i) => {
-    const prev = w.points[w.points.length - 2 - i];
-    const row = list.createDiv({ cls: "fh-stats-entry" });
-    row.style.setProperty("--i", String(i));
-    row.createSpan({ cls: "fh-stats-entry-name", text: (0, import_obsidian4.moment)(pt.date, KEY).format("D MMMM, dd") });
-    row.createSpan({ cls: "fh-stats-entry-sets", text: formatKg(pt.w) });
-    if (prev) {
-      const dv = Math.round((pt.w - prev.w) * 10) / 10;
-      row.createSpan({ cls: `fh-body-d ${dv === 0 ? "" : dv < 0 === down ? "is-good" : "is-bad"}`, text: formatDelta(dv) });
-    }
-    row.addEventListener("click", () => void tr.openDay(pt.date));
-  });
-}
-function weightChart(el, w, days, anim) {
-  const from = days ? (0, import_obsidian4.moment)().subtract(days, "days").format(KEY) : w.points[0].date;
-  let pts = w.points.filter((x) => x.date >= from);
-  if (pts.length < 2) pts = w.points.slice(-2);
-  if (pts.length < 2) {
-    el.createDiv({ cls: "fh-muted", text: "\u0414\u043B\u044F \u0433\u0440\u0430\u0444\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u043E \u0445\u043E\u0442\u044F \u0431\u044B \u0434\u0432\u0430 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F." });
-    return;
-  }
-  const W2 = 320;
-  const H2 = 140;
-  const pad3 = { l: 34, r: 8, t: 10, b: 20 };
-  const t0 = (0, import_obsidian4.moment)(pts[0].date, KEY).valueOf();
-  const t1 = Math.max(t0 + 864e5, (0, import_obsidian4.moment)(pts[pts.length - 1].date, KEY).valueOf());
-  const vals = pts.map((x) => x.w);
-  if (w.goal !== void 0) vals.push(w.goal);
-  let lo = Math.min(...vals);
-  let hi = Math.max(...vals);
-  if (hi - lo < 1) {
-    lo -= 0.5;
-    hi += 0.5;
-  }
-  const m = (hi - lo) * 0.12;
-  lo -= m;
-  hi += m;
-  const X = (date) => pad3.l + ((0, import_obsidian4.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad3.l - pad3.r);
-  const Y = (v) => pad3.t + (1 - (v - lo) / (hi - lo)) * (H2 - pad3.t - pad3.b);
-  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
-  for (let k = 0; k <= 3; k++) {
-    const v = lo + (hi - lo) * k / 3;
-    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(v), y2: Y(v), class: "fh-wchart-grid" }));
-    const tx = svg("text", { x: pad3.l - 4, y: Y(v) + 3, class: "fh-wchart-label", "text-anchor": "end" });
-    tx.textContent = kg1(v);
-    s.appendChild(tx);
-  }
-  for (const [date, anchor] of [[pts[0].date, "start"], [pts[pts.length - 1].date, "end"]]) {
-    const tx = svg("text", { x: X(date), y: H2 - 5, class: "fh-wchart-label", "text-anchor": anchor });
-    tx.textContent = (0, import_obsidian4.moment)(date, KEY).format("D MMM");
-    s.appendChild(tx);
-  }
-  if (w.goal !== void 0) {
-    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(w.goal), y2: Y(w.goal), class: "fh-wchart-goal" }));
-    const gt = svg("text", { x: W2 - pad3.r, y: Y(w.goal) - 3, class: "fh-wchart-label is-goal", "text-anchor": "end" });
-    gt.textContent = `\u0446\u0435\u043B\u044C ${kg1(w.goal)}`;
-    s.appendChild(gt);
-  }
-  const line2 = pts.map((x, i) => `${i ? "L" : "M"}${X(x.date).toFixed(1)},${Y(x.w).toFixed(1)}`).join(" ");
-  const base = Y(lo);
-  s.appendChild(svg("path", { d: `${line2} L${X(pts[pts.length - 1].date).toFixed(1)},${base} L${X(pts[0].date).toFixed(1)},${base} Z`, class: "fh-wchart-area" }));
-  s.appendChild(svg("path", { d: line2, class: "fh-wchart-line", pathLength: 1 }));
-  pts.forEach((x, i) => {
-    const c = svg("circle", { cx: X(x.date), cy: Y(x.w), r: i === pts.length - 1 ? 3.6 : 2.2, class: "fh-wchart-dot" + (i === pts.length - 1 ? " is-last" : "") });
-    c.style.setProperty("--i", String(i));
-    const title = svg("title", {});
-    title.textContent = `${(0, import_obsidian4.moment)(x.date, KEY).format("D MMMM")}: ${formatKg(x.w)}`;
-    c.appendChild(title);
-    s.appendChild(c);
-  });
-  el.appendChild(s);
-}
-function renderDiet(root, p, anim) {
-  const tr = p.workouts;
-  if (!tr.healthOn) return disabledCard(root, p);
-  const d = tr.diet();
-  const w = tr.weight();
-  const t = d.today;
-  const g = d.goals;
-  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
-  const head = hero.createDiv({ cls: "fh-row-between" });
-  const title = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian4.setIcon)(title.createSpan({ cls: "fh-body-icon" }), "utensils");
-  title.createSpan({ text: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" });
-  const btns = head.createDiv({ cls: "fh-body-btns" });
-  addButton(btns, "droplet", "250 \u043C\u043B", () => void addWater(p, 250), false);
-  addButton(btns, "plus", "\u0415\u0434\u0430", () => new MealModal(p).open());
-  const bars = hero.createDiv({ cls: "fh-macros" });
-  const bar = (label, v, goal, unit, cls, i) => {
-    const row = bars.createDiv({ cls: `fh-macro ${cls}` });
-    row.style.setProperty("--i", String(i));
-    row.createSpan({ cls: "fh-macro-label", text: label });
-    const track = row.createDiv({ cls: "fh-macro-bar" });
-    const fill = track.createDiv({ cls: "fh-macro-fill" });
-    const val = v ?? 0;
-    const over = goal > 0 && val > goal * 1.1 && cls === "is-kcal";
-    row.toggleClass("is-over", over);
-    row.toggleClass("is-done", goal > 0 && val >= goal * 0.9 && !over);
-    const pct = goal > 0 ? Math.min(100, val / goal * 100) : val > 0 ? 100 : 0;
-    if (anim) {
-      fill.style.width = "0%";
-      window.setTimeout(() => fill.style.width = `${pct}%`, 120 + i * 80);
-    } else fill.style.width = `${pct}%`;
-    row.createSpan({ cls: "fh-macro-val", text: `${unit === "\u043B" ? kg1(val) : int(val)}${goal > 0 ? ` / ${unit === "\u043B" ? kg1(goal) : int(goal)}` : ""} ${unit}` });
-  };
-  bar("\u041A\u0430\u043B\u043E\u0440\u0438\u0438", t.kcal, g.kcal, "\u043A\u043A\u0430\u043B", "is-kcal", 0);
-  bar("\u0411\u0435\u043B\u043A\u0438", t.protein, g.protein, "\u0433", "is-protein", 1);
-  if (t.fat !== void 0 || t.carbs !== void 0) {
-    bar("\u0416\u0438\u0440\u044B", t.fat, 0, "\u0433", "is-fat", 2);
-    bar("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B", t.carbs, 0, "\u0433", "is-carbs", 3);
-  }
-  bar("\u0412\u043E\u0434\u0430", t.water, g.water, "\u043B", "is-water", 4);
-  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4) + 1, wantsDown(w)) });
-  const meals = root.createDiv({ cls: "fh-card" });
-  const mh = meals.createDiv({ cls: "fh-row-between" });
-  mh.createDiv({ cls: "fh-title", text: "\u041F\u0440\u0438\u0451\u043C\u044B \u043F\u0438\u0449\u0438" });
-  const open = mh.createEl("button", { cls: "fh-stats-link", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0434\u043D\u044F" });
-  open.addEventListener("click", () => void tr.openDay(todayKey()));
-  if (!t.meals.length) {
-    meals.createDiv({ cls: "fh-muted", text: `\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u041F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C \xAB## ${p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F: \xAB- \u041E\u0431\u0435\u0434: \u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439 \xB7 650 \u043A\u043A\u0430\u043B \xB7 \u0411 45\xBB.` });
-  } else {
-    const list = meals.createDiv({ cls: "fh-stats-entries" });
-    t.meals.forEach((m, i) => {
-      const row = list.createDiv({ cls: "fh-stats-entry" });
-      row.style.setProperty("--i", String(i));
-      row.createSpan({ cls: "fh-stats-entry-name", text: m.name });
-      const what = m.text.replace(/\d+(?:[.,]\d+)?\s*(?:ккал|kcal)/giu, "").replace(/\s*[·,]\s*(?=[·,]|$)/g, "").replace(/\s*·\s*/g, " \xB7 ").replace(/^[\s·,]+|[\s·,]+$/g, "");
-      if (what) row.createSpan({ cls: "fh-muted fh-meal-what", text: what });
-      if (m.kcal) row.createSpan({ cls: "fh-stats-entry-sets", text: `${int(m.kcal)} \u043A\u043A\u0430\u043B` });
-      row.addEventListener("click", () => void tr.openDay(todayKey(), m.line));
-    });
-  }
-  const hist = root.createDiv({ cls: "fh-card" });
-  hist.createDiv({ cls: "fh-title", text: "14 \u0434\u043D\u0435\u0439" });
-  kcalChart(hist.createDiv({ cls: "fh-kcal-chart" }), d.days, g.kcal, (date) => void tr.openDay(date));
-  const tiles = root.createDiv({ cls: "fh-card fh-stats-tiles fh-diet-tiles" });
-  const tile = (label, value, tip, i) => {
-    const el = tiles.createDiv({ cls: "fh-stats-tile" });
-    el.style.setProperty("--i", String(i));
-    (0, import_obsidian4.setTooltip)(el, tip);
-    el.createDiv({ cls: "fh-stats-num", text: value });
-    el.createDiv({ cls: "fh-stats-label", text: label });
-  };
-  tile("\u043A\u043A\u0430\u043B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgKcal !== void 0 ? int(d.avgKcal) : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 0);
-  tile("\u0431\u0435\u043B\u043E\u043A \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgProtein !== void 0 ? `${int(d.avgProtein)} \u0433` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 1);
-  tile("\u0432\u043E\u0434\u044B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgWater !== void 0 ? `${kg1(d.avgWater)} \u043B` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 2);
-  tile(g.kcal > 0 ? "\u0434\u043D\u0435\u0439 \u0432 \u043D\u043E\u0440\u043C\u0435" : "\u0434\u043D\u0435\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E", g.kcal > 0 ? `${d.onGoal7}/${d.logged7}` : `${d.logged7}/7`, g.kcal > 0 ? "\u0414\u043D\u0435\u0439 \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E, \u043A\u043E\u0433\u0434\u0430 \u043A\u0430\u043B\u043E\u0440\u0438\u0438 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \xB110 % \u043E\u0442 \u043D\u043E\u0440\u043C\u044B" : "\u0414\u043D\u0435\u0439 \u0441 \u043A\u0430\u043B\u043E\u0440\u0438\u044F\u043C\u0438 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 7", 3);
-  if (d.streak > 1) tiles.createDiv({ cls: "fh-stats-idle fh-diet-streak", text: `\u0420\u0430\u0446\u0438\u043E\u043D \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442\u0441\u044F ${d.streak} ${pluralRu(d.streak, DAYS3)} \u043F\u043E\u0434\u0440\u044F\u0434` });
-}
-function kcalChart(el, days, goal, open) {
-  const W2 = 320;
-  const H2 = 120;
-  const pad3 = { l: 4, r: 4, t: 8, b: 18 };
-  const max = Math.max(goal * 1.25, ...days.map((d) => d.kcal ?? 0), 1);
-  const bw = (W2 - pad3.l - pad3.r) / days.length;
-  const Y = (v) => pad3.t + (1 - v / max) * (H2 - pad3.t - pad3.b);
-  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-kchart" });
-  days.forEach((d, i) => {
-    const x = pad3.l + i * bw + bw * 0.15;
-    const v = d.kcal ?? 0;
-    const cls = !d.kcal ? "is-empty" : goal > 0 ? v > goal * 1.1 ? "is-over" : v >= goal * 0.9 ? "is-ok" : "is-under" : "is-ok";
-    const h = d.kcal ? Math.max(2, H2 - pad3.b - Y(v)) : 2;
-    const r = svg("rect", { x, y: H2 - pad3.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
-    r.style.setProperty("--i", String(i));
-    const t = svg("title", {});
-    t.textContent = `${(0, import_obsidian4.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
-    r.appendChild(t);
-    r.addEventListener("click", () => open(d.date));
-    s.appendChild(r);
-    if (i % 2 === days.length % 2 || i === days.length - 1) {
-      const tx = svg("text", { x: x + bw * 0.35, y: H2 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
-      tx.textContent = (0, import_obsidian4.moment)(d.date, KEY).format("D");
-      s.appendChild(tx);
-    }
-  });
-  if (goal > 0) {
-    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(goal), y2: Y(goal), class: "fh-wchart-goal" }));
-  }
-  el.appendChild(s);
-}
-async function addWater(p, ml) {
-  try {
-    await p.workouts.addLine(todayKey(), p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", `- \u0412\u043E\u0434\u0430: ${ml} \u043C\u043B`);
-    new import_obsidian4.Notice(`\u0412\u043E\u0434\u0430 +${ml} \u043C\u043B`);
-  } catch (e) {
-    console.error(e);
-    new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u043E\u0434\u0443");
-  }
-}
-var WeightModal = class extends import_obsidian4.Modal {
-  constructor(plugin, last) {
-    super(plugin.app);
-    this.plugin = plugin;
-    this.last = last;
-  }
-  onOpen() {
-    this.titleEl.setText("\u0412\u0435\u0441 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
-    const { contentEl } = this;
-    contentEl.addClass("fh-wo-modal");
-    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
-    const l = form.createEl("label", { cls: "fh-wo-field is-wide" });
-    l.createSpan({ cls: "fh-wo-label", text: "\u0412\u0435\u0441, \u043A\u0433" });
-    const input = l.createEl("input", { type: "number", attr: { step: "0.1", min: "20", max: "400", inputmode: "decimal", placeholder: "72,4" } });
-    if (this.last) input.value = String(this.last);
-    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: "\u0417\u0430\u043F\u0438\u0448\u0435\u0442\u0441\u044F \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u043E\u0439 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: \u2026\xBB. \u0415\u0441\u043B\u0438 \u0432\u044B \u0443\u0436\u0435 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043B\u0438\u0441\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F, \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0437\u0430\u043C\u0435\u043D\u0438\u0442\u0441\u044F." });
-    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
-    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
-    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
-    const submit = async () => {
-      const v = parseFloat(input.value.replace(",", "."));
-      if (!(v >= 20 && v <= 400)) return new import_obsidian4.Notice("\u0412\u0435\u0441 \u2014 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 20 \u0434\u043E 400");
-      ok.disabled = true;
-      try {
-        await this.plugin.workouts.setWeight(todayKey(), v);
-        new import_obsidian4.Notice(`\u0412\u0435\u0441 ${formatKg(v)} \u0437\u0430\u043F\u0438\u0441\u0430\u043D`);
-        this.close();
-      } catch (e) {
-        console.error(e);
-        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441");
-        ok.disabled = false;
-      }
-    };
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      void submit();
-    });
-    ok.addEventListener("click", () => void submit());
-    window.setTimeout(() => input.select(), 30);
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
-var MEALS = ["\u0417\u0430\u0432\u0442\u0440\u0430\u043A", "\u041E\u0431\u0435\u0434", "\u0423\u0436\u0438\u043D", "\u041F\u0435\u0440\u0435\u043A\u0443\u0441"];
-var MealModal = class extends import_obsidian4.Modal {
-  constructor(plugin) {
-    super(plugin.app);
-    this.plugin = plugin;
-  }
-  onOpen() {
-    this.titleEl.setText("\u0415\u0434\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
-    const { contentEl } = this;
-    contentEl.addClass("fh-wo-modal");
-    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
-    const field = (label, cls = "") => {
-      const l = form.createEl("label", { cls: `fh-wo-field ${cls}` });
-      l.createSpan({ cls: "fh-wo-label", text: label });
-      return l;
-    };
-    const mealSel = field("\u041F\u0440\u0438\u0451\u043C", "is-half").createEl("select");
-    for (const m of MEALS) mealSel.createEl("option", { text: m, attr: { value: m } });
-    const h = (/* @__PURE__ */ new Date()).getHours();
-    mealSel.value = h < 11 ? "\u0417\u0430\u0432\u0442\u0440\u0430\u043A" : h < 16 ? "\u041E\u0431\u0435\u0434" : h < 21 ? "\u0423\u0436\u0438\u043D" : "\u041F\u0435\u0440\u0435\u043A\u0443\u0441";
-    const kcalIn = field("\u041A\u043A\u0430\u043B", "is-half").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "650" } });
-    const whatIn = field("\u0427\u0442\u043E \u0435\u043B\u0438", "is-wide").createEl("input", { type: "text", attr: { placeholder: "\u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439", autocomplete: "off" } });
-    const pIn = field("\u0411\u0435\u043B\u043A\u0438, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
-    const fIn = field("\u0416\u0438\u0440\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
-    const cIn = field("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
-    const log2 = this.plugin.workouts.healthLog();
-    const seen = /* @__PURE__ */ new Set();
-    const recent = [];
-    for (const k of Object.keys(log2).sort().reverse()) {
-      for (const m of log2[k].meals) {
-        const id = (m.text || m.name).toLowerCase();
-        if (!m.text || seen.has(id)) continue;
-        seen.add(id);
-        recent.push(m);
-      }
-      if (recent.length >= 8) break;
-    }
-    if (recent.length) {
-      const chips = contentEl.createDiv({ cls: "fh-wo-chips" });
-      chips.createSpan({ cls: "fh-muted", text: "\u041D\u0435\u0434\u0430\u0432\u043D\u0435\u0435:" });
-      for (const m of recent.slice(0, 8)) {
-        const what = m.text.split(/\s*[·,]\s*/)[0];
-        const b = chips.createEl("button", { cls: "fh-wo-chip", text: what.length > 24 ? what.slice(0, 24) + "\u2026" : what, attr: { type: "button" } });
-        (0, import_obsidian4.setTooltip)(b, `${m.name}: ${m.text}`);
-        b.addEventListener("click", () => {
-          whatIn.value = what;
-          kcalIn.value = m.kcal ? String(m.kcal) : "";
-          const g = (re) => m.text.match(re)?.[1] ?? "";
-          pIn.value = g(/(?<![а-яё])б\s*[:\-]?\s*(\d+)/iu);
-          fIn.value = g(/(?<![а-яё])ж\s*[:\-]?\s*(\d+)/iu);
-          cIn.value = g(/(?<![а-яё])у\s*[:\-]?\s*(\d+)/iu);
-          update();
-        });
-      }
-    }
-    const preview = contentEl.createDiv({ cls: "fh-wo-preview" });
-    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: `\u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043F\u0430\u0434\u0451\u0442 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u043F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB${this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB.` });
-    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
-    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
-    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
-    const n = (i) => Math.round(Number(i.value)) || void 0;
-    const line2 = () => whatIn.value.trim() || n(kcalIn) ? formatMeal(mealSel.value, whatIn.value.replace(/[\n:]/g, " "), n(kcalIn), n(pIn), n(fIn), n(cIn)) : null;
-    const update = () => {
-      const l = line2();
-      preview.setText(l ?? "\u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435, \u0447\u0442\u043E \u0435\u043B\u0438, \u0438\u043B\u0438 \u043A\u0430\u043B\u043E\u0440\u0438\u0438");
-      preview.toggleClass("is-empty", !l);
-      ok.disabled = !l;
-    };
-    const submit = async () => {
-      const l = line2();
-      if (!l) return;
-      ok.disabled = true;
-      try {
-        await this.plugin.workouts.addLine(todayKey(), this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", l);
-        new import_obsidian4.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
-        this.close();
-      } catch (e) {
-        console.error(e);
-        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C");
-        ok.disabled = false;
-      }
-    };
-    [whatIn, kcalIn, pIn, fIn, cIn].forEach((i) => i.addEventListener("input", update));
-    mealSel.addEventListener("change", update);
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      void submit();
-    });
-    ok.addEventListener("click", () => void submit());
-    update();
-    window.setTimeout(() => whatIn.focus(), 30);
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
-function renderDayHealth(el, p, date) {
-  if (!p.workouts.healthOn) return;
-  const h = p.workouts.healthLog()[date];
-  if (!h) return;
-  const parts = [];
-  if (h.weight !== void 0) parts.push(`\u0432\u0435\u0441 ${formatKg(h.weight)}`);
-  if (h.kcal !== void 0) parts.push(`${int(h.kcal)} \u043A\u043A\u0430\u043B`);
-  if (h.protein !== void 0) parts.push(`\u0431\u0435\u043B\u043E\u043A ${int(h.protein)} \u0433`);
-  if (h.water !== void 0) parts.push(`\u0432\u043E\u0434\u0430 ${kg1(h.water)} \u043B`);
-  if (parts.length) {
-    const line2 = el.createDiv({ cls: "fh-detail-line" });
-    (0, import_obsidian4.setIcon)(line2.createSpan({ cls: "fh-icon" }), "utensils");
-    line2.createSpan({ text: parts.join(" \xB7 ") });
-  }
-  if (h.meals.length) {
-    el.createDiv({ cls: "fh-subtitle", text: `\u041F\u0438\u0442\u0430\u043D\u0438\u0435 (${h.meals.length})` });
-    const list = el.createEl("ul", { cls: "fh-note-list fh-train-list" });
-    h.meals.forEach((m, i) => {
-      const li = list.createEl("li");
-      li.style.setProperty("--i", String(i));
-      const a = li.createEl("a", { cls: "internal-link", text: m.name });
-      a.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        void p.workouts.openDay(date, m.line);
-      });
-      if (m.text) li.createSpan({ cls: "fh-muted", text: ` ${m.text}` });
-    });
-  }
-}
-function terminalBody(p) {
-  if (!p.workouts.healthOn) return [];
-  const w = p.workouts.weight();
-  const d = p.workouts.diet();
-  const rows = [];
-  if (w) rows.push(["\u0412\u0415\u0421", `${kg1(w.current)} \u041A\u0413 (${formatDelta(w.change7).toUpperCase()} \u0417\u0410 \u041D\u0415\u0414.)`]);
-  if (w?.goal !== void 0) rows.push(["\u0414\u041E \u0426\u0415\u041B\u0418", `${kg1(Math.abs(w.toGoal))} \u041A\u0413`]);
-  const t = d.today;
-  if (t.kcal !== void 0 || d.goals.kcal) rows.push(["\u041A\u041A\u0410\u041B \u0421\u0415\u0413\u041E\u0414\u041D\u042F", `${int(t.kcal ?? 0)}${d.goals.kcal ? ` / ${int(d.goals.kcal)}` : ""}`]);
-  if (t.protein !== void 0) rows.push(["\u0411\u0415\u041B\u041E\u041A", `${int(t.protein)} \u0413`]);
-  if (t.water !== void 0 || d.goals.water) rows.push(["\u0412\u041E\u0414\u0410", `${kg1(t.water ?? 0)}${d.goals.water ? ` / ${kg1(d.goals.water)}` : ""} \u041B`]);
-  return rows;
 }
 
 // src/workout.ts
@@ -1934,60 +2167,6 @@ function fireLevel(st) {
   const base = 1 + Math.ceil(Math.min(st.streak, 15) / 3);
   return Math.max(1, Math.min(6, base + (st.trainedToday ? 1 : 0) - Math.max(0, st.idle - 1)));
 }
-function campFrame(st, t) {
-  const c = new Canvas();
-  const cx = 10;
-  c.put(cx - 5, 7, "==\\\\=-=//==");
-  c.put(cx - 5, 8, "==//=-=\\\\==");
-  const rows = fireLevel(st);
-  if (rows === 0) {
-    for (let k = 0; k < 4; k++) {
-      const x = cx + Math.round(Math.sin((t + k * 2) / 2) * 1.5);
-      if ((t + k) % 5 !== 0) c.put(x, 6 - k, k % 2 ? ")" : "(");
-    }
-  } else {
-    const core = ["(", ")", "(", ")", "^", "*", "{", "}"];
-    const tips = ["'", "^", ".", "`", ",", "*"];
-    for (let r = 0; r < rows; r++) {
-      const half = Math.max(1, Math.round((rows - r) * 1.2));
-      for (let dx = -half; dx <= half; dx++) {
-        if (noise(dx + 50, r, t) < Math.abs(dx) / (half + 0.5) * 0.75) continue;
-        const set = r >= rows - 2 ? tips : core;
-        const ch = r === 0 ? dx < 0 ? "(" : dx > 0 ? ")" : "|" : set[Math.floor(noise(dx, r, t + 99) * set.length)];
-        c.put(cx + dx, 6 - r, ch);
-      }
-    }
-    for (let k = 0; k < 3; k++) {
-      const ph = (t + k * 4) % 8;
-      const y = 6 - rows - Math.floor(ph / 2);
-      if (y >= 0) c.put(cx - 3 + k * 3 + ph % 2, y, ".");
-    }
-  }
-  const fx = 22;
-  if (st.trainedToday) {
-    if (t % 4 < 2) {
-      c.put(fx, 4, "\\o/");
-      c.put(fx, 5, " | ");
-      c.put(fx, 6, "/ \\");
-    } else {
-      c.put(fx, 4, " o ");
-      c.put(fx, 5, "/|\\");
-      c.put(fx, 6, "/ \\");
-    }
-    c.put(fx - 3, 8, "o=o");
-  } else if (rows > 0) {
-    c.put(fx, 5, " o");
-    c.put(fx - 1, 6, "</|");
-    c.put(fx, 7, "/ >");
-    c.put(fx + 3, 8, "o=o");
-  } else {
-    c.put(fx - 1, 8, "o-|-<");
-    const z = t % 6;
-    if (z < 5) c.put(fx + 1 + (z > 2 ? 1 : 0), 7 - Math.floor(z / 2), z > 2 ? "Z" : "z");
-  }
-  if (st.records.length && t % 4 < 3) c.put(fx - 1, 1, "*REC*");
-  return c.toString();
-}
 var DAYS4 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var TIMES = ["\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A"];
 var NEVER = [
@@ -2053,13 +2232,722 @@ function trainingPhrase(st, seed = 0, custom = {}) {
   return fill(pick(lazy));
 }
 
+// src/camp.ts
+var STAGE2 = 64;
+var HH2 = OWL_ROWS * STAGE2 * ASPECT / OWL_COLS;
+var CAMP_TICK = 0.125;
+function vnoise(x, y, seed = 0) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = noise(xi, yi, seed);
+  const b = noise(xi + 1, yi, seed);
+  const c = noise(xi, yi + 1, seed);
+  const d = noise(xi + 1, yi + 1, seed);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+var GROUND = 38;
+var FX = 25;
+var FB = 37.4;
+var TX = 41.5;
+var ZOOM = 1.25;
+function campScene(st, t, fw = -1) {
+  const r = new Raster(OWL_COLS, OWL_ROWS);
+  r.scaleAround(OWL_COLS / STAGE2, 0, 0);
+  r.scaleAround(ZOOM, 32, 39);
+  const s = t * CAMP_TICK;
+  const level = fireLevel(st);
+  const flick = 0.5 + 0.5 * Math.sin(s * 7.3) * Math.sin(s * 3.1 + 1);
+  sky(r, st, s, level);
+  for (let i = 0; i < 11; i++) {
+    const x = 4 + i * 5.4 + noise(i, 4, 7) * 3;
+    const h = 4.5 + noise(i, 5, 9) * 4;
+    r.poly([[x - 2.8, 33.5], [x, 33.5 - h], [x + 2.8, 33.5]], 0.17);
+  }
+  r.poly([[-1, HH2 + 1], [-1, 33.2], [20, 32.6], [44, 33.4], [65, 32.8], [65, HH2 + 1]], 0.07);
+  tent(r, level);
+  if (level > 0) {
+    const rx = 9 + level * 1.7 + flick * 0.6;
+    r.ellipse(FX, GROUND + 0.6, rx, 2.4 + level * 0.25, 0.13 + level * 0.018);
+    r.ellipse(FX, GROUND + 0.6, rx * 0.6, 1.8 + level * 0.15, 0.2 + level * 0.02 + flick * 0.03);
+  }
+  const sign = board(r, 8, 27.2, 11, 5.4, 5.4);
+  smoke(r, s, level);
+  stones(r, s, level, true);
+  logs(r, s, level);
+  if (level > 0) flame(r, s, level);
+  embers(r, s, level);
+  stones(r, s, level, false);
+  trainee(r, st, s, level);
+  if (fw >= 0) fireworks(r, fw);
+  const rows = r.toString().split("\n");
+  const put = (text, at) => {
+    const x = 32 + (at[0] - 32) * ZOOM;
+    const y = 39 + (at[1] - 39) * ZOOM;
+    const col = Math.round(x * OWL_COLS / STAGE2);
+    const row = Math.round(y * OWL_COLS / STAGE2 / ASPECT);
+    const line2 = rows[row];
+    if (!line2) return;
+    const c0 = Math.max(0, Math.min(OWL_COLS - text.length, col - Math.floor(text.length / 2)));
+    rows[row] = line2.slice(0, c0) + text + line2.slice(c0 + text.length);
+  };
+  put(st.streak ? ` \u0441\u0435\u0440\u0438\u044F ${st.streak} ` : " \u043E\u0433\u043E\u043D\u044C \u043F\u043E\u0433\u0430\u0441 ", [sign[0], sign[1] - 1]);
+  put(` \u043C\u0430\u043A\u0441 ${Math.max(st.bestStreak, st.streak)} `, [sign[0], sign[1] + 1.3]);
+  if (st.records.length && (fw >= 0 || Math.floor(s * 1.5) % 3 !== 2)) put(" \u0420\u0415\u041A\u041E\u0420\u0414! ", [TX, 21]);
+  return rows.join("\n");
+}
+function sky(r, st, s, level) {
+  const n = level === 0 ? 22 : Math.max(6, 18 - level * 2);
+  for (let i = 0; i < n * 2 && i < 60; i++) {
+    const x = 6 + noise(i, 3, 41) * 52;
+    const y = 8 + noise(i, 6, 43) * 18;
+    if (x < 17 && y < 16) continue;
+    const tw = vnoise(s * 0.8 + i * 3.7, i, 47);
+    if (tw < 0.25) continue;
+    r.disk(x, y, tw > 0.8 ? 0.5 : 0.3, tw > 0.8 ? 0.9 : 0.55);
+  }
+  r.disk(12.5, 12, 2.9, 0.6);
+  r.disk(11.3, 11.5, 2.8, 0);
+  if (st.streak >= 7) {
+    const k = s % 14 / 1.2;
+    if (k < 1) r.line([[28 + k * 18, 9 + k * 5], [25.6 + k * 18, 8.3 + k * 5]], 0.28, 0.85);
+  }
+}
+function tent(r, level) {
+  r.poly([[48.5, GROUND], [55, 27.5], [61.5, GROUND]], 0.3);
+  r.poly([[55, 27.5], [55.5, 26], [56, 27.8]], 0.45);
+  r.poly([[52.8, GROUND], [55, 31.5], [57.2, GROUND]], level > 0 ? 0.06 : 0);
+  r.line([[48.5, GROUND], [55, 27.5], [61.5, GROUND]], 0.22, 0.6);
+}
+function stones(r, s, level, back) {
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2 + 0.2;
+    const y = GROUND + 0.4 + Math.sin(a) * 1.5;
+    if (Math.sin(a) < 0 !== back) continue;
+    const lit = level > 0 && back ? 0.05 * Math.sin(s * 5 + i) : 0;
+    r.ellipse(FX + Math.cos(a) * 7.8, y, 1.1, 0.75, 0.62 + lit);
+  }
+}
+function logs(r, s, level) {
+  r.capsule([FX - 6.2, GROUND + 1.1], [FX + 5.8, GROUND - 1.3], 0.95, 0.5);
+  r.capsule([FX - 5.8, GROUND - 1.3], [FX + 6.2, GROUND + 1.1], 0.95, 0.56);
+  r.capsule([FX - 4, GROUND + 0.8], [FX + 4.5, GROUND + 0.4], 0.9, 0.46);
+  const n = level > 0 ? 9 : 4;
+  for (let i = 0; i < n; i++) {
+    const x = FX - 5.5 + noise(i, 2, 51) * 11;
+    const y = GROUND - 0.6 + noise(i, 3, 53) * 1.4;
+    const g = vnoise(s * 2.2 + i * 5, i, 57);
+    if (level === 0 && g < 0.55) continue;
+    r.disk(x, y, 0.32, g > 0.5 ? 0.98 : 0.7);
+  }
+}
+function flame(r, s, level) {
+  const H2 = 3.4 + level * 2.2;
+  const W2 = 3 + level * 0.7;
+  r.shade(FX - W2 - 4, FB - H2 * 1.35, FX + W2 + 4, FB + 0.6, (x, y) => {
+    const h = (FB - y) / H2;
+    if (h < -0.05) return -1;
+    const sway = (Math.sin(s * 2.3 + h * 3.1) * 1.1 + Math.sin(s * 5.1 + h * 6) * 0.35) * h;
+    const dx = x - FX - sway;
+    const hw = W2 * Math.pow(Math.max(0, 1 - h * 0.92), 0.75) * (1 + 0.18 * Math.sin(h * 4 - s * 3));
+    const turb = vnoise(x * 0.55, y * 0.45 + s * 4.2, 61) - 0.5;
+    const d = 1 - Math.abs(dx) / Math.max(0.2, hw) - h * 0.32 + turb * 0.9;
+    if (d <= 0) return -1;
+    return Math.min(1, 0.28 + d * 1.25 + (h < 0.45 && Math.abs(dx) < hw * 0.35 ? 0.15 : 0));
+  });
+}
+function embers(r, s, level) {
+  if (level === 0) return;
+  const H2 = 3.4 + level * 2.2;
+  const n = 4 + level * 3;
+  for (let i = 0; i < n; i++) {
+    const life = 2.2 + noise(i, 7, 63) * 1.6;
+    const ph = (s + noise(i, 8, 67) * life) / life % 1;
+    const x = FX + (noise(i, 9, 71) - 0.5) * 6 + Math.sin(s * 1.7 + i * 2) * ph * 2.4 + ph * 3;
+    const y = FB - H2 * 0.5 - ph * (H2 + 10);
+    if (y < 8) continue;
+    r.disk(x, y, ph < 0.6 ? 0.34 : 0.26, ph < 0.6 ? 0.95 : 0.55);
+  }
+}
+function smoke(r, s, level) {
+  const top = level > 0 ? FB - (3.4 + level * 2.2) * 1.1 : GROUND - 1.5;
+  const puffs = level > 0 ? 6 : 5;
+  for (let k = 0; k < puffs; k++) {
+    const ph = (s * (level > 0 ? 0.22 : 0.14) + k / puffs) % 1;
+    const y = top - ph * (level > 0 ? 15 : 17);
+    if (y < 8) continue;
+    const x = FX + Math.sin(ph * 5 + s * 0.4 + k) * (0.6 + ph * 1.8) + ph * 5;
+    const rad2 = (level > 0 ? 0.9 : 0.5) + ph * 2.3;
+    r.ellipse(x, y, rad2, rad2 * 0.75, (level > 0 ? 0.2 : 0.26) * (1 - ph * 0.8));
+  }
+}
+function drillOf(st) {
+  let h = 0;
+  for (const ch of st.today) h = h * 31 + ch.charCodeAt(0) | 0;
+  return Math.abs(h) % 3;
+}
+function trainee(r, st, s, level) {
+  const V = 0.86;
+  const limb = (a, b, w = 0.62) => r.capsule(a, b, w, V);
+  const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len];
+  if (st.trainedToday) {
+    const drill = drillOf(st);
+    const ph = s * 2.4;
+    if (drill === 0) {
+      const a = (1 - Math.cos(ph)) / 2;
+      const lift = Math.abs(Math.sin(ph)) * 0.9;
+      const hip = [TX, GROUND - 6 - lift];
+      const neck = [TX, hip[1] - 5.2];
+      for (const k of [-1, 1]) {
+        limb(hip, at(hip, 6, k * (0.1 + 0.32 * a)));
+        const sh = [TX + k * 0.5, neck[1] + 0.6];
+        const ang = k * (0.25 + 2.65 * a);
+        const el = at(sh, 2.6, ang);
+        limb(sh, el, 0.55);
+        limb(el, at(el, 2.5, ang + k * 0.2 * (1 - a)), 0.5);
+      }
+      limb(hip, neck, 0.95);
+      r.disk(TX, neck[1] - 1.9, 1.55, V);
+    } else if (drill === 1) {
+      const d = (1 - Math.cos(ph * 0.8)) / 2;
+      const hip = [TX + 1.4 * d, GROUND - 6 + d * 2.8];
+      const knee = [TX - 1.6 * d, GROUND - 3.1 + d * 0.2];
+      for (const k of [-0.5, 0.5]) {
+        limb([hip[0] + k, hip[1]], [knee[0] + k, knee[1]]);
+        limb([knee[0] + k, knee[1]], [TX + k * 1.4 - 0.4, GROUND - 0.3]);
+      }
+      const neck = [hip[0] - 1.8 * d, hip[1] - 5];
+      limb(hip, neck, 0.95);
+      limb([neck[0], neck[1] + 0.7], [neck[0] - 4.6, neck[1] + 0.9 + d * 0.4], 0.55);
+      r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
+    } else {
+      const d = (1 - Math.cos(ph * 0.9)) / 2;
+      const feet = [TX + 5, GROUND - 0.4];
+      const sh = [TX - 4.4, GROUND - 3.6 + d * 2];
+      limb(feet, sh, 0.85);
+      const hand = [TX - 4.6, GROUND - 0.3];
+      const el = [sh[0] + 0.8 + d * 1.2, (sh[1] + hand[1]) / 2 - d * 0.3];
+      limb(sh, el, 0.55);
+      limb(el, hand, 0.5);
+      r.disk(sh[0] - 1.9, sh[1] - 0.6 + d * 0.2, 1.5, V);
+    }
+    r.disk(TX + 7.6, GROUND - 1, 1.15, 0.72);
+    r.frame(TX + 6.9, GROUND - 3.2, TX + 8.3, GROUND - 2, 0.35, 0.7);
+  } else if (level > 0) {
+    const b = Math.sin(s * 1.3) * 0.25;
+    r.rect(TX - 1.8, GROUND - 2.4, TX + 2, GROUND, 0.42);
+    const hip = [TX, GROUND - 2.8];
+    const neck = [TX - 0.6, hip[1] - 5 + b];
+    limb([hip[0] - 0.2, hip[1]], [TX - 3.3, GROUND - 3]);
+    limb([TX - 3.3, GROUND - 3], [TX - 3.6, GROUND - 0.3]);
+    limb(hip, neck, 0.95);
+    const reach = Math.sin(s * 0.7) * 0.4;
+    limb([neck[0], neck[1] + 0.8], [neck[0] - 4.8 - reach, neck[1] + 2.2], 0.55);
+    r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
+  } else {
+    const b = Math.sin(s * 1.1) * 0.18;
+    r.capsule([TX - 3, GROUND - 0.9], [TX + 5, GROUND - 0.9 - b], 0.95, 0.8);
+    r.capsule([TX + 5, GROUND - 0.9], [TX + 9, GROUND - 0.6], 0.6, 0.8);
+    r.disk(TX - 4.7, GROUND - 1.4, 1.5, V);
+    zzz(r, TX - 4, GROUND - 5, s * 4);
+  }
+}
+
+// src/health-view.ts
+var import_obsidian4 = require("obsidian");
+var KEY = "YYYY-MM-DD";
+var SVG_NS = "http://www.w3.org/2000/svg";
+var DAYS5 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var kg1 = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+var int = (v) => Math.round(v).toLocaleString("ru-RU");
+function svg(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) el.setAttribute(k, String(attrs[k]));
+  return el;
+}
+function countUp(el, to, animate, fmt3) {
+  if (!animate || !Number.isFinite(to)) {
+    el.textContent = fmt3(to);
+    return;
+  }
+  const t0 = performance.now();
+  const from = to * 0.9;
+  const tick = (t) => {
+    const k = Math.min(1, (t - t0) / 700);
+    el.textContent = fmt3(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    if (k < 1 && el.isConnected) requestAnimationFrame(tick);
+  };
+  el.textContent = fmt3(from);
+  requestAnimationFrame(tick);
+}
+function disabledCard(root, p) {
+  const card = root.createDiv({ cls: "fh-card" });
+  card.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0441 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u044B" });
+  card.createDiv({ cls: "fh-muted", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0438\u0445 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 ObsOrg \u2192 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435\xBB." });
+  const b = card.createEl("button", { cls: "mod-cta", text: "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u044C" });
+  b.addEventListener("click", async () => {
+    p.settings.healthEnabled = true;
+    await p.saveSettings();
+  });
+}
+function addButton(parent, icon, text, onClick, cta = true) {
+  const b = parent.createEl("button", { cls: (cta ? "mod-cta " : "") + "fh-stats-add" });
+  (0, import_obsidian4.setIcon)(b.createSpan(), icon);
+  b.createSpan({ text });
+  b.addEventListener("click", onClick);
+  return b;
+}
+function wantsDown(w) {
+  return !w || w.goal === void 0 || w.goal <= w.first.w;
+}
+var chartDays = 90;
+function renderWeight(root, p, anim) {
+  const tr = p.workouts;
+  if (!tr.healthOn) return disabledCard(root, p);
+  const w = tr.weight();
+  const d = tr.diet();
+  const down = wantsDown(w);
+  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
+  const head = hero.createDiv({ cls: "fh-row-between" });
+  const t = head.createDiv({ cls: "fh-title fh-stats-title" });
+  (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-body-icon" }), "scale");
+  t.createSpan({ text: "\u0412\u0435\u0441 \u0442\u0435\u043B\u0430" });
+  addButton(head, "plus", "\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F", () => new WeightModal(p, w?.current).open());
+  if (!w) {
+    hero.createDiv({ cls: "fh-muted fh-body-empty", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442. \u0417\u0430\u043F\u0438\u0448\u0438\u0442\u0435 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u0443 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: 72,4\xBB \u0438\u043B\u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F\xBB." });
+    return;
+  }
+  const big = hero.createDiv({ cls: "fh-body-big" });
+  countUp(big.createSpan({ cls: "fh-body-num" }), w.current, anim, kg1);
+  big.createSpan({ cls: "fh-body-unit", text: "\u043A\u0433" });
+  hero.createDiv({ cls: "fh-muted fh-body-when", text: w.idle === 0 ? "\u0441\u0435\u0433\u043E\u0434\u043D\u044F" : w.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${w.idle} ${pluralRu(w.idle, DAYS5)} \u043D\u0430\u0437\u0430\u0434` });
+  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4), down) });
+  const tiles = hero.createDiv({ cls: "fh-stats-tiles" });
+  const tile = (label, value, tone2, tip, i) => {
+    const el = tiles.createDiv({ cls: `fh-stats-tile ${tone2 ? "is-" + tone2 : ""}` });
+    el.style.setProperty("--i", String(i));
+    (0, import_obsidian4.setTooltip)(el, tip);
+    el.createDiv({ cls: "fh-stats-num fh-body-delta", text: value });
+    el.createDiv({ cls: "fh-stats-label", text: label });
+  };
+  const tone = (v) => v === void 0 || Math.abs(v) < 0.1 ? "" : v < 0 === down ? "good" : "bad";
+  tile("\u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E", formatDelta(w.change7), tone(w.change7), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043D\u0435\u0434\u0435\u043B\u044E \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 0);
+  tile("\u0437\u0430 \u043C\u0435\u0441\u044F\u0446", formatDelta(w.change30), tone(w.change30), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043C\u0435\u0441\u044F\u0446 \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 1);
+  const total = Math.round((w.current - w.first.w) * 10) / 10;
+  tile("\u0441 \u043D\u0430\u0447\u0430\u043B\u0430", formatDelta(total), tone(total), `\u0421 ${(0, import_obsidian4.moment)(w.first.date, KEY).format("D MMMM YYYY")}: ${formatKg(w.first.w)}`, 2);
+  if (w.goal !== void 0) tile("\u0434\u043E \u0446\u0435\u043B\u0438", w.toGoal === 0 ? "\u2713" : formatKg(Math.abs(w.toGoal)), "", `\u0426\u0435\u043B\u044C ${formatKg(w.goal)}`, 3);
+  else tile("\u043C\u0438\u043D / \u043C\u0430\u043A\u0441", `${kg1(w.min.w)} / ${kg1(w.max.w)}`, "", "\u041C\u0438\u043D\u0438\u043C\u0443\u043C \u0438 \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 3);
+  if (w.goal !== void 0) {
+    const g = hero.createDiv({ cls: "fh-body-goal" });
+    const labels = g.createDiv({ cls: "fh-row-between fh-muted" });
+    labels.createSpan({ text: `\u0441\u0442\u0430\u0440\u0442 ${formatKg(w.first.w)}` });
+    labels.createSpan({ text: `${Math.round((w.progress ?? 0) * 100)}% \u043F\u0443\u0442\u0438` });
+    labels.createSpan({ text: `\u0446\u0435\u043B\u044C ${formatKg(w.goal)}` });
+    const fill = g.createDiv({ cls: "fh-body-goal-bar" }).createDiv({ cls: "fh-body-goal-fill" });
+    const pct = `${Math.round((w.progress ?? 0) * 100)}%`;
+    if (anim) {
+      fill.style.width = "0%";
+      window.setTimeout(() => fill.style.width = pct, 120);
+    } else fill.style.width = pct;
+  }
+  const card = root.createDiv({ cls: "fh-card fh-body-chart-card" });
+  const ch = card.createDiv({ cls: "fh-row-between" });
+  ch.createDiv({ cls: "fh-title", text: "\u0414\u0438\u043D\u0430\u043C\u0438\u043A\u0430" });
+  const per = ch.createDiv({ cls: "fh-seg fh-seg-small" });
+  for (const [n, label] of [[30, "30 \u0434\u043D"], [90, "90 \u0434\u043D"], [0, "\u0432\u0441\u0451"]]) {
+    const b = per.createEl("button", { cls: "fh-seg-btn" + (chartDays === n ? " is-active" : ""), text: label });
+    b.addEventListener("click", () => {
+      chartDays = n;
+      root.dispatchEvent(new CustomEvent("fh-stats-rerender"));
+    });
+  }
+  weightChart(card.createDiv({ cls: "fh-body-chart" }), w, chartDays, anim);
+  const rec = root.createDiv({ cls: "fh-card" });
+  rec.createDiv({ cls: "fh-title", text: "\u0412\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F" });
+  const list = rec.createDiv({ cls: "fh-stats-entries" });
+  const pts = w.points.slice(-10).reverse();
+  pts.forEach((pt, i) => {
+    const prev = w.points[w.points.length - 2 - i];
+    const row = list.createDiv({ cls: "fh-stats-entry" });
+    row.style.setProperty("--i", String(i));
+    row.createSpan({ cls: "fh-stats-entry-name", text: (0, import_obsidian4.moment)(pt.date, KEY).format("D MMMM, dd") });
+    row.createSpan({ cls: "fh-stats-entry-sets", text: formatKg(pt.w) });
+    if (prev) {
+      const dv = Math.round((pt.w - prev.w) * 10) / 10;
+      row.createSpan({ cls: `fh-body-d ${dv === 0 ? "" : dv < 0 === down ? "is-good" : "is-bad"}`, text: formatDelta(dv) });
+    }
+    row.addEventListener("click", () => void tr.openDay(pt.date));
+  });
+}
+function weightChart(el, w, days, anim) {
+  const from = days ? (0, import_obsidian4.moment)().subtract(days, "days").format(KEY) : w.points[0].date;
+  let pts = w.points.filter((x) => x.date >= from);
+  if (pts.length < 2) pts = w.points.slice(-2);
+  if (pts.length < 2) {
+    el.createDiv({ cls: "fh-muted", text: "\u0414\u043B\u044F \u0433\u0440\u0430\u0444\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u043E \u0445\u043E\u0442\u044F \u0431\u044B \u0434\u0432\u0430 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044F." });
+    return;
+  }
+  const W2 = 320;
+  const H2 = 140;
+  const pad3 = { l: 34, r: 8, t: 10, b: 20 };
+  const t0 = (0, import_obsidian4.moment)(pts[0].date, KEY).valueOf();
+  const t1 = Math.max(t0 + 864e5, (0, import_obsidian4.moment)(pts[pts.length - 1].date, KEY).valueOf());
+  const vals = pts.map((x) => x.w);
+  if (w.goal !== void 0) vals.push(w.goal);
+  let lo = Math.min(...vals);
+  let hi = Math.max(...vals);
+  if (hi - lo < 1) {
+    lo -= 0.5;
+    hi += 0.5;
+  }
+  const m = (hi - lo) * 0.12;
+  lo -= m;
+  hi += m;
+  const X = (date) => pad3.l + ((0, import_obsidian4.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad3.l - pad3.r);
+  const Y = (v) => pad3.t + (1 - (v - lo) / (hi - lo)) * (H2 - pad3.t - pad3.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
+  for (let k = 0; k <= 3; k++) {
+    const v = lo + (hi - lo) * k / 3;
+    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(v), y2: Y(v), class: "fh-wchart-grid" }));
+    const tx = svg("text", { x: pad3.l - 4, y: Y(v) + 3, class: "fh-wchart-label", "text-anchor": "end" });
+    tx.textContent = kg1(v);
+    s.appendChild(tx);
+  }
+  for (const [date, anchor] of [[pts[0].date, "start"], [pts[pts.length - 1].date, "end"]]) {
+    const tx = svg("text", { x: X(date), y: H2 - 5, class: "fh-wchart-label", "text-anchor": anchor });
+    tx.textContent = (0, import_obsidian4.moment)(date, KEY).format("D MMM");
+    s.appendChild(tx);
+  }
+  if (w.goal !== void 0) {
+    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(w.goal), y2: Y(w.goal), class: "fh-wchart-goal" }));
+    const gt = svg("text", { x: W2 - pad3.r, y: Y(w.goal) - 3, class: "fh-wchart-label is-goal", "text-anchor": "end" });
+    gt.textContent = `\u0446\u0435\u043B\u044C ${kg1(w.goal)}`;
+    s.appendChild(gt);
+  }
+  const line2 = pts.map((x, i) => `${i ? "L" : "M"}${X(x.date).toFixed(1)},${Y(x.w).toFixed(1)}`).join(" ");
+  const base = Y(lo);
+  s.appendChild(svg("path", { d: `${line2} L${X(pts[pts.length - 1].date).toFixed(1)},${base} L${X(pts[0].date).toFixed(1)},${base} Z`, class: "fh-wchart-area" }));
+  s.appendChild(svg("path", { d: line2, class: "fh-wchart-line", pathLength: 1 }));
+  pts.forEach((x, i) => {
+    const c = svg("circle", { cx: X(x.date), cy: Y(x.w), r: i === pts.length - 1 ? 3.6 : 2.2, class: "fh-wchart-dot" + (i === pts.length - 1 ? " is-last" : "") });
+    c.style.setProperty("--i", String(i));
+    const title = svg("title", {});
+    title.textContent = `${(0, import_obsidian4.moment)(x.date, KEY).format("D MMMM")}: ${formatKg(x.w)}`;
+    c.appendChild(title);
+    s.appendChild(c);
+  });
+  el.appendChild(s);
+}
+function renderDiet(root, p, anim) {
+  const tr = p.workouts;
+  if (!tr.healthOn) return disabledCard(root, p);
+  const d = tr.diet();
+  const w = tr.weight();
+  const t = d.today;
+  const g = d.goals;
+  const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
+  const head = hero.createDiv({ cls: "fh-row-between" });
+  const title = head.createDiv({ cls: "fh-title fh-stats-title" });
+  (0, import_obsidian4.setIcon)(title.createSpan({ cls: "fh-body-icon" }), "utensils");
+  title.createSpan({ text: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" });
+  const btns = head.createDiv({ cls: "fh-body-btns" });
+  addButton(btns, "droplet", "250 \u043C\u043B", () => void addWater(p, 250), false);
+  addButton(btns, "plus", "\u0415\u0434\u0430", () => new MealModal(p).open());
+  const bars = hero.createDiv({ cls: "fh-macros" });
+  const bar = (label, v, goal, unit, cls, i) => {
+    const row = bars.createDiv({ cls: `fh-macro ${cls}` });
+    row.style.setProperty("--i", String(i));
+    row.createSpan({ cls: "fh-macro-label", text: label });
+    const track = row.createDiv({ cls: "fh-macro-bar" });
+    const fill = track.createDiv({ cls: "fh-macro-fill" });
+    const val = v ?? 0;
+    const over = goal > 0 && val > goal * 1.1 && cls === "is-kcal";
+    row.toggleClass("is-over", over);
+    row.toggleClass("is-done", goal > 0 && val >= goal * 0.9 && !over);
+    const pct = goal > 0 ? Math.min(100, val / goal * 100) : val > 0 ? 100 : 0;
+    if (anim) {
+      fill.style.width = "0%";
+      window.setTimeout(() => fill.style.width = `${pct}%`, 120 + i * 80);
+    } else fill.style.width = `${pct}%`;
+    row.createSpan({ cls: "fh-macro-val", text: `${unit === "\u043B" ? kg1(val) : int(val)}${goal > 0 ? ` / ${unit === "\u043B" ? kg1(goal) : int(goal)}` : ""} ${unit}` });
+  };
+  bar("\u041A\u0430\u043B\u043E\u0440\u0438\u0438", t.kcal, g.kcal, "\u043A\u043A\u0430\u043B", "is-kcal", 0);
+  bar("\u0411\u0435\u043B\u043A\u0438", t.protein, g.protein, "\u0433", "is-protein", 1);
+  if (t.fat !== void 0 || t.carbs !== void 0) {
+    bar("\u0416\u0438\u0440\u044B", t.fat, 0, "\u0433", "is-fat", 2);
+    bar("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B", t.carbs, 0, "\u0433", "is-carbs", 3);
+  }
+  bar("\u0412\u043E\u0434\u0430", t.water, g.water, "\u043B", "is-water", 4);
+  hero.createDiv({ cls: "fh-body-phrase", text: bodyPhrase(w, d, Math.floor(Date.now() / 2e4) + 1, wantsDown(w)) });
+  const meals = root.createDiv({ cls: "fh-card" });
+  const mh = meals.createDiv({ cls: "fh-row-between" });
+  mh.createDiv({ cls: "fh-title", text: "\u041F\u0440\u0438\u0451\u043C\u044B \u043F\u0438\u0449\u0438" });
+  const open = mh.createEl("button", { cls: "fh-stats-link", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0434\u043D\u044F" });
+  open.addEventListener("click", () => void tr.openDay(todayKey()));
+  if (!t.meals.length) {
+    meals.createDiv({ cls: "fh-muted", text: `\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u041F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u043E\u043C \xAB## ${p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u0434\u043D\u044F: \xAB- \u041E\u0431\u0435\u0434: \u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439 \xB7 650 \u043A\u043A\u0430\u043B \xB7 \u0411 45\xBB.` });
+  } else {
+    const list = meals.createDiv({ cls: "fh-stats-entries" });
+    t.meals.forEach((m, i) => {
+      const row = list.createDiv({ cls: "fh-stats-entry" });
+      row.style.setProperty("--i", String(i));
+      row.createSpan({ cls: "fh-stats-entry-name", text: m.name });
+      const what = m.text.replace(/\d+(?:[.,]\d+)?\s*(?:ккал|kcal)/giu, "").replace(/\s*[·,]\s*(?=[·,]|$)/g, "").replace(/\s*·\s*/g, " \xB7 ").replace(/^[\s·,]+|[\s·,]+$/g, "");
+      if (what) row.createSpan({ cls: "fh-muted fh-meal-what", text: what });
+      if (m.kcal) row.createSpan({ cls: "fh-stats-entry-sets", text: `${int(m.kcal)} \u043A\u043A\u0430\u043B` });
+      row.addEventListener("click", () => void tr.openDay(todayKey(), m.line));
+    });
+  }
+  const hist = root.createDiv({ cls: "fh-card" });
+  hist.createDiv({ cls: "fh-title", text: "14 \u0434\u043D\u0435\u0439" });
+  kcalChart(hist.createDiv({ cls: "fh-kcal-chart" }), d.days, g.kcal, (date) => void tr.openDay(date));
+  const tiles = root.createDiv({ cls: "fh-card fh-stats-tiles fh-diet-tiles" });
+  const tile = (label, value, tip, i) => {
+    const el = tiles.createDiv({ cls: "fh-stats-tile" });
+    el.style.setProperty("--i", String(i));
+    (0, import_obsidian4.setTooltip)(el, tip);
+    el.createDiv({ cls: "fh-stats-num", text: value });
+    el.createDiv({ cls: "fh-stats-label", text: label });
+  };
+  tile("\u043A\u043A\u0430\u043B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgKcal !== void 0 ? int(d.avgKcal) : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 0);
+  tile("\u0431\u0435\u043B\u043E\u043A \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgProtein !== void 0 ? `${int(d.avgProtein)} \u0433` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 1);
+  tile("\u0432\u043E\u0434\u044B \u0432 \u0441\u0440\u0435\u0434\u043D\u0435\u043C", d.avgWater !== void 0 ? `${kg1(d.avgWater)} \u043B` : "\u2014", "\u0417\u0430 \u0434\u043D\u0438 \u0441 \u0437\u0430\u043F\u0438\u0441\u044F\u043C\u0438 \u0438\u0437 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0445 7", 2);
+  tile(g.kcal > 0 ? "\u0434\u043D\u0435\u0439 \u0432 \u043D\u043E\u0440\u043C\u0435" : "\u0434\u043D\u0435\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E", g.kcal > 0 ? `${d.onGoal7}/${d.logged7}` : `${d.logged7}/7`, g.kcal > 0 ? "\u0414\u043D\u0435\u0439 \u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E, \u043A\u043E\u0433\u0434\u0430 \u043A\u0430\u043B\u043E\u0440\u0438\u0438 \u0432 \u043F\u0440\u0435\u0434\u0435\u043B\u0430\u0445 \xB110 % \u043E\u0442 \u043D\u043E\u0440\u043C\u044B" : "\u0414\u043D\u0435\u0439 \u0441 \u043A\u0430\u043B\u043E\u0440\u0438\u044F\u043C\u0438 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 7", 3);
+  if (d.streak > 1) tiles.createDiv({ cls: "fh-stats-idle fh-diet-streak", text: `\u0420\u0430\u0446\u0438\u043E\u043D \u0437\u0430\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442\u0441\u044F ${d.streak} ${pluralRu(d.streak, DAYS5)} \u043F\u043E\u0434\u0440\u044F\u0434` });
+}
+function kcalChart(el, days, goal, open) {
+  const W2 = 320;
+  const H2 = 120;
+  const pad3 = { l: 4, r: 4, t: 8, b: 18 };
+  const max = Math.max(goal * 1.25, ...days.map((d) => d.kcal ?? 0), 1);
+  const bw = (W2 - pad3.l - pad3.r) / days.length;
+  const Y = (v) => pad3.t + (1 - v / max) * (H2 - pad3.t - pad3.b);
+  const s = svg("svg", { viewBox: `0 0 ${W2} ${H2}`, class: "fh-kchart" });
+  days.forEach((d, i) => {
+    const x = pad3.l + i * bw + bw * 0.15;
+    const v = d.kcal ?? 0;
+    const cls = !d.kcal ? "is-empty" : goal > 0 ? v > goal * 1.1 ? "is-over" : v >= goal * 0.9 ? "is-ok" : "is-under" : "is-ok";
+    const h = d.kcal ? Math.max(2, H2 - pad3.b - Y(v)) : 2;
+    const r = svg("rect", { x, y: H2 - pad3.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
+    r.style.setProperty("--i", String(i));
+    const t = svg("title", {});
+    t.textContent = `${(0, import_obsidian4.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
+    r.appendChild(t);
+    r.addEventListener("click", () => open(d.date));
+    s.appendChild(r);
+    if (i % 2 === days.length % 2 || i === days.length - 1) {
+      const tx = svg("text", { x: x + bw * 0.35, y: H2 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
+      tx.textContent = (0, import_obsidian4.moment)(d.date, KEY).format("D");
+      s.appendChild(tx);
+    }
+  });
+  if (goal > 0) {
+    s.appendChild(svg("line", { x1: pad3.l, x2: W2 - pad3.r, y1: Y(goal), y2: Y(goal), class: "fh-wchart-goal" }));
+  }
+  el.appendChild(s);
+}
+async function addWater(p, ml) {
+  try {
+    await p.workouts.addLine(todayKey(), p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", `- \u0412\u043E\u0434\u0430: ${ml} \u043C\u043B`);
+    new import_obsidian4.Notice(`\u0412\u043E\u0434\u0430 +${ml} \u043C\u043B`);
+  } catch (e) {
+    console.error(e);
+    new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u043E\u0434\u0443");
+  }
+}
+var WeightModal = class extends import_obsidian4.Modal {
+  constructor(plugin, last) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.last = last;
+  }
+  onOpen() {
+    this.titleEl.setText("\u0412\u0435\u0441 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
+    const { contentEl } = this;
+    contentEl.addClass("fh-wo-modal");
+    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
+    const l = form.createEl("label", { cls: "fh-wo-field is-wide" });
+    l.createSpan({ cls: "fh-wo-label", text: "\u0412\u0435\u0441, \u043A\u0433" });
+    const input = l.createEl("input", { type: "number", attr: { step: "0.1", min: "20", max: "400", inputmode: "decimal", placeholder: "72,4" } });
+    if (this.last) input.value = String(this.last);
+    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: "\u0417\u0430\u043F\u0438\u0448\u0435\u0442\u0441\u044F \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u0441\u0442\u0440\u043E\u043A\u043E\u0439 \xAB\u0412\u0435\u0441 \u0442\u0435\u043B\u0430: \u2026\xBB. \u0415\u0441\u043B\u0438 \u0432\u044B \u0443\u0436\u0435 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043B\u0438\u0441\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F, \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0437\u0430\u043C\u0435\u043D\u0438\u0442\u0441\u044F." });
+    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
+    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
+    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
+    const submit = async () => {
+      const v = parseFloat(input.value.replace(",", "."));
+      if (!(v >= 20 && v <= 400)) return new import_obsidian4.Notice("\u0412\u0435\u0441 \u2014 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 20 \u0434\u043E 400");
+      ok.disabled = true;
+      try {
+        await this.plugin.workouts.setWeight(todayKey(), v);
+        new import_obsidian4.Notice(`\u0412\u0435\u0441 ${formatKg(v)} \u0437\u0430\u043F\u0438\u0441\u0430\u043D`);
+        this.close();
+      } catch (e) {
+        console.error(e);
+        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441");
+        ok.disabled = false;
+      }
+    };
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    ok.addEventListener("click", () => void submit());
+    window.setTimeout(() => input.select(), 30);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+var MEALS = ["\u0417\u0430\u0432\u0442\u0440\u0430\u043A", "\u041E\u0431\u0435\u0434", "\u0423\u0436\u0438\u043D", "\u041F\u0435\u0440\u0435\u043A\u0443\u0441"];
+var MealModal = class extends import_obsidian4.Modal {
+  constructor(plugin) {
+    super(plugin.app);
+    this.plugin = plugin;
+  }
+  onOpen() {
+    this.titleEl.setText("\u0415\u0434\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F");
+    const { contentEl } = this;
+    contentEl.addClass("fh-wo-modal");
+    const form = contentEl.createEl("form", { cls: "fh-wo-form" });
+    const field = (label, cls = "") => {
+      const l = form.createEl("label", { cls: `fh-wo-field ${cls}` });
+      l.createSpan({ cls: "fh-wo-label", text: label });
+      return l;
+    };
+    const mealSel = field("\u041F\u0440\u0438\u0451\u043C", "is-half").createEl("select");
+    for (const m of MEALS) mealSel.createEl("option", { text: m, attr: { value: m } });
+    const h = (/* @__PURE__ */ new Date()).getHours();
+    mealSel.value = h < 11 ? "\u0417\u0430\u0432\u0442\u0440\u0430\u043A" : h < 16 ? "\u041E\u0431\u0435\u0434" : h < 21 ? "\u0423\u0436\u0438\u043D" : "\u041F\u0435\u0440\u0435\u043A\u0443\u0441";
+    const kcalIn = field("\u041A\u043A\u0430\u043B", "is-half").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "650" } });
+    const whatIn = field("\u0427\u0442\u043E \u0435\u043B\u0438", "is-wide").createEl("input", { type: "text", attr: { placeholder: "\u0433\u0440\u0435\u0447\u043A\u0430 \u0441 \u043A\u0443\u0440\u0438\u0446\u0435\u0439", autocomplete: "off" } });
+    const pIn = field("\u0411\u0435\u043B\u043A\u0438, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const fIn = field("\u0416\u0438\u0440\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const cIn = field("\u0423\u0433\u043B\u0435\u0432\u043E\u0434\u044B, \u0433").createEl("input", { type: "number", attr: { min: "0", inputmode: "numeric", placeholder: "\u2014" } });
+    const log2 = this.plugin.workouts.healthLog();
+    const seen = /* @__PURE__ */ new Set();
+    const recent = [];
+    for (const k of Object.keys(log2).sort().reverse()) {
+      for (const m of log2[k].meals) {
+        const id = (m.text || m.name).toLowerCase();
+        if (!m.text || seen.has(id)) continue;
+        seen.add(id);
+        recent.push(m);
+      }
+      if (recent.length >= 8) break;
+    }
+    if (recent.length) {
+      const chips = contentEl.createDiv({ cls: "fh-wo-chips" });
+      chips.createSpan({ cls: "fh-muted", text: "\u041D\u0435\u0434\u0430\u0432\u043D\u0435\u0435:" });
+      for (const m of recent.slice(0, 8)) {
+        const what = m.text.split(/\s*[·,]\s*/)[0];
+        const b = chips.createEl("button", { cls: "fh-wo-chip", text: what.length > 24 ? what.slice(0, 24) + "\u2026" : what, attr: { type: "button" } });
+        (0, import_obsidian4.setTooltip)(b, `${m.name}: ${m.text}`);
+        b.addEventListener("click", () => {
+          whatIn.value = what;
+          kcalIn.value = m.kcal ? String(m.kcal) : "";
+          const g = (re) => m.text.match(re)?.[1] ?? "";
+          pIn.value = g(/(?<![а-яё])б\s*[:\-]?\s*(\d+)/iu);
+          fIn.value = g(/(?<![а-яё])ж\s*[:\-]?\s*(\d+)/iu);
+          cIn.value = g(/(?<![а-яё])у\s*[:\-]?\s*(\d+)/iu);
+          update();
+        });
+      }
+    }
+    const preview = contentEl.createDiv({ cls: "fh-wo-preview" });
+    contentEl.createDiv({ cls: "fh-muted fh-wo-where", text: `\u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043F\u0430\u0434\u0451\u0442 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F \u043F\u043E\u0434 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB${this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435"}\xBB.` });
+    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
+    const ok = buttons.createEl("button", { cls: "mod-cta", text: "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C" });
+    buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
+    const n = (i) => Math.round(Number(i.value)) || void 0;
+    const line2 = () => whatIn.value.trim() || n(kcalIn) ? formatMeal(mealSel.value, whatIn.value.replace(/[\n:]/g, " "), n(kcalIn), n(pIn), n(fIn), n(cIn)) : null;
+    const update = () => {
+      const l = line2();
+      preview.setText(l ?? "\u041D\u0430\u043F\u0438\u0448\u0438\u0442\u0435, \u0447\u0442\u043E \u0435\u043B\u0438, \u0438\u043B\u0438 \u043A\u0430\u043B\u043E\u0440\u0438\u0438");
+      preview.toggleClass("is-empty", !l);
+      ok.disabled = !l;
+    };
+    const submit = async () => {
+      const l = line2();
+      if (!l) return;
+      ok.disabled = true;
+      try {
+        await this.plugin.workouts.addLine(todayKey(), this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", l);
+        new import_obsidian4.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
+        this.close();
+      } catch (e) {
+        console.error(e);
+        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C");
+        ok.disabled = false;
+      }
+    };
+    [whatIn, kcalIn, pIn, fIn, cIn].forEach((i) => i.addEventListener("input", update));
+    mealSel.addEventListener("change", update);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void submit();
+    });
+    ok.addEventListener("click", () => void submit());
+    update();
+    window.setTimeout(() => whatIn.focus(), 30);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+function renderDayHealth(el, p, date) {
+  if (!p.workouts.healthOn) return;
+  const h = p.workouts.healthLog()[date];
+  if (!h) return;
+  const parts = [];
+  if (h.weight !== void 0) parts.push(`\u0432\u0435\u0441 ${formatKg(h.weight)}`);
+  if (h.kcal !== void 0) parts.push(`${int(h.kcal)} \u043A\u043A\u0430\u043B`);
+  if (h.protein !== void 0) parts.push(`\u0431\u0435\u043B\u043E\u043A ${int(h.protein)} \u0433`);
+  if (h.water !== void 0) parts.push(`\u0432\u043E\u0434\u0430 ${kg1(h.water)} \u043B`);
+  if (parts.length) {
+    const line2 = el.createDiv({ cls: "fh-detail-line" });
+    (0, import_obsidian4.setIcon)(line2.createSpan({ cls: "fh-icon" }), "utensils");
+    line2.createSpan({ text: parts.join(" \xB7 ") });
+  }
+  if (h.meals.length) {
+    el.createDiv({ cls: "fh-subtitle", text: `\u041F\u0438\u0442\u0430\u043D\u0438\u0435 (${h.meals.length})` });
+    const list = el.createEl("ul", { cls: "fh-note-list fh-train-list" });
+    h.meals.forEach((m, i) => {
+      const li = list.createEl("li");
+      li.style.setProperty("--i", String(i));
+      const a = li.createEl("a", { cls: "internal-link", text: m.name });
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        void p.workouts.openDay(date, m.line);
+      });
+      if (m.text) li.createSpan({ cls: "fh-muted", text: ` ${m.text}` });
+    });
+  }
+}
+function terminalBody(p) {
+  if (!p.workouts.healthOn) return [];
+  const w = p.workouts.weight();
+  const d = p.workouts.diet();
+  const rows = [];
+  if (w) rows.push(["\u0412\u0415\u0421", `${kg1(w.current)} \u041A\u0413 (${formatDelta(w.change7).toUpperCase()} \u0417\u0410 \u041D\u0415\u0414.)`]);
+  if (w?.goal !== void 0) rows.push(["\u0414\u041E \u0426\u0415\u041B\u0418", `${kg1(Math.abs(w.toGoal))} \u041A\u0413`]);
+  const t = d.today;
+  if (t.kcal !== void 0 || d.goals.kcal) rows.push(["\u041A\u041A\u0410\u041B \u0421\u0415\u0413\u041E\u0414\u041D\u042F", `${int(t.kcal ?? 0)}${d.goals.kcal ? ` / ${int(d.goals.kcal)}` : ""}`]);
+  if (t.protein !== void 0) rows.push(["\u0411\u0415\u041B\u041E\u041A", `${int(t.protein)} \u0413`]);
+  if (t.water !== void 0 || d.goals.water) rows.push(["\u0412\u041E\u0414\u0410", `${kg1(t.water ?? 0)}${d.goals.water ? ` / ${kg1(d.goals.water)}` : ""} \u041B`]);
+  return rows;
+}
+
 // src/workout-view.ts
 var VIEW_TYPE_STATS = "folder-hub-stats";
 var KEY2 = "YYYY-MM-DD";
 var SVG_NS2 = "http://www.w3.org/2000/svg";
-var DAYS5 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var DAYS6 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var TIMES2 = ["\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A"];
-var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var BLOCKS = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 var WorkoutTracker = class {
   constructor(plugin) {
@@ -2077,7 +2965,9 @@ var WorkoutTracker = class {
     /** The campfire for ASCII players. */
     this.source = {
       name: "camp",
-      frame: (t) => campFrame(this.stats(), t),
+      smooth: true,
+      fireworks: true,
+      frame: (t, fw) => campScene(this.stats(), t, fw),
       phrase: (seed) => {
         const s = this.plugin.settings;
         return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });
@@ -2615,12 +3505,12 @@ function renderTrain(root, p, anim) {
     el.createDiv({ cls: "fh-stats-label", text: label });
     el.createDiv({ cls: "fh-muted", text: sub });
   };
-  tile("\u0441\u0435\u0440\u0438\u044F", st.streak, pluralRu(st.streak, TIMES2), `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u043F\u043E\u0434\u0440\u044F\u0434 \u0441 \u043F\u0435\u0440\u0435\u0440\u044B\u0432\u0430\u043C\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${st.rest} ${pluralRu(st.rest, DAYS5)}`, 0);
-  tile("\u0437\u0430 7 \u0434\u043D\u0435\u0439", st.week, pluralRu(st.week, DAYS5), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044E\u044E \u043D\u0435\u0434\u0435\u043B\u044E", 1);
+  tile("\u0441\u0435\u0440\u0438\u044F", st.streak, pluralRu(st.streak, TIMES2), `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \u043F\u043E\u0434\u0440\u044F\u0434 \u0441 \u043F\u0435\u0440\u0435\u0440\u044B\u0432\u0430\u043C\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${st.rest} ${pluralRu(st.rest, DAYS6)}`, 0);
+  tile("\u0437\u0430 7 \u0434\u043D\u0435\u0439", st.week, pluralRu(st.week, DAYS6), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u044E\u044E \u043D\u0435\u0434\u0435\u043B\u044E", 1);
   tile("\u0432\u0441\u0435\u0433\u043E", st.days, pluralRu(st.days, TIMES2), "\u0414\u043D\u0435\u0439 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 2);
   tile("\u043B\u0443\u0447\u0448\u0430\u044F \u0441\u0435\u0440\u0438\u044F", st.bestStreak, pluralRu(st.bestStreak, TIMES2), "\u0421\u0430\u043C\u0430\u044F \u0434\u043B\u0438\u043D\u043D\u0430\u044F \u0441\u0435\u0440\u0438\u044F", 3);
   if (st.idle > 0 && Number.isFinite(st.idle)) {
-    hero.createDiv({ cls: "fh-stats-idle", text: `\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 ${st.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${st.idle} ${pluralRu(st.idle, DAYS5)} \u043D\u0430\u0437\u0430\u0434`}` });
+    hero.createDiv({ cls: "fh-stats-idle", text: `\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u044F\u044F \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 ${st.idle === 1 ? "\u0432\u0447\u0435\u0440\u0430" : `${st.idle} ${pluralRu(st.idle, DAYS6)} \u043D\u0430\u0437\u0430\u0434`}` });
   }
   const today = root.createDiv({ cls: "fh-card fh-stats-today" });
   const th = today.createDiv({ cls: "fh-row-between" });
@@ -2681,7 +3571,7 @@ function renderTrain(root, p, anim) {
       n.createDiv({ cls: "fh-ex-num-l", text: label });
       if (tip) (0, import_obsidian5.setTooltip)(n, tip);
     };
-    num3("\u0432\u0441\u0435\u0433\u043E", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["\u0437\u0430\u0445\u043E\u0434", "\u0437\u0430\u0445\u043E\u0434\u0430", "\u0437\u0430\u0445\u043E\u0434\u043E\u0432"])} \u0437\u0430 ${x.days} ${pluralRu(x.days, DAYS5)}`);
+    num3("\u0432\u0441\u0435\u0433\u043E", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["\u0437\u0430\u0445\u043E\u0434", "\u0437\u0430\u0445\u043E\u0434\u0430", "\u0437\u0430\u0445\u043E\u0434\u043E\u0432"])} \u0437\u0430 ${x.days} ${pluralRu(x.days, DAYS6)}`);
     num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0437\u0430\u0445\u043E\u0434", formatAmount(x.bestSet, x.unit));
     num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0434\u0435\u043D\u044C", formatAmount(x.bestDay.total, x.unit), (0, import_obsidian5.moment)(x.bestDay.date, KEY2).format("D MMMM YYYY"));
     if (x.bestWeight) num3("\u043C\u0430\u043A\u0441. \u0432\u0435\u0441", `${x.bestWeight} \u043A\u0433`);
@@ -2718,8 +3608,8 @@ function renderTrain(root, p, anim) {
   let week = 0;
   for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
   const wl = w.createDiv({ cls: "fh-stats-wrow" });
-  wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS2)}` });
-  wl.createSpan({ cls: "fh-muted", text: `\u0417\u0430 \u043D\u0435\u0434\u0435\u043B\u044E ${week.toLocaleString("ru-RU")} \xB7 \u0441\u0435\u0440\u0438\u044F ${streak} ${pluralRu(streak, DAYS5)}` });
+  wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words, WORDS3)}` });
+  wl.createSpan({ cls: "fh-muted", text: `\u0417\u0430 \u043D\u0435\u0434\u0435\u043B\u044E ${week.toLocaleString("ru-RU")} \xB7 \u0441\u0435\u0440\u0438\u044F ${streak} ${pluralRu(streak, DAYS6)}` });
 }
 function renderTrainCard(card, plugin) {
   const tr = plugin.workouts;
@@ -2787,8 +3677,8 @@ function renderTraining(body, plugin) {
     ["\u0417\u0410 7 \u0414\u041D\u0415\u0419", `${st.week}/7`],
     ["\u0412\u0421\u0415\u0413\u041E", String(st.days)],
     ["\u041B\u0423\u0427\u0428\u0410\u042F \u0421\u0415\u0420\u0418\u042F", String(st.bestStreak)],
-    ["\u041F\u0420\u041E\u0421\u0422\u041E\u0419", !Number.isFinite(st.idle) ? "\u2014" : st.idle === 0 ? "\u041D\u0415\u0422" : `${st.idle} ${pluralRu(st.idle, DAYS5).toUpperCase()}`],
-    ["\u041E\u0422\u0414\u042B\u0425 \u041C\u0415\u0416\u0414\u0423", `\u0414\u041E ${st.rest} ${pluralRu(st.rest, DAYS5).toUpperCase()}`]
+    ["\u041F\u0420\u041E\u0421\u0422\u041E\u0419", !Number.isFinite(st.idle) ? "\u2014" : st.idle === 0 ? "\u041D\u0415\u0422" : `${st.idle} ${pluralRu(st.idle, DAYS6).toUpperCase()}`],
+    ["\u041E\u0422\u0414\u042B\u0425 \u041C\u0415\u0416\u0414\u0423", `\u0414\u041E ${st.rest} ${pluralRu(st.rest, DAYS6).toUpperCase()}`]
   ];
   const tbl = right.createDiv({ cls: "fh-term-inv" });
   for (const [k, v] of rows) {
@@ -2842,8 +3732,8 @@ var KEY3 = "YYYY-MM-DD";
 var SVG_NS3 = "http://www.w3.org/2000/svg";
 var RING_R = 46;
 var RING_C = 2 * Math.PI * RING_R;
-var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
-var DAYS6 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
+var WORDS4 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var DAYS7 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var NOTES = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
 var CalendarView = class extends import_obsidian6.ItemView {
   constructor(leaf, plugin) {
@@ -2993,7 +3883,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
     this.ringWrap.toggleClass("is-done", goal > 0 && added >= goal);
     this.animateNumber(this.numEl, this.shownToday, added);
     this.shownToday = added;
-    this.goalEl.setText(goal > 0 ? `\u0438\u0437 ${goal.toLocaleString()}` : pluralRu(added, WORDS3));
+    this.goalEl.setText(goal > 0 ? `\u0438\u0437 ${goal.toLocaleString()}` : pluralRu(added, WORDS4));
     const streak = computeStreak(this.plugin.wordStats, todayKey(), goal);
     this.metaEl.empty();
     if (goal > 0 && added >= goal) {
@@ -3003,12 +3893,12 @@ var CalendarView = class extends import_obsidian6.ItemView {
     } else if (goal > 0) {
       this.metaEl.createDiv({
         cls: "fh-muted",
-        text: `\u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${(goal - added).toLocaleString()} ${pluralRu(goal - added, WORDS3)}`
+        text: `\u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${(goal - added).toLocaleString()} ${pluralRu(goal - added, WORDS4)}`
       });
     }
     const st = this.metaEl.createDiv({ cls: "fh-streak" + (streak > 0 ? " is-active" : "") });
     st.createSpan({ cls: "fh-flame", text: "\u{1F525}" });
-    st.createSpan({ text: streak > 0 ? `${streak} ${pluralRu(streak, DAYS6)} \u043F\u043E\u0434\u0440\u044F\u0434` : "\u0421\u0435\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0447\u0430\u0442\u0430" });
+    st.createSpan({ text: streak > 0 ? `${streak} ${pluralRu(streak, DAYS7)} \u043F\u043E\u0434\u0440\u044F\u0434` : "\u0421\u0435\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0447\u0430\u0442\u0430" });
     if (day.removed > 0) {
       this.metaEl.createDiv({ cls: "fh-muted", text: `\u0423\u0434\u0430\u043B\u0435\u043D\u043E: ${day.removed.toLocaleString()}` });
     }
@@ -3081,7 +3971,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
         });
       });
     }
-    this.weekEl.querySelector(".fh-week-total")?.setText(`${total.toLocaleString()} ${pluralRu(total, WORDS3)}`);
+    this.weekEl.querySelector(".fh-week-total")?.setText(`${total.toLocaleString()} ${pluralRu(total, WORDS4)}`);
     const line2 = this.weekEl.querySelector(".fh-goal-line");
     if (line2) {
       line2.style.bottom = `${goal / max * 100}%`;
@@ -3092,7 +3982,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
       const bar = col.querySelector(".fh-bar");
       bar.style.height = v > 0 ? `max(4px, ${v / max * 100}%)` : "0";
       bar.toggleClass("is-done", goal > 0 && v >= goal);
-      (0, import_obsidian6.setTooltip)(col, `${(0, import_obsidian6.moment)(keys[i], KEY3).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS3)}`);
+      (0, import_obsidian6.setTooltip)(col, `${(0, import_obsidian6.moment)(keys[i], KEY3).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS4)}`);
     });
   }
   /** Top-level branches with their level and XP bar. */
@@ -3124,7 +4014,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
       row.createSpan({ cls: "fh-muted fh-branch-xp", text: `${b.info.xp.toLocaleString()} XP` });
       (0, import_obsidian6.setTooltip)(
         row,
-        `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${b.info.level}: ${b.info.xp.toLocaleString()} / ${b.info.next.toLocaleString()} XP \xB7 ${b.notes} ${pluralRu(b.notes, NOTES)} \xB7 ${b.words.toLocaleString()} ${pluralRu(b.words, WORDS3)}`
+        `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${b.info.level}: ${b.info.xp.toLocaleString()} / ${b.info.next.toLocaleString()} XP \xB7 ${b.notes} ${pluralRu(b.notes, NOTES)} \xB7 ${b.words.toLocaleString()} ${pluralRu(b.words, WORDS4)}`
       );
       row.addEventListener("click", () => {
         const index = this.plugin.findIndex(b.folder);
@@ -3192,7 +4082,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
         for (let k = 0; k < Math.min(3, created); k++) dots.createSpan();
       }
       this.applyHeat(cell, words);
-      const parts = [`${d.format("D MMMM")}: ${words.toLocaleString()} ${pluralRu(words, WORDS3)}`];
+      const parts = [`${d.format("D MMMM")}: ${words.toLocaleString()} ${pluralRu(words, WORDS4)}`];
       if (created) parts.push(`${created} ${pluralRu(created, NOTES)} \u0441\u043E\u0437\u0434\u0430\u043D\u043E`);
       const wo = workouts[key2];
       if (wo?.length) {
@@ -3250,7 +4140,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
     el.createDiv({ cls: "fh-title", text: title.charAt(0).toUpperCase() + title.slice(1) });
     const line2 = el.createDiv({ cls: "fh-detail-line" });
     (0, import_obsidian6.setIcon)(line2.createSpan({ cls: "fh-icon" }), "pencil");
-    line2.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS3)} \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E` });
+    line2.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS4)} \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E` });
     if (stat.removed) line2.createSpan({ cls: "fh-muted", text: ` \xB7 ${stat.removed.toLocaleString()} \u0443\u0434\u0430\u043B\u0435\u043D\u043E` });
     renderDayWorkouts(el, this.plugin, key2);
     renderDayHealth(el, this.plugin, key2);
@@ -3321,7 +4211,7 @@ function stripLevelFence(lines) {
 
 // src/branch-levels.ts
 var NOTES2 = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
-var WORDS4 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS5 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var LevelCard = class extends import_obsidian7.MarkdownRenderChild {
   constructor(el, levels, sourcePath) {
     super(el);
@@ -3377,7 +4267,7 @@ var LevelCard = class extends import_obsidian7.MarkdownRenderChild {
     }
     const toNext = st.info.next - st.info.xp;
     el.querySelector(".fh-level-meta").setText(
-      st.complete ? `${st.info.xp.toLocaleString()} / ${st.info.next.toLocaleString()} XP \xB7 \u0434\u043E ${st.info.level + 1}-\u0433\u043E: ${toNext.toLocaleString()} \xB7 ${st.notes} ${pluralRu(st.notes, NOTES2)} \xB7 ${st.words.toLocaleString()} ${pluralRu(st.words, WORDS4)}` : "\u041F\u043E\u0434\u0441\u0447\u0451\u0442 \u0441\u043B\u043E\u0432\u2026"
+      st.complete ? `${st.info.xp.toLocaleString()} / ${st.info.next.toLocaleString()} XP \xB7 \u0434\u043E ${st.info.level + 1}-\u0433\u043E: ${toNext.toLocaleString()} \xB7 ${st.notes} ${pluralRu(st.notes, NOTES2)} \xB7 ${st.words.toLocaleString()} ${pluralRu(st.words, WORDS5)}` : "\u041F\u043E\u0434\u0441\u0447\u0451\u0442 \u0441\u043B\u043E\u0432\u2026"
     );
     const subsEl = el.querySelector(".fh-level-subs");
     subsEl.empty();
@@ -10240,6 +11130,8 @@ var DEFAULT_SETTINGS = {
   ownerStart: "off",
   ownerMonitor: false,
   asciiScene: "auto",
+  companion: "owl",
+  phraseFx: "glitch",
   workoutsEnabled: true,
   workoutHeading: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430",
   workoutRest: 2,
@@ -10507,6 +11399,18 @@ var FolderHubSettingTab = class extends import_obsidian14.PluginSettingTab {
     new import_obsidian14.Setting(containerEl).setName("ASCII-\u0441\u0446\u0435\u043D\u043A\u0430 \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u0416\u0438\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0441 \u043F\u043E\u0434\u0431\u0430\u0434\u0440\u0438\u0432\u0430\u044E\u0449\u0435\u0439 \u0444\u0440\u0430\u0437\u043E\u0439. \xAB\u0410\u0432\u0442\u043E\xBB \u0441\u0430\u043C\u0430 \u0432\u044B\u0431\u0438\u0440\u0430\u0435\u0442 \u043F\u043E \u0442\u043E\u043C\u0443, \u043A\u0430\u043A \u0438\u0434\u0443\u0442 \u0434\u0435\u043B\u0430: \u0440\u043E\u0441\u0442\u043E\u043A \u2014 \u0434\u0435\u043D\u044C \u0435\u0449\u0451 \u043D\u0435 \u043D\u0430\u0447\u0430\u0442, \u0441\u043E\u0432\u0430 \u2014 \u043F\u0438\u0448\u0435\u0448\u044C, \u043A\u043E\u0441\u0442\u0451\u0440 \u2014 \u0441\u0435\u0440\u0438\u044F \u043E\u0442 \u0442\u0440\u0451\u0445 \u0434\u043D\u0435\u0439 \u0438 \u0446\u0435\u043B\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430. \u0415\u0451 \u0436\u0435 \u043C\u043E\u0436\u043D\u043E \u0432\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0432 \u043B\u044E\u0431\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0431\u043B\u043E\u043A\u043E\u043C ```obsorg-ascii```.").addDropdown(
       (d) => d.addOptions({ auto: "\u0410\u0432\u0442\u043E", owl: "\u0421\u043E\u0432\u0430-\u043F\u0438\u0441\u0430\u0440\u044C", plant: "\u0420\u043E\u0441\u0442\u043E\u043A", fire: "\u041A\u043E\u0441\u0442\u0451\u0440 \u0441\u0435\u0440\u0438\u0438", off: "\u041D\u0435 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C" }).setValue(s.asciiScene).onChange(async (v) => {
         s.asciiScene = v;
+        await save();
+      })
+    );
+    new import_obsidian14.Setting(containerEl).setName("\u0421\u043F\u0443\u0442\u043D\u0438\u043A \u043F\u0438\u0441\u0430\u0440\u044F").setDesc("\u041A\u0442\u043E \u0441\u0438\u0434\u0438\u0442 \u0432 \u0441\u0446\u0435\u043D\u043A\u0435 \u0432\u043C\u0435\u0441\u0442\u043E \u0441\u043E\u0432\u044B. \u0423 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u0441\u0432\u043E\u0439 \u0444\u043E\u043D: \u043D\u043E\u0447\u043D\u043E\u0439 \u043B\u0435\u0441, \u043A\u043B\u0430\u0434\u0431\u0438\u0449\u0435, \u0441\u043A\u0430\u043B\u044B, \u043A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430, \u043B\u0443\u0433 \u0443 \u0447\u0430\u0441\u0442\u043E\u043A\u043E\u043B\u0430, \u0448\u0430\u0445\u0442\u0430. \u041D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u0438\u0435 \u0438 \u0444\u0440\u0430\u0437\u044B \u0442\u043E\u0436\u0435 \u0441\u0432\u043E\u0438.").addDropdown(
+      (d) => d.addOptions(COMPANIONS).setValue(s.companion).onChange(async (v) => {
+        s.companion = v;
+        await save();
+      })
+    );
+    new import_obsidian14.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442 \u0444\u0440\u0430\u0437").setDesc("\u041A\u0430\u043A \u043F\u043E\u044F\u0432\u043B\u044F\u044E\u0442\u0441\u044F \u0444\u0440\u0430\u0437\u044B \u043F\u043E\u0434 \u0441\u0446\u0435\u043D\u043A\u0430\u043C\u0438 (\u043F\u0438\u0441\u0430\u0440\u044C \u0438 \u043A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A). \xAB\u0413\u043B\u044E\u043A\xBB \u2014 \u0442\u0435\u043A\u0441\u0442 \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0443\u0441\u043E\u0440\u043D\u044B\u0445 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0438 \u0438\u043D\u043E\u0433\u0434\u0430 \u043A\u043E\u0440\u043E\u0442\u043A\u043E \u0441\u0431\u043E\u0438\u0442. \u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0439 \u0444\u0440\u0430\u0437\u0430 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.").addDropdown(
+      (d) => d.addOptions({ glitch: "\u0413\u043B\u044E\u043A", type: "\u041F\u0435\u0447\u0430\u0442\u043D\u0430\u044F \u043C\u0430\u0448\u0438\u043D\u043A\u0430", none: "\u0421\u0440\u0430\u0437\u0443" }).setValue(s.phraseFx).onChange(async (v) => {
+        s.phraseFx = v;
         await save();
       })
     );

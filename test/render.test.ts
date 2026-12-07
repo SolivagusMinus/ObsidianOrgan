@@ -740,6 +740,9 @@ test("survivor: room frames keep their size in every pose; saved state loads bac
 // ------------------------------------------------------------- workouts
 import * as WO from "../src/workout";
 import { blockBars } from "../src/workout-view";
+import * as CAMP from "../src/camp";
+import * as COMP from "../src/companions";
+import * as AV from "../src/ascii-view";
 
 test("workouts: the user's format and the common ones", () => {
 	const e = WO.parseWorkouts("- Отжимания: Заходов 3 по 15\n- Приседания: 4х20 · 40 кг\n- Подтягивания: 10+8+6\n* Жим лёжа: 3 подхода по 8 раз @60\n1. Бёрпи: 5x10");
@@ -822,19 +825,54 @@ test("workouts: streak with rest days, idle, records", () => {
 	assert.equal(WO.workoutStats({}, "2026-12-10", 2).idle, Infinity);
 });
 
-test("workouts: campfire frames are 30×9 and follow the state", () => {
+test("workouts: the detailed campfire is 72×30 and follows the state", () => {
 	const log: WO.WorkoutLog = { "2026-12-05": [W1([10])], "2026-12-06": [W1([10])] };
+	const frames: Record<string, string> = {};
 	for (const today of ["2026-12-06", "2026-12-07", "2026-12-20"]) {
 		const st = WO.workoutStats(log, today, 2);
-		for (let t = 0; t < 8; t++) {
-			const rows = WO.campFrame(st, t).split("\n");
-			assert.equal(rows.length, 9);
-			for (const r of rows) assert.equal(r.length, 30);
+		for (let t = 0; t < 16; t += 3) {
+			const f = CAMP.campScene(st, t, t === 9 ? 2 : -1);
+			const rows = f.split("\n");
+			assert.equal(rows.length, 30);
+			for (const r of rows) assert.equal([...r].length, 72);
+			frames[today + t] = f;
 		}
 	}
-	assert.match(WO.campFrame(WO.workoutStats(log, "2026-12-06", 2), 0), /\\o\/|\/\|\\/); // jumping
-	assert.match(WO.campFrame(WO.workoutStats(log, "2026-12-20", 2), 0), /o-\|-</); // lying in the cold
+	assert.match(frames["2026-12-060"], /серия 2/);
+	assert.match(frames["2026-12-200"], /огонь погас/);
+	assert.notEqual(frames["2026-12-060"], frames["2026-12-063"]); // it moves
 	assert.equal(WO.fireLevel(WO.workoutStats(log, "2026-12-20", 2)), 0);
+});
+
+test("companions: every creature draws a 72×30 scene and fills its phrases", () => {
+	const base = { today: 250, goal: 500, streak: 4, idleDays: 0, hour: 15 };
+	const states = [base, { ...base, typing: true }, { ...base, today: 0, idleDays: 3, streak: 0 }, { ...base, today: 1200 }, { ...base, goal: 0 }, { ...base, today: 0, streak: 5, hour: 22 }];
+	for (const who of Object.keys(COMP.COMPANIONS) as COMP.Companion[]) {
+		for (const st of states) {
+			for (const fw of [-1, 3]) {
+				const rows = COMP.companionFrame(who, st, 5, fw).split("\n");
+				assert.equal(rows.length, 30, who);
+				for (const r of rows) assert.equal([...r].length, 72, who);
+			}
+			for (let seed = 0; seed < 12; seed++) {
+				const line = COMP.companionMotivation(who, st, seed);
+				assert.ok(line.length > 5, who);
+				assert.doesNotMatch(line, /undefined|NaN|\{|\}/, `${who}: ${line}`);
+			}
+		}
+	}
+});
+
+test("ascii: scramble keeps spaces and length", () => {
+	let n = 0;
+	const rnd = () => ((n = (n * 9301 + 49297) % 233280) / 233280);
+	const out = AV.scramble("ab cd", Infinity, rnd);
+	assert.equal(out.length, 5);
+	assert.equal(out[2], " ");
+	const one = AV.scramble("hello world", 1, rnd);
+	let diff = 0;
+	for (let i = 0; i < one.length; i++) if (one[i] !== "hello world"[i]) diff++;
+	assert.ok(diff <= 1);
 });
 
 test("workouts: lines for a burning fire, laziness and custom ones", () => {

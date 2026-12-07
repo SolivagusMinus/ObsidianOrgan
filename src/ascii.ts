@@ -85,9 +85,9 @@ export function sceneFrame(kind: SceneKind, st: WriteState, tick: number): strin
 export const OWL_COLS = 72;
 export const OWL_ROWS = 30;
 
-type OwlMood = "wait" | "watch" | "sleep" | "happy";
+export type OwlMood = "wait" | "watch" | "sleep" | "happy";
 
-function owlMood(st: WriteState): OwlMood {
+export function owlMood(st: WriteState): OwlMood {
 	if (st.typing) return "watch";
 	if (progressOf(st) >= 1 && st.today > 0) return "happy";
 	const night = st.hour >= 23 || st.hour < 6;

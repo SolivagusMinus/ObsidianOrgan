@@ -143,7 +143,25 @@ export class Raster {
 		});
 	}
 
-	/** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z"); px = pixel size in world units. */
+	/** Per-sample fill over a world box: `f(x, y)` gets pre-transform units and returns a value, or < 0 to keep the sample. */
+	shade(x0: number, y0: number, x1: number, y1: number, f: (x: number, y: number) => number) {
+		const [ax, ay] = this.pt(x0, y0);
+		const [bx, by] = this.pt(x1, y1);
+		const ky = this.sy / ASPECT;
+		const i0 = Math.max(0, Math.floor(Math.min(ax, bx) * this.sx));
+		const i1 = Math.min(this.w - 1, Math.ceil(Math.max(ax, bx) * this.sx));
+		const j0 = Math.max(0, Math.floor(Math.min(ay, by) * ky));
+		const j1 = Math.min(this.h - 1, Math.ceil(Math.max(ay, by) * ky));
+		for (let j = j0; j <= j1; j++) {
+			const y = ((j + 0.5) / ky - this.oy) / this.k;
+			for (let i = i0; i <= i1; i++) {
+				const v = f(((i + 0.5) / this.sx - this.ox) / this.k, y);
+				if (v >= 0) this.buf[j * this.w + i] = v;
+			}
+		}
+	}
+
+	/** Text in a 3×5 pixel font (digits, ":", ".", "%", "R", "I", "P", "Z", "~", "*", "+"); px = pixel size in world units. */
 	text(s: string, x: number, y: number, px: number, v: number) {
 		let cx = x;
 		for (const ch of s) {
@@ -198,4 +216,7 @@ const GLYPHS: Record<string, string[]> = {
 	I: ["111", "010", "010", "010", "111"],
 	P: ["110", "101", "110", "100", "100"],
 	Z: ["111", "001", "010", "100", "111"],
+	"~": ["000", "000", "011", "110", "000"],
+	"*": ["000", "101", "010", "101", "000"],
+	"+": ["000", "010", "111", "010", "000"],
 };

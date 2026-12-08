@@ -125,12 +125,16 @@ object Widgets {
         else -> null
     }
 
+    private val GLOW = Color.parseColor("#A85A30")
+
     /**
-     * An ASCII frame with the fire tinted: `box` = (col, row, cols, rows) of
-     * the fire inside this frame. With the fire out, it stays grey.
+     * An ASCII frame with the fire tinted. `mask` comes from the plugin, cell
+     * for cell: "f" = flame/embers, "g" = glow on the ground, "." = the rest.
+     * Data from older plugins has no mask, then `box` = (col, row, cols, rows)
+     * marks a rough fire area. With the fire out, it stays grey.
      */
-    fun tint(frame: String, box: IntArray?, lit: Boolean): CharSequence {
-        if (box == null) return frame
+    fun tint(frame: String, mask: String?, box: IntArray?, lit: Boolean): CharSequence {
+        if (mask == null && box == null) return frame
         val sb = SpannableStringBuilder(frame)
         var row = 0
         var col = 0
@@ -140,6 +144,7 @@ object Widgets {
             if (runStart >= 0 && end > runStart) sb.setSpan(ForegroundColorSpan(runColor), runStart, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             runStart = -1
         }
+        val useMask = mask != null && mask.length == frame.length
         for (i in frame.indices) {
             val c = frame[i]
             if (c == '\n') {
@@ -148,8 +153,15 @@ object Widgets {
                 col = 0
                 continue
             }
-            val inBox = col >= box[0] && col < box[0] + box[2] && row >= box[1] && row < box[1] + box[3]
-            val color = if (!inBox || c == ' ') null else if (lit) fireColor(c) else ASH
+            val kind = if (useMask) mask!![i]
+            else if (box != null && col >= box[0] && col < box[0] + box[2] && row >= box[1] && row < box[1] + box[3]) 'f'
+            else '.'
+            val color = when {
+                c == ' ' || kind == '.' -> null
+                !lit -> ASH
+                kind == 'f' -> fireColor(c)
+                else -> GLOW
+            }
             if (color == null) {
                 flush(i)
             } else if (runStart < 0 || color != runColor) {

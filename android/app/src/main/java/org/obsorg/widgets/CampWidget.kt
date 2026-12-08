@@ -78,6 +78,7 @@ class CampWidget : AppWidgetProvider() {
             val compactObj = camp.optJSONObject("compact")
             val useFull = compactObj == null || full >= 4.6f
             val frames = (if (useFull) camp.optJSONArray("frames") else compactObj!!.optJSONArray("frames"))
+            val masks = (if (useFull) camp.optJSONArray("masks") else compactObj!!.optJSONArray("masks"))
             val size = if (useFull) full else fit(compactObj!!.optInt("cols"), compactObj.optInt("rows"))
             var box = Widgets.box(camp.optJSONObject("fireBox"))
             if (!useFull && box != null) {
@@ -86,7 +87,8 @@ class CampWidget : AppWidgetProvider() {
             val n = frames?.length() ?: 0
             for ((i, fid) in FRAMES.withIndex()) {
                 val f = if (n > 0) frames!!.optString(i % n) else ""
-                v.setTextViewText(fid, Widgets.tint(f, box, lit))
+                val m = if (masks != null && masks.length() == n) masks.optString(i % n) else null
+                v.setTextViewText(fid, Widgets.tint(f, m, box, lit))
                 v.setTextViewTextSize(fid, TypedValue.COMPLEX_UNIT_DIP, maxOf(2f, size * 0.97f))
             }
             v.setInt(R.id.flipper, "setFlipInterval", camp.optInt("stepMs", 375))

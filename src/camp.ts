@@ -35,6 +35,16 @@ const ZOOM = 1.25;
 
 /** Campfire frame; `t` counts fine ticks, `fw` ≥ 0 adds fireworks frame `fw`. */
 export function campScene(st: WorkoutStats, t: number, fw = -1): string {
+	return campLayers(st, t, fw).text;
+}
+
+/**
+ * The scene and, cell for cell, what drew each character: "f" = flame and
+ * embers, "g" = the fire's glow on the ground, "." = anything else (and
+ * whatever was drawn over the fire later, like the trainee). The Android
+ * widget tints by it.
+ */
+export function campLayers(st: WorkoutStats, t: number, fw = -1): { text: string; mask: string } {
 	const r = new Raster(OWL_COLS, OWL_ROWS);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
 	// Zoomed in: the visible stage is about x 6..58, y 8..43.
@@ -53,11 +63,13 @@ export function campScene(st: WorkoutStats, t: number, fw = -1): string {
 	r.poly([[-1, HH + 1], [-1, 33.2], [20, 32.6], [44, 33.4], [65, 32.8], [65, HH + 1]], 0.07);
 	tent(r, level);
 	// Ground glow around the fire.
+	const g0 = r.snapshot();
 	if (level > 0) {
 		const rx = 9 + level * 1.7 + flick * 0.6;
 		r.ellipse(FX, GROUND + 0.6, rx, 2.4 + level * 0.25, 0.13 + level * 0.018);
 		r.ellipse(FX, GROUND + 0.6, rx * 0.6, 1.8 + level * 0.15, 0.2 + level * 0.02 + flick * 0.03);
 	}
+	const g1 = r.snapshot();
 	// The streak board: label spots come back for real characters.
 	const sign = board(r, 8, 27.2, 11, 5.4, 5.4);
 
@@ -65,12 +77,29 @@ export function campScene(st: WorkoutStats, t: number, fw = -1): string {
 	// Back stones, logs, the flame, front stones.
 	stones(r, s, level, true);
 	logs(r, s, level);
+	const f0 = r.snapshot();
 	if (level > 0) flame(r, s, level);
 	embers(r, s, level);
+	const f1 = r.snapshot();
 	stones(r, s, level, false);
 
 	trainee(r, st, s, level);
 	if (fw >= 0) fireworks(r, fw);
+
+	// Which cells the fire drew and nothing covered later.
+	const glow = r.changed(g0, g1);
+	const fire = r.changed(f0, f1);
+	const glowOver = r.changed(g1);
+	const fireOver = r.changed(f1);
+	const masks: string[] = [];
+	for (let row = 0; row < OWL_ROWS; row++) {
+		let m = "";
+		for (let col = 0; col < OWL_COLS; col++) {
+			const k = row * OWL_COLS + col;
+			m += fire[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
+		}
+		masks.push(m);
+	}
 
 	// Real characters on top: the streak and the best one, a record banner.
 	const rows = r.toString().split("\n");
@@ -83,11 +112,12 @@ export function campScene(st: WorkoutStats, t: number, fw = -1): string {
 		if (!line) return;
 		const c0 = Math.max(0, Math.min(OWL_COLS - text.length, col - Math.floor(text.length / 2)));
 		rows[row] = line.slice(0, c0) + text + line.slice(c0 + text.length);
+		masks[row] = masks[row].slice(0, c0) + ".".repeat(text.length) + masks[row].slice(c0 + text.length);
 	};
 	put(st.streak ? ` серия ${st.streak} ` : " огонь погас ", [sign[0], sign[1] - 1]);
 	put(` макс ${Math.max(st.bestStreak, st.streak)} `, [sign[0], sign[1] + 1.3]);
 	if (st.records.length && (fw >= 0 || Math.floor(s * 1.5) % 3 !== 2)) put(" РЕКОРД! ", [TX, 21]);
-	return rows.join("\n");
+	return { text: rows.join("\n"), mask: masks.join("\n") };
 }
 
 function sky(r: Raster, st: WorkoutStats, s: number, level: number) {

@@ -6,7 +6,7 @@
 
 import { Platform } from "obsidian";
 import type FolderHubPlugin from "./main";
-import { campScene } from "./camp";
+import { campLayers } from "./camp";
 import { WorkoutLog, WorkoutStats, fireLevel } from "./workout";
 import { summarize } from "./workout-view";
 import { StatsData, computeStreak } from "./words";
@@ -18,7 +18,7 @@ export const WIDGET_FRAMES = 8;
 export const WIDGET_STEP = 3;
 /** The small widget shows the middle of the scene: board edge, fire, trainee. */
 export const COMPACT = { col: 1, row: 10, cols: 54, rows: 19 };
-/** Where the flame, embers and smoke are (full-scene columns/rows): the widget tints them. */
+/** Rough fire area for widget apps older than 1.26.2 (newer ones use the masks). */
 export const FIRE_BOX = { col: 18, row: 0, cols: 25, rows: 30 };
 
 export interface WidgetDay {
@@ -38,7 +38,9 @@ export interface WidgetData {
 		cols: number;
 		rows: number;
 		frames: string[];
-		compact: { col: number; row: number; cols: number; rows: number; frames: string[] };
+		/** Per frame, what drew each character: "f" fire, "g" its glow, "." the rest. */
+		masks: string[];
+		compact: { col: number; row: number; cols: number; rows: number; frames: string[]; masks: string[] };
 		fireBox: { col: number; row: number; cols: number; rows: number };
 		stepMs: number;
 		streak: number;
@@ -84,8 +86,13 @@ export function buildWidgetData(inp: WidgetInput): WidgetData {
 	const { now, stats, log, words, goal } = inp;
 	const today = keyOf(now);
 	const frames: string[] = [];
-	for (let i = 0; i < WIDGET_FRAMES; i++) frames.push(campScene(stats, i * WIDGET_STEP));
-	const compact = frames.map((f) => crop(f, COMPACT.col, COMPACT.row, COMPACT.cols, COMPACT.rows));
+	const masks: string[] = [];
+	for (let i = 0; i < WIDGET_FRAMES; i++) {
+		const l = campLayers(stats, i * WIDGET_STEP);
+		frames.push(l.text);
+		masks.push(l.mask);
+	}
+	const cut = (f: string) => crop(f, COMPACT.col, COMPACT.row, COMPACT.cols, COMPACT.rows);
 	const first = frames[0].split("\n");
 	const seed = Math.floor(now.getTime() / 60000);
 	const phrases: string[] = [];
@@ -112,7 +119,8 @@ export function buildWidgetData(inp: WidgetInput): WidgetData {
 			cols: [...first[0]].length,
 			rows: first.length,
 			frames,
-			compact: { ...COMPACT, frames: compact },
+			masks,
+			compact: { ...COMPACT, frames: frames.map(cut), masks: masks.map(cut) },
 			fireBox: FIRE_BOX,
 			stepMs: WIDGET_STEP * 125,
 			streak: stats.streak,

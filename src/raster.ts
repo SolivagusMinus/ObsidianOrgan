@@ -178,6 +178,24 @@ export class Raster {
 		return Math.max(0, s.length * 4 - 1) * px;
 	}
 
+	/** A copy of the samples, to see later which cells a layer changed. */
+	snapshot(): Float32Array {
+		return this.buf.slice();
+	}
+
+	/** Per cell: did any sample differ between snapshots `a` and `b` (`b` = now when left out)? */
+	changed(a: Float32Array, b: Float32Array = this.buf): boolean[] {
+		const out: boolean[] = new Array(this.cols * this.rows).fill(false);
+		for (let j = 0; j < this.h; j++) {
+			const row = Math.floor(j / this.sy) * this.cols;
+			for (let i = 0; i < this.w; i++) {
+				const k = j * this.w + i;
+				if (a[k] !== b[k]) out[row + Math.floor(i / this.sx)] = true;
+			}
+		}
+		return out;
+	}
+
 	toString(): string {
 		const out: string[] = [];
 		const n = this.sx * this.sy;

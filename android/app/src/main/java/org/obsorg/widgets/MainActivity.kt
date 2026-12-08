@@ -168,7 +168,8 @@ class MainActivity : Activity() {
         val fb = Widgets.box(camp.optJSONObject("fireBox"))
         val box = fb?.let { intArrayOf(it[0] - compact.optInt("col"), it[1] - compact.optInt("row"), it[2], it[3]) }
         val lit = camp.optInt("fire") > 0
-        frames = (0 until arr.length()).map { Widgets.tint(arr.optString(it), box, lit) }
+        val masks = compact.optJSONArray("masks")?.takeIf { it.length() == arr.length() }
+        frames = (0 until arr.length()).map { Widgets.tint(arr.optString(it), masks?.optString(it), box, lit) }
         stepMs = camp.optLong("stepMs", 375L).coerceAtLeast(100L)
         frame = 0
         preview.text = frames[0]

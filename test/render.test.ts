@@ -1120,6 +1120,19 @@ test("widget file: camp frames, compact crop and month grid", () => {
 		for (const l of lines) assert.equal([...l].length, WX.COMPACT.cols);
 	}
 	assert.notEqual(d.camp.frames[0], d.camp.frames[1], "the fire moves");
+	// Masks line up with the frames; the flame is marked, the labels are not.
+	d.camp.masks.forEach((m, i) => {
+		const ml = m.split("\n");
+		const fl = d.camp.frames[i].split("\n");
+		assert.equal(ml.length, fl.length);
+		ml.forEach((l, r) => assert.equal(l.length, [...fl[r]].length));
+		assert.match(m, /f/);
+		assert.match(m, /g/);
+		const row = fl.findIndex((l) => l.includes("серия"));
+		const c = fl[row].indexOf("серия");
+		assert.equal(ml[row].slice(c, c + 5), ".....");
+	});
+	assert.equal(d.camp.compact.masks[0].split("\n").length, WX.COMPACT.rows);
 	assert.equal(d.camp.streak, stats.streak);
 	assert.ok(d.camp.trainedToday);
 	assert.ok(d.camp.phrases.length >= 1 && new Set(d.camp.phrases).size === d.camp.phrases.length);

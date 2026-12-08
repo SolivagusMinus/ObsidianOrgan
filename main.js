@@ -388,6 +388,22 @@ var Raster = class {
   static textWidth(s, px) {
     return Math.max(0, s.length * 4 - 1) * px;
   }
+  /** A copy of the samples, to see later which cells a layer changed. */
+  snapshot() {
+    return this.buf.slice();
+  }
+  /** Per cell: did any sample differ between snapshots `a` and `b` (`b` = now when left out)? */
+  changed(a, b = this.buf) {
+    const out = new Array(this.cols * this.rows).fill(false);
+    for (let j = 0; j < this.h; j++) {
+      const row = Math.floor(j / this.sy) * this.cols;
+      for (let i = 0; i < this.w; i++) {
+        const k = j * this.w + i;
+        if (a[k] !== b[k]) out[row + Math.floor(i / this.sx)] = true;
+      }
+    }
+    return out;
+  }
   toString() {
     const out = [];
     const n = this.sx * this.sy;
@@ -2508,6 +2524,9 @@ var FB = 37.4;
 var TX = 41.5;
 var ZOOM = 1.25;
 function campScene(st, t, fw = -1) {
+  return campLayers(st, t, fw).text;
+}
+function campLayers(st, t, fw = -1) {
   const r = new Raster(OWL_COLS, OWL_ROWS);
   r.scaleAround(OWL_COLS / STAGE2, 0, 0);
   r.scaleAround(ZOOM, 32, 39);
@@ -2522,20 +2541,37 @@ function campScene(st, t, fw = -1) {
   }
   r.poly([[-1, HH2 + 1], [-1, 33.2], [20, 32.6], [44, 33.4], [65, 32.8], [65, HH2 + 1]], 0.07);
   tent(r, level);
+  const g0 = r.snapshot();
   if (level > 0) {
     const rx = 9 + level * 1.7 + flick * 0.6;
     r.ellipse(FX, GROUND + 0.6, rx, 2.4 + level * 0.25, 0.13 + level * 0.018);
     r.ellipse(FX, GROUND + 0.6, rx * 0.6, 1.8 + level * 0.15, 0.2 + level * 0.02 + flick * 0.03);
   }
+  const g1 = r.snapshot();
   const sign = board(r, 8, 27.2, 11, 5.4, 5.4);
   smoke(r, s, level);
   stones(r, s, level, true);
   logs(r, s, level);
+  const f0 = r.snapshot();
   if (level > 0) flame(r, s, level);
   embers(r, s, level);
+  const f1 = r.snapshot();
   stones(r, s, level, false);
   trainee(r, st, s, level);
   if (fw >= 0) fireworks(r, fw);
+  const glow = r.changed(g0, g1);
+  const fire2 = r.changed(f0, f1);
+  const glowOver = r.changed(g1);
+  const fireOver = r.changed(f1);
+  const masks = [];
+  for (let row = 0; row < OWL_ROWS; row++) {
+    let m = "";
+    for (let col = 0; col < OWL_COLS; col++) {
+      const k = row * OWL_COLS + col;
+      m += fire2[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
+    }
+    masks.push(m);
+  }
   const rows = r.toString().split("\n");
   const put = (text, at) => {
     const x = 32 + (at[0] - 32) * ZOOM;
@@ -2546,11 +2582,12 @@ function campScene(st, t, fw = -1) {
     if (!line2) return;
     const c0 = Math.max(0, Math.min(OWL_COLS - text.length, col - Math.floor(text.length / 2)));
     rows[row] = line2.slice(0, c0) + text + line2.slice(c0 + text.length);
+    masks[row] = masks[row].slice(0, c0) + ".".repeat(text.length) + masks[row].slice(c0 + text.length);
   };
   put(st.streak ? ` \u0441\u0435\u0440\u0438\u044F ${st.streak} ` : " \u043E\u0433\u043E\u043D\u044C \u043F\u043E\u0433\u0430\u0441 ", [sign[0], sign[1] - 1]);
   put(` \u043C\u0430\u043A\u0441 ${Math.max(st.bestStreak, st.streak)} `, [sign[0], sign[1] + 1.3]);
   if (st.records.length && (fw >= 0 || Math.floor(s * 1.5) % 3 !== 2)) put(" \u0420\u0415\u041A\u041E\u0420\u0414! ", [TX, 21]);
-  return rows.join("\n");
+  return { text: rows.join("\n"), mask: masks.join("\n") };
 }
 function sky(r, st, s, level) {
   const n = level === 0 ? 22 : Math.max(6, 18 - level * 2);
@@ -8135,8 +8172,13 @@ function buildWidgetData(inp) {
   const { now, stats, log: log2, words, goal } = inp;
   const today = keyOf(now);
   const frames = [];
-  for (let i = 0; i < WIDGET_FRAMES; i++) frames.push(campScene(stats, i * WIDGET_STEP));
-  const compact = frames.map((f) => crop(f, COMPACT.col, COMPACT.row, COMPACT.cols, COMPACT.rows));
+  const masks = [];
+  for (let i = 0; i < WIDGET_FRAMES; i++) {
+    const l = campLayers(stats, i * WIDGET_STEP);
+    frames.push(l.text);
+    masks.push(l.mask);
+  }
+  const cut = (f) => crop(f, COMPACT.col, COMPACT.row, COMPACT.cols, COMPACT.rows);
   const first = frames[0].split("\n");
   const seed = Math.floor(now.getTime() / 6e4);
   const phrases = [];
@@ -8162,7 +8204,8 @@ function buildWidgetData(inp) {
       cols: [...first[0]].length,
       rows: first.length,
       frames,
-      compact: { ...COMPACT, frames: compact },
+      masks,
+      compact: { ...COMPACT, frames: frames.map(cut), masks: masks.map(cut) },
       fireBox: FIRE_BOX,
       stepMs: WIDGET_STEP * 125,
       streak: stats.streak,

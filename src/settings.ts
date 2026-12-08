@@ -87,6 +87,8 @@ export interface FolderHubSettings {
 	companion: Companion;
 	/** How phrases under ASCII scenes appear: decoding glitch, typewriter or at once. */
 	phraseFx: "glitch" | "type" | "none";
+	/** On Android: write widget.json for the home-screen widgets app. */
+	widgetExport: boolean;
 
 	// Workouts (from daily notes)
 	workoutsEnabled: boolean;
@@ -231,6 +233,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	asciiScene: "auto",
 	companion: "owl",
 	phraseFx: "glitch",
+	widgetExport: true,
 
 	workoutsEnabled: true,
 	workoutHeading: "Тренировка",
@@ -810,6 +813,17 @@ export class FolderHubSettingTab extends PluginSettingTab {
 						s.phraseFx = v as "glitch" | "type" | "none";
 						await save();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Виджеты на рабочем столе (Android)")
+			.setDesc("На телефоне плагин пишет небольшой файл widget.json в свою папку, а приложение «ObsOrg Виджеты» показывает из него костёр тренировок и календарь на рабочем столе. APK лежит в релизах на GitHub. На компьютере ничего не делает.")
+			.addToggle((t) =>
+				t.setValue(s.widgetExport).onChange(async (v) => {
+					s.widgetExport = v;
+					await save();
+					if (v) this.plugin.widgets.soon(500);
+				}),
 			);
 
 		new Setting(containerEl).setName("Статистика").setHeading();

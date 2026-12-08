@@ -1100,3 +1100,37 @@ test("sync: addresses", () => {
 	assert.equal(SY.pairingCode().length, 6);
 	assert.match(SY.randomId(), /^[0-9a-f]{16}$/);
 });
+
+import * as WX from "../src/widget-export";
+
+test("widget file: camp frames, compact crop and month grid", () => {
+	const W = (sets: number[]): WO.WorkoutEntry => ({ name: "Отжимания", key: "отжимания", sets, line: 0 }) as WO.WorkoutEntry;
+	const log: WO.WorkoutLog = { "2026-12-05": [W([10])], "2026-12-07": [W([12, 12])], "2026-12-08": [W([15, 15, 15])] };
+	const stats = WO.workoutStats(log, "2026-12-08", 2);
+	const words = { "2026-12-07": { added: 600, removed: 0 }, "2026-12-08": { added: 120, removed: 0 } } as never;
+	const d = WX.buildWidgetData({ now: new Date(2026, 11, 8, 10, 0), vault: "V", stats, log, words, goal: 500, phrase: (s) => `фраза ${s % 3}` });
+	assert.equal(d.v, WX.WIDGET_VERSION);
+	assert.equal(d.date, "2026-12-08");
+	assert.equal(d.camp.frames.length, WX.WIDGET_FRAMES);
+	assert.equal(d.camp.cols, 72);
+	assert.equal(d.camp.rows, 30);
+	for (const f of d.camp.compact.frames) {
+		const lines = f.split("\n");
+		assert.equal(lines.length, WX.COMPACT.rows);
+		for (const l of lines) assert.equal([...l].length, WX.COMPACT.cols);
+	}
+	assert.notEqual(d.camp.frames[0], d.camp.frames[1], "the fire moves");
+	assert.equal(d.camp.streak, stats.streak);
+	assert.ok(d.camp.trainedToday);
+	assert.ok(d.camp.phrases.length >= 1 && new Set(d.camp.phrases).size === d.camp.phrases.length);
+	assert.equal(d.words.today, 120);
+	assert.equal(d.month.year, 2026);
+	assert.equal(d.month.month, 12);
+	assert.equal(d.month.days.length, 31);
+	assert.equal(d.month.firstWeekday, 1); // 1 Dec 2026 is a Tuesday
+	assert.deepEqual(d.month.days[6], { d: 7, words: 600, goal: true, sets: 2 });
+	assert.deepEqual(d.month.days[7], { d: 8, words: 120, goal: false, sets: 3 });
+	assert.equal(d.month.days[0].sets, 0);
+	assert.equal(WX.crop("abcd\nefgh\nijkl", 1, 1, 2, 2), "fg\njk");
+	assert.equal(WX.crop("ab", 1, 0, 3, 1), "b  ");
+});

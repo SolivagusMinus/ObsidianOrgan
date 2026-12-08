@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#E6141217</color>
+    <color name="ink">#FFE9E4D8</color>
+    <color name="dim">#FF8C867A</color>
+    <color name="accent">#FFFF9A3C</color>
+    <color name="cell_words">#33FF9A3C</color>
+    <color name="cell_goal">#CCFF9A3C</color>
+    <color name="icon_bg">#FF141217</color>
+</resources>

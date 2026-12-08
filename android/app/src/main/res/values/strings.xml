@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ObsOrg Виджеты</string>
+    <string name="camp_widget">ObsOrg: тренировки</string>
+    <string name="calendar_widget">ObsOrg: календарь</string>
+    <string name="camp_desc">Костёр тренировок с ASCII-анимацией и серией</string>
+    <string name="calendar_desc">Месяц: слова, цель и тренировки по дням</string>
+</resources>

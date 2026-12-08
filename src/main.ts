@@ -19,6 +19,7 @@ import { SurvivorManager } from "./survivor-view";
 import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./workout-view";
 import { MealModal, WeightModal } from "./health-view";
 import { SyncManager, SyncView, VIEW_TYPE_SYNC } from "./sync-view";
+import { WidgetExport } from "./widget-export";
 import { combineStats } from "./sync";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
@@ -64,6 +65,7 @@ export default class FolderHubPlugin extends Plugin {
 	survivor = new SurvivorManager(this);
 	workouts = new WorkoutTracker(this);
 	sync = new SyncManager(this);
+	widgets = new WidgetExport(this);
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -120,6 +122,13 @@ export default class FolderHubPlugin extends Plugin {
 		// ---- Workouts & statistics
 		this.registerView(VIEW_TYPE_STATS, (leaf) => new StatsView(leaf, this));
 		this.addRibbonIcon("dumbbell", "ObsOrg: статистика тренировок", () => void this.activateStats());
+		// Taps on the Android widgets: obsidian://obsorg?open=workouts|calendar|day&date=YYYY-MM-DD
+		this.registerObsidianProtocolHandler("obsorg", (params) => {
+			const open = params.open ?? "";
+			if (open === "calendar") void this.activateCalendar();
+			else if (open === "day" && /^\d{4}-\d{2}-\d{2}$/.test(params.date ?? "")) void this.workouts.openDay(params.date);
+			else void this.activateStats();
+		});
 		this.addCommand({
 			id: "open-stats",
 			name: "Статистика: открыть тренировки",
@@ -334,6 +343,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.tracker.start();
 			this.workouts.start();
 			this.sync.start();
+			this.widgets.start();
 			this.updateStatusBar();
 			if (this.settings.ownerStart === "page") void this.profile.open();
 			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
@@ -504,6 +514,7 @@ export default class FolderHubPlugin extends Plugin {
 		if (!announce) return;
 		const after = this.wordStats[key]?.added ?? 0;
 		if (after === before) return;
+		this.widgets.soon();
 		this.updateStatusBar(true);
 		this.profile.scheduleRefresh();
 		const views = this.calendarViews();
@@ -546,6 +557,7 @@ export default class FolderHubPlugin extends Plugin {
 		views.forEach((v) => v.updateToday());
 		this.ascii.bump(after > before);
 		this.survivor.onWords(after - before);
+		this.widgets.soon();
 
 		const goal = this.settings.dailyGoal;
 		if (goal > 0 && before < goal && after >= goal) {

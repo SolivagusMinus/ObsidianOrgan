@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small campfire: two logs and a flame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFF9A3C"
+        android:pathData="M54,28c6,10 16,16 16,30a16,16 0,0 1,-32 0c0,-8 4,-12 7,-16c1,5 3,8 6,9c-2,-9 0,-15 3,-23z" />
+    <path android:fillColor="#FFFFD27A"
+        android:pathData="M54,46c3,5 7,8 7,14a7,7 0,0 1,-14 0c0,-5 4,-8 7,-14z" />
+    <path android:fillColor="#FF8C6A4A"
+        android:pathData="M34,72l40,10l-2,6l-40,-10z" />
+    <path android:fillColor="#FF6E523A"
+        android:pathData="M74,72l-40,10l2,6l40,-10z" />
+</vector>

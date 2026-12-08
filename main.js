@@ -8873,7 +8873,7 @@ var DAY4 = 864e5;
 var dateLike = (s) => /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d+$/.test(s);
 function maskText(text, keepLinks = false) {
   const blank = (m) => m.replace(/[^\n]/g, " ");
-  let t = text.replace(/^---\n[\s\S]*?\n---(\n|$)/, blank);
+  let t = text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, blank);
   t = t.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
   t = t.replace(/%%[\s\S]*?%%/g, blank).replace(/<!--[\s\S]*?-->/g, blank);
   if (!keepLinks) t = t.replace(/!?\[\[[^\]\n]*\]\]/g, blank).replace(/\[[^\]\n]*\]\([^)\n]*\)/g, blank);
@@ -9183,34 +9183,38 @@ var IdeasManager = class {
   changed() {
     for (const fn of this.listeners) fn();
   }
-  /** Every note with its text and links (texts cached by modification time). */
+  /** Every note with its text and links (texts cached by modification time). Unreadable files are skipped. */
   async notes() {
     const app = this.plugin.app;
     const resolved = app.metadataCache.resolvedLinks ?? {};
     const back = /* @__PURE__ */ new Map();
-    for (const [src, links] of Object.entries(resolved)) for (const t of Object.keys(links)) if (t !== src) back.set(t, (back.get(t) ?? 0) + 1);
-    const out = [];
-    const alive = /* @__PURE__ */ new Set();
-    for (const f of app.vault.getMarkdownFiles()) {
-      alive.add(f.path);
-      let c = this.cache.get(f.path);
-      if (!c || c.mtime !== f.stat.mtime) {
-        c = { mtime: f.stat.mtime, text: await app.vault.cachedRead(f) };
-        this.cache.set(f.path, c);
-      }
-      out.push({
-        path: f.path,
-        title: f.basename,
-        folder: f.parent?.path === "/" ? "" : f.parent?.path ?? "",
-        text: c.text,
-        mtime: f.stat.mtime,
-        ctime: f.stat.ctime,
-        links: new Set(Object.keys(resolved[f.path] ?? {}).filter((t) => t.endsWith(".md"))),
-        backlinks: back.get(f.path) ?? 0
-      });
+    for (const [src, links] of Object.entries(resolved)) for (const t of Object.keys(links ?? {})) if (t !== src) back.set(t, (back.get(t) ?? 0) + 1);
+    const files = app.vault.getMarkdownFiles();
+    const alive = new Set(files.map((f) => f.path));
+    const stale = files.filter((f) => this.cache.get(f.path)?.mtime !== f.stat.mtime);
+    for (let i = 0; i < stale.length; i += 50) {
+      await Promise.all(
+        stale.slice(i, i + 50).map(async (f) => {
+          try {
+            this.cache.set(f.path, { mtime: f.stat.mtime, text: await app.vault.cachedRead(f) });
+          } catch (e) {
+            console.warn("ObsOrg: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C", f.path, e);
+            this.cache.set(f.path, { mtime: f.stat.mtime, text: "" });
+          }
+        })
+      );
     }
     for (const k of [...this.cache.keys()]) if (!alive.has(k)) this.cache.delete(k);
-    return out;
+    return files.map((f) => ({
+      path: f.path,
+      title: f.basename,
+      folder: !f.parent || f.parent.path === "/" ? "" : f.parent.path,
+      text: this.cache.get(f.path)?.text ?? "",
+      mtime: f.stat.mtime,
+      ctime: f.stat.ctime,
+      links: new Set(Object.keys(resolved[f.path] ?? {}).filter((t) => t.endsWith(".md"))),
+      backlinks: back.get(f.path) ?? 0
+    }));
   }
   /** Missing notes worth writing, without the snoozed and refused ones. */
   missing(notes) {
@@ -9281,7 +9285,13 @@ var IdeasManager = class {
     const p = this.plugin;
     const today = todayKey();
     if (!p.settings.ideasDaily || this.data.asked === today) return;
-    const top = this.missing(await this.notes())[0];
+    let top;
+    try {
+      top = this.missing(await this.notes())[0];
+    } catch (e) {
+      console.error("ObsOrg: \u0432\u043E\u043F\u0440\u043E\u0441 \u0434\u043D\u044F", e);
+      return;
+    }
     if (!top) return;
     this.data.asked = today;
     await p.persist();
@@ -9344,7 +9354,18 @@ var IdeasView = class extends import_obsidian13.ItemView {
     }
     this.busy = true;
     try {
+      if (!this.rendered) {
+        this.contentEl.empty();
+        this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `\u0418\u0449\u0443 \u0438\u0434\u0435\u0438 \u0432 ${this.app.vault.getMarkdownFiles().length} \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445\u2026` });
+      }
       await this.draw();
+    } catch (e) {
+      console.error("ObsOrg: \u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A", e);
+      this.contentEl.empty();
+      const card = this.contentEl.createDiv({ cls: "fh-card fh-ideas-error" });
+      card.createDiv({ cls: "fh-title", text: "\u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A \u043D\u0435 \u0441\u043C\u043E\u0433 \u043F\u043E\u0441\u0447\u0438\u0442\u0430\u0442\u044C \u0438\u0434\u0435\u0438" });
+      card.createDiv({ cls: "fh-muted", text: String(e?.stack ?? e).slice(0, 600) });
+      card.createEl("button", { text: "\u0415\u0449\u0451 \u0440\u0430\u0437" }).addEventListener("click", () => void this.render());
     } finally {
       this.busy = false;
     }
@@ -9356,6 +9377,16 @@ var IdeasView = class extends import_obsidian13.ItemView {
   open(path) {
     const f = this.app.vault.getAbstractFileByPath(path);
     if (f instanceof import_obsidian13.TFile) void this.app.workspace.getLeaf(false).openFile(f);
+  }
+  /** Runs one section; if it fails, the rest of the view still shows (with a note about the failed part). */
+  section(root, name, fn) {
+    try {
+      fn();
+    } catch (e) {
+      console.error(`ObsOrg: \u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A, \u0440\u0430\u0437\u0434\u0435\u043B \xAB${name}\xBB`, e);
+      const card = root.createDiv({ cls: "fh-card fh-ideas-error" });
+      card.createDiv({ cls: "fh-muted", text: `\u0420\u0430\u0437\u0434\u0435\u043B \xAB${name}\xBB \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0441\u0447\u0438\u0442\u0430\u0442\u044C: ${e?.message ?? e}` });
+    }
   }
   async draw() {
     const p = this.plugin;
@@ -9369,7 +9400,6 @@ var IdeasView = class extends import_obsidian13.ItemView {
     root.toggleClass("fh-no-anim", !p.settings.animations || p.motionReduced());
     root.toggleClass("is-live", this.rendered);
     this.rendered = true;
-    const missing = ideas.missing(notes);
     const head = root.createDiv({ cls: "fh-card fh-ideas-hero" });
     const t = head.createDiv({ cls: "fh-title fh-study-title" });
     (0, import_obsidian13.setIcon)(t.createSpan({ cls: "fh-ideas-bulb" }), "lightbulb");
@@ -9377,105 +9407,116 @@ var IdeasView = class extends import_obsidian13.ItemView {
     const refresh = t.createEl("button", { cls: "clickable-icon fh-ideas-refresh", attr: { "aria-label": "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C" } });
     (0, import_obsidian13.setIcon)(refresh, "refresh-cw");
     refresh.addEventListener("click", () => void this.render());
-    if (missing.length) {
-      head.createDiv({ cls: "fh-muted", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0438, \u043D\u0430 \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0438, \u043D\u043E \u0441\u0430\u043C\u0438\u0445 \u0438\u0445 \u043D\u0435\u0442. \u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F?" });
-      for (const m of missing.slice(0, 3)) this.missingCard(head, m, name);
-    } else {
-      head.createDiv({ cls: "fh-muted", text: "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u0435\u0434\u0443\u0442 \u043D\u0430 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438." });
-    }
-    if (missing.length > 3) {
-      const card = root.createDiv({ cls: "fh-card" });
-      const det = card.createEl("details");
-      det.createEl("summary", { cls: "fh-title", text: `\u0415\u0449\u0451 \u043D\u0435\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \xB7 ${missing.length - 3}` });
-      for (const m of missing.slice(3, 80)) {
-        const row = det.createDiv({ cls: "fh-study-note" });
-        row.createSpan({ cls: "fh-study-note-name", text: m.link });
-        row.createSpan({ cls: "fh-study-note-when", text: `${m.sources.length} ${pluralRu(m.sources.length, ["\u0441\u0441\u044B\u043B\u043A\u0430", "\u0441\u0441\u044B\u043B\u043A\u0438", "\u0441\u0441\u044B\u043B\u043E\u043A"])}` });
-        const b = row.createEl("button", { cls: "fh-study-mod-go", text: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C" });
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          void ideas.create(m.link, m.sources, m.folder);
-        });
-        row.addEventListener("click", () => this.open(m.sources[0]));
-        (0, import_obsidian13.setTooltip)(row, `\u0421\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F: ${m.sources.map(name).join(", ")}`);
+    this.section(root, "\u0418\u0434\u0435\u0438 \u043D\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F", () => {
+      const missing = ideas.missing(notes);
+      if (missing.length) {
+        head.createDiv({ cls: "fh-muted", text: "\u0417\u0430\u043C\u0435\u0442\u043A\u0438, \u043D\u0430 \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u0441\u0441\u044B\u043B\u043A\u0438, \u043D\u043E \u0441\u0430\u043C\u0438\u0445 \u0438\u0445 \u043D\u0435\u0442. \u041D\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0441\u0435\u0433\u043E\u0434\u043D\u044F?" });
+        for (const m of missing.slice(0, 3)) this.missingCard(head, m, name);
+      } else {
+        head.createDiv({ cls: "fh-muted", text: "\u0412\u0441\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u0432\u0435\u0434\u0443\u0442 \u043D\u0430 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438." });
       }
-    }
-    const tps = topics(notes, notes.map((n) => n.title)).slice(0, 12);
-    if (tps.length) {
-      const card = root.createDiv({ cls: "fh-card" });
-      card.createDiv({ cls: "fh-title", text: "\u0422\u0435\u043C\u044B \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438" });
-      card.createDiv({ cls: "fh-muted", text: "\u042D\u0442\u0438 \u0442\u0435\u0440\u043C\u0438\u043D\u044B \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u0432 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u0438\u0445 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445. \u041D\u0430\u0436\u043C\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u043E \u0442\u0435\u0440\u043C\u0438\u043D\u0435." });
-      const chips = card.createDiv({ cls: "fh-ideas-chips" });
-      for (const tp of tps) {
-        const c = chips.createEl("button", { cls: "fh-ideas-chip" });
-        c.createSpan({ text: tp.term });
-        c.createSpan({ cls: "fh-ideas-chip-n", text: String(tp.notes.length) });
-        (0, import_obsidian13.setTooltip)(c, `\u0412\u0441\u0442\u0440\u0435\u0447\u0430\u0435\u0442\u0441\u044F \u0432: ${tp.notes.map(name).join(", ")}`);
-        c.addEventListener("click", () => void ideas.create(tp.term, tp.notes, ""));
+      if (missing.length > 3) {
+        const card = root.createDiv({ cls: "fh-card" });
+        const det = card.createEl("details");
+        det.createEl("summary", { cls: "fh-title", text: `\u0415\u0449\u0451 \u043D\u0435\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \xB7 ${missing.length - 3}` });
+        for (const m of missing.slice(3, 80)) {
+          const row = det.createDiv({ cls: "fh-study-note" });
+          row.createSpan({ cls: "fh-study-note-name", text: m.link });
+          row.createSpan({ cls: "fh-study-note-when", text: `${m.sources.length} ${pluralRu(m.sources.length, ["\u0441\u0441\u044B\u043B\u043A\u0430", "\u0441\u0441\u044B\u043B\u043A\u0438", "\u0441\u0441\u044B\u043B\u043E\u043A"])}` });
+          const b = row.createEl("button", { cls: "fh-study-mod-go", text: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C" });
+          b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            void ideas.create(m.link, m.sources, m.folder);
+          });
+          row.addEventListener("click", () => this.open(m.sources[0]));
+          (0, import_obsidian13.setTooltip)(row, `\u0421\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F: ${m.sources.map(name).join(", ")}`);
+        }
       }
-    }
-    const ments = unlinkedMentions(notes, 40);
-    const pairs = hiddenPairs(notes, 6);
-    if (ments.length || pairs.length) {
-      const card = root.createDiv({ cls: "fh-card" });
-      card.createDiv({ cls: "fh-title", text: "\u0421\u0432\u044F\u0437\u0430\u0442\u044C" });
-      if (ments.length) card.createDiv({ cls: "fh-muted", text: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E \u0432 \u0442\u0435\u043A\u0441\u0442\u0435 \u0431\u0435\u0437 \u0441\u0441\u044B\u043B\u043A\u0438:" });
-      for (const m of ments.slice(0, 8)) {
-        const row = card.createDiv({ cls: "fh-ideas-row" });
-        const txt = row.createDiv({ cls: "fh-ideas-row-text" });
-        txt.createSpan({ cls: "fh-ideas-strong", text: name(m.source) });
-        txt.createSpan({ text: " \u0443\u043F\u043E\u043C\u0438\u043D\u0430\u0435\u0442 " });
-        txt.createSpan({ cls: "fh-ideas-strong", text: `\xAB${m.found}\xBB` });
-        txt.createSpan({ cls: "fh-muted", text: ` \u2192 [[${m.title}]]` });
-        const b = row.createEl("button", { cls: "fh-study-mod-go", text: "\u0421\u0432\u044F\u0437\u0430\u0442\u044C" });
-        b.addEventListener("click", () => void ideas.link(m));
-        txt.addEventListener("click", () => this.open(m.source));
+    });
+    this.section(root, "\u0422\u0435\u043C\u044B \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438", () => {
+      const tps = topics(notes, notes.map((n) => n.title)).slice(0, 12);
+      if (tps.length) {
+        const card = root.createDiv({ cls: "fh-card" });
+        card.createDiv({ cls: "fh-title", text: "\u0422\u0435\u043C\u044B \u0431\u0435\u0437 \u0441\u0432\u043E\u0435\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438" });
+        card.createDiv({ cls: "fh-muted", text: "\u042D\u0442\u0438 \u0442\u0435\u0440\u043C\u0438\u043D\u044B \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u0432 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u0438\u0445 \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445. \u041D\u0430\u0436\u043C\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u043E \u0442\u0435\u0440\u043C\u0438\u043D\u0435." });
+        const chips = card.createDiv({ cls: "fh-ideas-chips" });
+        for (const tp of tps) {
+          const c = chips.createEl("button", { cls: "fh-ideas-chip" });
+          c.createSpan({ text: tp.term });
+          c.createSpan({ cls: "fh-ideas-chip-n", text: String(tp.notes.length) });
+          (0, import_obsidian13.setTooltip)(c, `\u0412\u0441\u0442\u0440\u0435\u0447\u0430\u0435\u0442\u0441\u044F \u0432: ${tp.notes.map(name).join(", ")}`);
+          c.addEventListener("click", () => void ideas.create(tp.term, tp.notes, ""));
+        }
       }
-      if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "\u041D\u0435 \u0441\u0432\u044F\u0437\u0430\u043D\u044B, \u043D\u043E \u0443 \u043D\u0438\u0445 \u043E\u0431\u0449\u0438\u0435 \u0441\u043E\u0441\u0435\u0434\u0438 \u2014 \u043C\u043E\u0436\u0435\u0442, \u043C\u0435\u0436\u0434\u0443 \u043D\u0438\u043C\u0438 \u0435\u0441\u0442\u044C \u0441\u0432\u044F\u0437\u044C?" });
-      for (const pr of pairs) {
-        const row = card.createDiv({ cls: "fh-ideas-row" });
-        const txt = row.createDiv({ cls: "fh-ideas-row-text" });
-        const a = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.a) });
-        txt.createSpan({ text: " \u0438 " });
-        const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
-        txt.createSpan({ cls: "fh-muted", text: ` \xB7 \u043E\u0431\u0449\u0438\u0435: ${pr.common.slice(0, 3).map(name).join(", ")}` });
-        a.addEventListener("click", () => this.open(pr.a));
-        b.addEventListener("click", () => this.open(pr.b));
+    });
+    this.section(root, "\u0421\u0432\u044F\u0437\u0430\u0442\u044C", () => {
+      const ments = unlinkedMentions(notes, 40);
+      const pairs = hiddenPairs(notes, 6);
+      if (ments.length || pairs.length) {
+        const card = root.createDiv({ cls: "fh-card" });
+        card.createDiv({ cls: "fh-title", text: "\u0421\u0432\u044F\u0437\u0430\u0442\u044C" });
+        if (ments.length) card.createDiv({ cls: "fh-muted", text: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E \u0432 \u0442\u0435\u043A\u0441\u0442\u0435 \u0431\u0435\u0437 \u0441\u0441\u044B\u043B\u043A\u0438:" });
+        for (const m of ments.slice(0, 8)) {
+          const row = card.createDiv({ cls: "fh-ideas-row" });
+          const txt = row.createDiv({ cls: "fh-ideas-row-text" });
+          txt.createSpan({ cls: "fh-ideas-strong", text: name(m.source) });
+          txt.createSpan({ text: " \u0443\u043F\u043E\u043C\u0438\u043D\u0430\u0435\u0442 " });
+          txt.createSpan({ cls: "fh-ideas-strong", text: `\xAB${m.found}\xBB` });
+          txt.createSpan({ cls: "fh-muted", text: ` \u2192 [[${m.title}]]` });
+          const b = row.createEl("button", { cls: "fh-study-mod-go", text: "\u0421\u0432\u044F\u0437\u0430\u0442\u044C" });
+          b.addEventListener("click", () => void ideas.link(m));
+          txt.addEventListener("click", () => this.open(m.source));
+        }
+        if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "\u041D\u0435 \u0441\u0432\u044F\u0437\u0430\u043D\u044B, \u043D\u043E \u0443 \u043D\u0438\u0445 \u043E\u0431\u0449\u0438\u0435 \u0441\u043E\u0441\u0435\u0434\u0438 \u2014 \u043C\u043E\u0436\u0435\u0442, \u043C\u0435\u0436\u0434\u0443 \u043D\u0438\u043C\u0438 \u0435\u0441\u0442\u044C \u0441\u0432\u044F\u0437\u044C?" });
+        for (const pr of pairs) {
+          const row = card.createDiv({ cls: "fh-ideas-row" });
+          const txt = row.createDiv({ cls: "fh-ideas-row-text" });
+          const a = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.a) });
+          txt.createSpan({ text: " \u0438 " });
+          const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
+          txt.createSpan({ cls: "fh-muted", text: ` \xB7 \u043E\u0431\u0449\u0438\u0435: ${pr.common.slice(0, 3).map(name).join(", ")}` });
+          a.addEventListener("click", () => this.open(pr.a));
+          b.addEventListener("click", () => this.open(pr.b));
+        }
       }
-    }
-    const thin = thinNotes(notes, 8);
-    if (thin.length) {
-      const card = root.createDiv({ cls: "fh-card" });
-      card.createDiv({ cls: "fh-title", text: "\u0414\u043E\u043F\u0438\u0441\u0430\u0442\u044C" });
-      for (const th of thin) {
-        const row = card.createDiv({ cls: "fh-study-note" });
-        (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
-        row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
-        row.createSpan({ cls: "fh-study-note-when", text: th.reason });
-        row.addEventListener("click", () => this.open(th.path));
+    });
+    this.section(root, "\u0414\u043E\u043F\u0438\u0441\u0430\u0442\u044C", () => {
+      const thin = thinNotes(notes, 8);
+      if (thin.length) {
+        const card = root.createDiv({ cls: "fh-card" });
+        card.createDiv({ cls: "fh-title", text: "\u0414\u043E\u043F\u0438\u0441\u0430\u0442\u044C" });
+        for (const th of thin) {
+          const row = card.createDiv({ cls: "fh-study-note" });
+          (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
+          row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
+          row.createSpan({ cls: "fh-study-note-when", text: th.reason });
+          row.addEventListener("click", () => this.open(th.path));
+        }
       }
-    }
-    const old = staleNotes(notes, Date.now(), 5);
-    const day = onThisDay(notes, /* @__PURE__ */ new Date());
-    if (old.length || day.length) {
-      const card = root.createDiv({ cls: "fh-card" });
-      card.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F" });
-      for (const d of day) {
-        const row = card.createDiv({ cls: "fh-study-note" });
-        (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
-        row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
-        row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0430\u043F\u0438\u0441\u0430\u043D\u0430 ${d.ago}` });
-        row.addEventListener("click", () => this.open(d.note.path));
+    });
+    this.section(root, "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F", () => {
+      const old = staleNotes(notes, Date.now(), 5);
+      const day = onThisDay(notes, /* @__PURE__ */ new Date());
+      if (old.length || day.length) {
+        const card = root.createDiv({ cls: "fh-card" });
+        card.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0440\u043D\u0443\u0442\u044C\u0441\u044F" });
+        for (const d of day) {
+          const row = card.createDiv({ cls: "fh-study-note" });
+          (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
+          row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
+          row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0430\u043F\u0438\u0441\u0430\u043D\u0430 ${d.ago}` });
+          row.addEventListener("click", () => this.open(d.note.path));
+        }
+        for (const n of old) {
+          const row = card.createDiv({ cls: "fh-study-note" });
+          (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "hourglass");
+          row.createSpan({ cls: "fh-study-note-name", text: n.title });
+          const months = Math.floor((Date.now() - n.mtime) / (30 * 864e5));
+          row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u043B\u0438 ${months} \u043C\u0435\u0441., \u0441\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F ${n.backlinks}` });
+          row.addEventListener("click", () => this.open(n.path));
+        }
       }
-      for (const n of old) {
-        const row = card.createDiv({ cls: "fh-study-note" });
-        (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "hourglass");
-        row.createSpan({ cls: "fh-study-note-name", text: n.title });
-        const months = Math.floor((Date.now() - n.mtime) / (30 * 864e5));
-        row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u043B\u0438 ${months} \u043C\u0435\u0441., \u0441\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F ${n.backlinks}` });
-        row.addEventListener("click", () => this.open(n.path));
-      }
-    }
+    });
     root.scrollTop = scroll;
   }
   missingCard(parent, m, name) {

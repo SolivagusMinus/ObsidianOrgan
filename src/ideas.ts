@@ -24,7 +24,7 @@ const dateLike = (s: string) => /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d+$/.test(s);
 /** Text with frontmatter, code, comments and [[links]] blanked out (same length, so offsets hold). */
 export function maskText(text: string, keepLinks = false): string {
 	const blank = (m: string) => m.replace(/[^\n]/g, " ");
-	let t = text.replace(/^---\n[\s\S]*?\n---(\n|$)/, blank);
+	let t = text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, blank);
 	t = t.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
 	t = t.replace(/%%[\s\S]*?%%/g, blank).replace(/<!--[\s\S]*?-->/g, blank);
 	if (!keepLinks) t = t.replace(/!?\[\[[^\]\n]*\]\]/g, blank).replace(/\[[^\]\n]*\]\([^)\n]*\)/g, blank);

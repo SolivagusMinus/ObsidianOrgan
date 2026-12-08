@@ -60,34 +60,39 @@ export class IdeasManager {
 		for (const fn of this.listeners) fn();
 	}
 
-	/** Every note with its text and links (texts cached by modification time). */
+	/** Every note with its text and links (texts cached by modification time). Unreadable files are skipped. */
 	async notes(): Promise<NoteInfo[]> {
 		const app = this.plugin.app;
 		const resolved = app.metadataCache.resolvedLinks ?? {};
 		const back = new Map<string, number>();
-		for (const [src, links] of Object.entries(resolved)) for (const t of Object.keys(links)) if (t !== src) back.set(t, (back.get(t) ?? 0) + 1);
-		const out: NoteInfo[] = [];
-		const alive = new Set<string>();
-		for (const f of app.vault.getMarkdownFiles()) {
-			alive.add(f.path);
-			let c = this.cache.get(f.path);
-			if (!c || c.mtime !== f.stat.mtime) {
-				c = { mtime: f.stat.mtime, text: await app.vault.cachedRead(f) };
-				this.cache.set(f.path, c);
-			}
-			out.push({
-				path: f.path,
-				title: f.basename,
-				folder: f.parent?.path === "/" ? "" : f.parent?.path ?? "",
-				text: c.text,
-				mtime: f.stat.mtime,
-				ctime: f.stat.ctime,
-				links: new Set(Object.keys(resolved[f.path] ?? {}).filter((t) => t.endsWith(".md"))),
-				backlinks: back.get(f.path) ?? 0,
-			});
+		for (const [src, links] of Object.entries(resolved)) for (const t of Object.keys(links ?? {})) if (t !== src) back.set(t, (back.get(t) ?? 0) + 1);
+		const files = app.vault.getMarkdownFiles();
+		const alive = new Set(files.map((f) => f.path));
+		const stale = files.filter((f) => this.cache.get(f.path)?.mtime !== f.stat.mtime);
+		// Read in batches: fast, without thousands of reads at once.
+		for (let i = 0; i < stale.length; i += 50) {
+			await Promise.all(
+				stale.slice(i, i + 50).map(async (f) => {
+					try {
+						this.cache.set(f.path, { mtime: f.stat.mtime, text: await app.vault.cachedRead(f) });
+					} catch (e) {
+						console.warn("ObsOrg: не удалось прочитать", f.path, e);
+						this.cache.set(f.path, { mtime: f.stat.mtime, text: "" });
+					}
+				}),
+			);
 		}
 		for (const k of [...this.cache.keys()]) if (!alive.has(k)) this.cache.delete(k);
-		return out;
+		return files.map((f) => ({
+			path: f.path,
+			title: f.basename,
+			folder: !f.parent || f.parent.path === "/" ? "" : f.parent.path,
+			text: this.cache.get(f.path)?.text ?? "",
+			mtime: f.stat.mtime,
+			ctime: f.stat.ctime,
+			links: new Set(Object.keys(resolved[f.path] ?? {}).filter((t) => t.endsWith(".md"))),
+			backlinks: back.get(f.path) ?? 0,
+		}));
 	}
 
 	/** Missing notes worth writing, without the snoozed and refused ones. */
@@ -165,7 +170,13 @@ export class IdeasManager {
 		const p = this.plugin;
 		const today = todayKey();
 		if (!p.settings.ideasDaily || this.data.asked === today) return;
-		const top = this.missing(await this.notes())[0];
+		let top: MissingLink | undefined;
+		try {
+			top = this.missing(await this.notes())[0];
+		} catch (e) {
+			console.error("ObsOrg: вопрос дня", e);
+			return;
+		}
 		if (!top) return;
 		this.data.asked = today;
 		await p.persist();
@@ -235,7 +246,18 @@ export class IdeasView extends ItemView {
 		}
 		this.busy = true;
 		try {
+			if (!this.rendered) {
+				this.contentEl.empty();
+				this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `Ищу идеи в ${this.app.vault.getMarkdownFiles().length} заметках…` });
+			}
 			await this.draw();
+		} catch (e) {
+			console.error("ObsOrg: Помощник", e);
+			this.contentEl.empty();
+			const card = this.contentEl.createDiv({ cls: "fh-card fh-ideas-error" });
+			card.createDiv({ cls: "fh-title", text: "Помощник не смог посчитать идеи" });
+			card.createDiv({ cls: "fh-muted", text: String((e as Error)?.stack ?? e).slice(0, 600) });
+			card.createEl("button", { text: "Ещё раз" }).addEventListener("click", () => void this.render());
 		} finally {
 			this.busy = false;
 		}
@@ -248,6 +270,17 @@ export class IdeasView extends ItemView {
 	private open(path: string) {
 		const f = this.app.vault.getAbstractFileByPath(path);
 		if (f instanceof TFile) void this.app.workspace.getLeaf(false).openFile(f);
+	}
+
+	/** Runs one section; if it fails, the rest of the view still shows (with a note about the failed part). */
+	private section(root: HTMLElement, name: string, fn: () => void) {
+		try {
+			fn();
+		} catch (e) {
+			console.error(`ObsOrg: Помощник, раздел «${name}»`, e);
+			const card = root.createDiv({ cls: "fh-card fh-ideas-error" });
+			card.createDiv({ cls: "fh-muted", text: `Раздел «${name}» не удалось посчитать: ${(e as Error)?.message ?? e}` });
+		}
 	}
 
 	private async draw() {
@@ -263,7 +296,6 @@ export class IdeasView extends ItemView {
 		root.toggleClass("is-live", this.rendered);
 		this.rendered = true;
 
-		const missing = ideas.missing(notes);
 		const head = root.createDiv({ cls: "fh-card fh-ideas-hero" });
 		const t = head.createDiv({ cls: "fh-title fh-study-title" });
 		setIcon(t.createSpan({ cls: "fh-ideas-bulb" }), "lightbulb");
@@ -273,113 +305,124 @@ export class IdeasView extends ItemView {
 		refresh.addEventListener("click", () => void this.render());
 
 		// ---- write today? (the most wanted missing notes)
-		if (missing.length) {
-			head.createDiv({ cls: "fh-muted", text: "Заметки, на которые уже есть ссылки, но самих их нет. Написать сегодня?" });
-			for (const m of missing.slice(0, 3)) this.missingCard(head, m, name);
-		} else {
-			head.createDiv({ cls: "fh-muted", text: "Все ссылки ведут на существующие заметки." });
-		}
-		if (missing.length > 3) {
-			const card = root.createDiv({ cls: "fh-card" });
-			const det = card.createEl("details");
-			det.createEl("summary", { cls: "fh-title", text: `Ещё несуществующие ссылки · ${missing.length - 3}` });
-			for (const m of missing.slice(3, 80)) {
-				const row = det.createDiv({ cls: "fh-study-note" });
-				row.createSpan({ cls: "fh-study-note-name", text: m.link });
-				row.createSpan({ cls: "fh-study-note-when", text: `${m.sources.length} ${pluralRu(m.sources.length, ["ссылка", "ссылки", "ссылок"])}` });
-				const b = row.createEl("button", { cls: "fh-study-mod-go", text: "Создать" });
-				b.addEventListener("click", (e) => {
-					e.stopPropagation();
-					void ideas.create(m.link, m.sources, m.folder);
-				});
-				row.addEventListener("click", () => this.open(m.sources[0]));
-				setTooltip(row, `Ссылаются: ${m.sources.map(name).join(", ")}`);
+		this.section(root, "Идеи на сегодня", () => {
+			const missing = ideas.missing(notes);
+			if (missing.length) {
+				head.createDiv({ cls: "fh-muted", text: "Заметки, на которые уже есть ссылки, но самих их нет. Написать сегодня?" });
+				for (const m of missing.slice(0, 3)) this.missingCard(head, m, name);
+			} else {
+				head.createDiv({ cls: "fh-muted", text: "Все ссылки ведут на существующие заметки." });
 			}
-		}
+			if (missing.length > 3) {
+				const card = root.createDiv({ cls: "fh-card" });
+				const det = card.createEl("details");
+				det.createEl("summary", { cls: "fh-title", text: `Ещё несуществующие ссылки · ${missing.length - 3}` });
+				for (const m of missing.slice(3, 80)) {
+					const row = det.createDiv({ cls: "fh-study-note" });
+					row.createSpan({ cls: "fh-study-note-name", text: m.link });
+					row.createSpan({ cls: "fh-study-note-when", text: `${m.sources.length} ${pluralRu(m.sources.length, ["ссылка", "ссылки", "ссылок"])}` });
+					const b = row.createEl("button", { cls: "fh-study-mod-go", text: "Создать" });
+					b.addEventListener("click", (e) => {
+						e.stopPropagation();
+						void ideas.create(m.link, m.sources, m.folder);
+					});
+					row.addEventListener("click", () => this.open(m.sources[0]));
+					setTooltip(row, `Ссылаются: ${m.sources.map(name).join(", ")}`);
+				}
+			}
+		});
 
 		// ---- topics without a note
-		const tps = topics(notes, notes.map((n) => n.title)).slice(0, 12);
-		if (tps.length) {
-			const card = root.createDiv({ cls: "fh-card" });
-			card.createDiv({ cls: "fh-title", text: "Темы без своей заметки" });
-			card.createDiv({ cls: "fh-muted", text: "Эти термины выделены в нескольких заметках. Нажмите, чтобы создать заметку о термине." });
-			const chips = card.createDiv({ cls: "fh-ideas-chips" });
-			for (const tp of tps) {
-				const c = chips.createEl("button", { cls: "fh-ideas-chip" });
-				c.createSpan({ text: tp.term });
-				c.createSpan({ cls: "fh-ideas-chip-n", text: String(tp.notes.length) });
-				setTooltip(c, `Встречается в: ${tp.notes.map(name).join(", ")}`);
-				c.addEventListener("click", () => void ideas.create(tp.term, tp.notes, ""));
+		this.section(root, "Темы без своей заметки", () => {
+			const tps = topics(notes, notes.map((n) => n.title)).slice(0, 12);
+			if (tps.length) {
+				const card = root.createDiv({ cls: "fh-card" });
+				card.createDiv({ cls: "fh-title", text: "Темы без своей заметки" });
+				card.createDiv({ cls: "fh-muted", text: "Эти термины выделены в нескольких заметках. Нажмите, чтобы создать заметку о термине." });
+				const chips = card.createDiv({ cls: "fh-ideas-chips" });
+				for (const tp of tps) {
+					const c = chips.createEl("button", { cls: "fh-ideas-chip" });
+					c.createSpan({ text: tp.term });
+					c.createSpan({ cls: "fh-ideas-chip-n", text: String(tp.notes.length) });
+					setTooltip(c, `Встречается в: ${tp.notes.map(name).join(", ")}`);
+					c.addEventListener("click", () => void ideas.create(tp.term, tp.notes, ""));
+				}
 			}
-		}
+		});
 
 		// ---- links to add
-		const ments = unlinkedMentions(notes, 40);
-		const pairs = hiddenPairs(notes, 6);
-		if (ments.length || pairs.length) {
-			const card = root.createDiv({ cls: "fh-card" });
-			card.createDiv({ cls: "fh-title", text: "Связать" });
-			if (ments.length) card.createDiv({ cls: "fh-muted", text: "Название другой заметки написано в тексте без ссылки:" });
-			for (const m of ments.slice(0, 8)) {
-				const row = card.createDiv({ cls: "fh-ideas-row" });
-				const txt = row.createDiv({ cls: "fh-ideas-row-text" });
-				txt.createSpan({ cls: "fh-ideas-strong", text: name(m.source) });
-				txt.createSpan({ text: " упоминает " });
-				txt.createSpan({ cls: "fh-ideas-strong", text: `«${m.found}»` });
-				txt.createSpan({ cls: "fh-muted", text: ` → [[${m.title}]]` });
-				const b = row.createEl("button", { cls: "fh-study-mod-go", text: "Связать" });
-				b.addEventListener("click", () => void ideas.link(m));
-				txt.addEventListener("click", () => this.open(m.source));
+		this.section(root, "Связать", () => {
+			const ments = unlinkedMentions(notes, 40);
+			const pairs = hiddenPairs(notes, 6);
+			if (ments.length || pairs.length) {
+				const card = root.createDiv({ cls: "fh-card" });
+				card.createDiv({ cls: "fh-title", text: "Связать" });
+				if (ments.length) card.createDiv({ cls: "fh-muted", text: "Название другой заметки написано в тексте без ссылки:" });
+				for (const m of ments.slice(0, 8)) {
+					const row = card.createDiv({ cls: "fh-ideas-row" });
+					const txt = row.createDiv({ cls: "fh-ideas-row-text" });
+					txt.createSpan({ cls: "fh-ideas-strong", text: name(m.source) });
+					txt.createSpan({ text: " упоминает " });
+					txt.createSpan({ cls: "fh-ideas-strong", text: `«${m.found}»` });
+					txt.createSpan({ cls: "fh-muted", text: ` → [[${m.title}]]` });
+					const b = row.createEl("button", { cls: "fh-study-mod-go", text: "Связать" });
+					b.addEventListener("click", () => void ideas.link(m));
+					txt.addEventListener("click", () => this.open(m.source));
+				}
+				if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "Не связаны, но у них общие соседи — может, между ними есть связь?" });
+				for (const pr of pairs) {
+					const row = card.createDiv({ cls: "fh-ideas-row" });
+					const txt = row.createDiv({ cls: "fh-ideas-row-text" });
+					const a = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.a) });
+					txt.createSpan({ text: " и " });
+					const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
+					txt.createSpan({ cls: "fh-muted", text: ` · общие: ${pr.common.slice(0, 3).map(name).join(", ")}` });
+					a.addEventListener("click", () => this.open(pr.a));
+					b.addEventListener("click", () => this.open(pr.b));
+				}
 			}
-			if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "Не связаны, но у них общие соседи — может, между ними есть связь?" });
-			for (const pr of pairs) {
-				const row = card.createDiv({ cls: "fh-ideas-row" });
-				const txt = row.createDiv({ cls: "fh-ideas-row-text" });
-				const a = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.a) });
-				txt.createSpan({ text: " и " });
-				const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
-				txt.createSpan({ cls: "fh-muted", text: ` · общие: ${pr.common.slice(0, 3).map(name).join(", ")}` });
-				a.addEventListener("click", () => this.open(pr.a));
-				b.addEventListener("click", () => this.open(pr.b));
-			}
-		}
+		});
 
 		// ---- finish
-		const thin = thinNotes(notes, 8);
-		if (thin.length) {
-			const card = root.createDiv({ cls: "fh-card" });
-			card.createDiv({ cls: "fh-title", text: "Дописать" });
-			for (const th of thin) {
-				const row = card.createDiv({ cls: "fh-study-note" });
-				setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
-				row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
-				row.createSpan({ cls: "fh-study-note-when", text: th.reason });
-				row.addEventListener("click", () => this.open(th.path));
+		this.section(root, "Дописать", () => {
+			const thin = thinNotes(notes, 8);
+			if (thin.length) {
+				const card = root.createDiv({ cls: "fh-card" });
+				card.createDiv({ cls: "fh-title", text: "Дописать" });
+				for (const th of thin) {
+					const row = card.createDiv({ cls: "fh-study-note" });
+					setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
+					row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
+					row.createSpan({ cls: "fh-study-note-when", text: th.reason });
+					row.addEventListener("click", () => this.open(th.path));
+				}
 			}
-		}
+		});
 
 		// ---- come back to
-		const old = staleNotes(notes, Date.now(), 5);
-		const day = onThisDay(notes, new Date());
-		if (old.length || day.length) {
-			const card = root.createDiv({ cls: "fh-card" });
-			card.createDiv({ cls: "fh-title", text: "Вернуться" });
-			for (const d of day) {
-				const row = card.createDiv({ cls: "fh-study-note" });
-				setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
-				row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
-				row.createSpan({ cls: "fh-study-note-when", text: `написана ${d.ago}` });
-				row.addEventListener("click", () => this.open(d.note.path));
+		this.section(root, "Вернуться", () => {
+			const old = staleNotes(notes, Date.now(), 5);
+			const day = onThisDay(notes, new Date());
+			if (old.length || day.length) {
+				const card = root.createDiv({ cls: "fh-card" });
+				card.createDiv({ cls: "fh-title", text: "Вернуться" });
+				for (const d of day) {
+					const row = card.createDiv({ cls: "fh-study-note" });
+					setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
+					row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
+					row.createSpan({ cls: "fh-study-note-when", text: `написана ${d.ago}` });
+					row.addEventListener("click", () => this.open(d.note.path));
+				}
+				for (const n of old) {
+					const row = card.createDiv({ cls: "fh-study-note" });
+					setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "hourglass");
+					row.createSpan({ cls: "fh-study-note-name", text: n.title });
+					const months = Math.floor((Date.now() - n.mtime) / (30 * 86400000));
+					row.createSpan({ cls: "fh-study-note-when", text: `не открывали ${months} мес., ссылаются ${n.backlinks}` });
+					row.addEventListener("click", () => this.open(n.path));
+				}
 			}
-			for (const n of old) {
-				const row = card.createDiv({ cls: "fh-study-note" });
-				setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "hourglass");
-				row.createSpan({ cls: "fh-study-note-name", text: n.title });
-				const months = Math.floor((Date.now() - n.mtime) / (30 * 86400000));
-				row.createSpan({ cls: "fh-study-note-when", text: `не открывали ${months} мес., ссылаются ${n.backlinks}` });
-				row.addEventListener("click", () => this.open(n.path));
-			}
-		}
+		});
 		root.scrollTop = scroll;
 	}
 

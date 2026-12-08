@@ -228,10 +228,17 @@ export class IdeasView extends ItemView {
 	}
 
 	async onOpen() {
+		this.contentEl.empty();
 		this.contentEl.addClass("fh-cal");
 		this.contentEl.addClass("fh-ideas");
-		this.unsub = this.plugin.ideas.onChange(() => void this.render());
-		await this.render();
+		this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `Помощник ObsOrg ${this.plugin.manifest?.version ?? ""}: ищу идеи…` });
+		try {
+			this.unsub = this.plugin.ideas.onChange(() => void this.render());
+			await this.render();
+		} catch (e) {
+			console.error("ObsOrg: Помощник", e);
+			new Notice(`ObsOrg: Помощник не открылся — ${(e as Error)?.message ?? e}`, 15000);
+		}
 	}
 
 	async onClose() {
@@ -248,7 +255,7 @@ export class IdeasView extends ItemView {
 		try {
 			if (!this.rendered) {
 				this.contentEl.empty();
-				this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `Ищу идеи в ${this.app.vault.getMarkdownFiles().length} заметках…` });
+				this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `Помощник ObsOrg ${this.plugin.manifest?.version ?? ""}: ищу идеи в ${this.app.vault.getMarkdownFiles().length} заметках…` });
 			}
 			await this.draw();
 		} catch (e) {

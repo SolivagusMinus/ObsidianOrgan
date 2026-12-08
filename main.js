@@ -9338,10 +9338,17 @@ var IdeasView = class extends import_obsidian13.ItemView {
     return "lightbulb";
   }
   async onOpen() {
+    this.contentEl.empty();
     this.contentEl.addClass("fh-cal");
     this.contentEl.addClass("fh-ideas");
-    this.unsub = this.plugin.ideas.onChange(() => void this.render());
-    await this.render();
+    this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `\u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A ObsOrg ${this.plugin.manifest?.version ?? ""}: \u0438\u0449\u0443 \u0438\u0434\u0435\u0438\u2026` });
+    try {
+      this.unsub = this.plugin.ideas.onChange(() => void this.render());
+      await this.render();
+    } catch (e) {
+      console.error("ObsOrg: \u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A", e);
+      new import_obsidian13.Notice(`ObsOrg: \u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A \u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u043B\u0441\u044F \u2014 ${e?.message ?? e}`, 15e3);
+    }
   }
   async onClose() {
     this.unsub?.();
@@ -9356,7 +9363,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
     try {
       if (!this.rendered) {
         this.contentEl.empty();
-        this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `\u0418\u0449\u0443 \u0438\u0434\u0435\u0438 \u0432 ${this.app.vault.getMarkdownFiles().length} \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445\u2026` });
+        this.contentEl.createDiv({ cls: "fh-card fh-muted", text: `\u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A ObsOrg ${this.plugin.manifest?.version ?? ""}: \u0438\u0449\u0443 \u0438\u0434\u0435\u0438 \u0432 ${this.app.vault.getMarkdownFiles().length} \u0437\u0430\u043C\u0435\u0442\u043A\u0430\u0445\u2026` });
       }
       await this.draw();
     } catch (e) {

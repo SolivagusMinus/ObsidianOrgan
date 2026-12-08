@@ -74,7 +74,9 @@ class CalendarWidget : AppWidgetProvider() {
             val count = days?.length() ?: 0
             val (wDp, hDp) = Widgets.size(ctx, mgr, id, 250, 180)
 
-            v.setTextViewText(R.id.cal_title, "${MONTHS.getOrElse(mon - 1) { "" }} $year")
+            val name = MONTHS.getOrElse(mon - 1) { "" }
+            // Narrow widget: "Дек" instead of a truncated "Дека…".
+            v.setTextViewText(R.id.cal_title, if (wDp < 200) name.take(3) else "$name $year")
             v.setOnClickPendingIntent(R.id.cal_title, Widgets.openIntent(ctx, 2000 + id, vault, "calendar"))
             val words = json.optJSONObject("words")
             val camp = json.optJSONObject("camp")

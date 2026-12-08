@@ -46,7 +46,7 @@ object Store {
 
     fun load(ctx: Context): Loaded {
         val cache = File(ctx.filesDir, FILE)
-        var error: String? = null
+        var error: String?
         val tree = tree(ctx)
         if (tree == null) {
             error = "Выберите папку хранилища в приложении ObsOrg Виджеты"

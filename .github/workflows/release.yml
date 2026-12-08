@@ -1,6 +1,7 @@
 # Builds the plugin and publishes a GitHub release whenever the version in
 # manifest.json changes on the repository's default branch (whatever it is named). BRAT (and Obsidian itself)
 # install plugins from these releases: main.js, manifest.json, styles.css.
+# obsorg-widgets.apk is the Android home-screen widgets app from android/.
 name: Release
 
 on:
@@ -51,13 +52,31 @@ jobs:
           npm run build
           npm test
 
+      # The Android widgets app (android/) goes into every release as obsorg-widgets.apk.
+      - uses: actions/setup-java@v4
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.exists.outputs.skip != 'true'
+        with:
+          gradle-version: "8.9"
+
+      - name: Build widgets APK
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk obsorg-widgets.apk
+
       - name: Publish release
         if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${{ steps.version.outputs.version }}"
-          gh release create "$v" main.js manifest.json styles.css \
+          gh release create "$v" main.js manifest.json styles.css obsorg-widgets.apk \
             --target "$GITHUB_SHA" \
             --title "ObsOrg $v" \
-            --notes "Установка через BRAT: Add beta plugin → ${{ github.repository }}"
+            --notes "Установка через BRAT: Add beta plugin → ${{ github.repository }}. Виджеты для Android: obsorg-widgets.apk (см. README)."

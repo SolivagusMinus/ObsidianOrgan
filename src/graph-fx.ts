@@ -457,6 +457,8 @@ export class GraphFx {
 	private puff: HTMLCanvasElement | null = null;
 	/** Smoothed label anchors (graph units) and first appearance, per module. */
 	private nebula = new Map<string, { x: number; y: number; born: number; last: number }>();
+	/** Module labels wait for the end of the frame, so rays never cross them. */
+	private pendingLabels: (() => void)[] = [];
 
 	private puffSprite(): HTMLCanvasElement {
 		if (this.puff) return this.puff;
@@ -482,6 +484,15 @@ export class GraphFx {
 	 * exactly, frame by frame (no barrier chasing them, nothing holding them).
 	 * A parent module is a wide faint haze, its sub-modules denser cores.
 	 */
+	private flushLabels(ctx: CanvasRenderingContext2D) {
+		if (!this.pendingLabels.length) return;
+		ctx.save();
+		ctx.globalCompositeOperation = "source-over";
+		for (const draw of this.pendingLabels) draw();
+		ctx.restore();
+		this.pendingLabels = [];
+	}
+
 	private drawNebula(
 		ctx: CanvasRenderingContext2D,
 		layer: Layer,
@@ -510,6 +521,7 @@ export class GraphFx {
 		const hasKids = new Set(mods.entries.map((e) => e.parent).filter((x): x is string => !!x));
 		const labels: { x: number; y: number; w: number; h: number }[] = [];
 		const alive = new Set<string>();
+		const dark = document.body.classList.contains("theme-dark");
 		ctx.save();
 		ctx.imageSmoothingEnabled = true;
 		mods.entries.forEach((e, idx) => {
@@ -559,39 +571,50 @@ export class GraphFx {
 			}
 			const fade = s.animations ? smooth((now - st.born) / 900) : 1;
 			const breathe = animate ? 0.93 + 0.07 * Math.sin(t * 0.45 + idx * 1.7) : 1;
-			ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6);
+			// Light, not paint: "screen" only brightens, so links and notes inside stay visible
+			// (painting over them made a small module look like a dark hole). Light themes tint instead.
+			ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+			ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6) * (dark ? 1.5 : 1);
 			ctx.drawImage(fog, 0, 0, fw, fh, 0, 0, fw / F, fh / F);
+			ctx.globalCompositeOperation = "source-over";
 
 			if (s.moduleLabels && fade > 0.05) {
-				const label = `${e.def.name} · ${e.nodes.length}`;
-				ctx.globalAlpha = fade;
-				ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
-				const tw = ctx.measureText(label).width;
-				const lx = Math.min(Math.max(st.x * S + ox - tw / 2, 4), w - tw - 4);
-				let ly = Math.max(st.y * S + oy - rS * 0.55, 16);
-				if (ly > h + 20 || st.x * S + ox < -200 || st.x * S + ox > w + 200) return;
-				const hit = (y: number) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
-				for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
-				labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
-				// Pill with a dot in the module's colour.
-				ctx.fillStyle = "rgba(0,0,0,0.45)";
-				const px = lx - 14;
-				const pw = tw + 22;
-				ctx.beginPath();
-				const rr = 9;
-				ctx.moveTo(px + rr, ly - 13);
-				ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
-				ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
-				ctx.arcTo(px, ly + 5, px, ly - 13, rr);
-				ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
-				ctx.closePath();
-				ctx.fill();
-				ctx.fillStyle = e.colorFn(1);
-				ctx.beginPath();
-				ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
-				ctx.fill();
-				ctx.fillStyle = e.colorFn(0.95);
-				ctx.fillText(label, lx, ly);
+				const colorFn = e.colorFn;
+				const name = e.def.name;
+				const size = e.nodes.length;
+				const px0 = st.x * S + ox;
+				const py0 = st.y * S + oy;
+				this.pendingLabels.push(() => {
+					const label = `${name} · ${size}`;
+					ctx.globalAlpha = fade;
+					ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
+					const tw = ctx.measureText(label).width;
+					const lx = Math.min(Math.max(px0 - tw / 2, 4), w - tw - 4);
+					let ly = Math.max(py0 - rS * 0.55, 16);
+					if (ly > h + 20 || px0 < -200 || px0 > w + 200) return;
+					const hit = (y: number) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
+					for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
+					labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
+					// Pill with a dot in the module's colour.
+					ctx.fillStyle = "rgba(0,0,0,0.45)";
+					const px = lx - 14;
+					const pw = tw + 22;
+					ctx.beginPath();
+					const rr = 9;
+					ctx.moveTo(px + rr, ly - 13);
+					ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
+					ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
+					ctx.arcTo(px, ly + 5, px, ly - 13, rr);
+					ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
+					ctx.closePath();
+					ctx.fill();
+					ctx.fillStyle = colorFn(1);
+					ctx.beginPath();
+					ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
+					ctx.fill();
+					ctx.fillStyle = colorFn(0.95);
+					ctx.fillText(label, lx, ly);
+				});
 			}
 		});
 		ctx.restore();
@@ -939,7 +962,10 @@ export class GraphFx {
 				}
 			});
 		}
-		if (!fxOn) return;
+		if (!fxOn) {
+			this.flushLabels(ctx);
+			return;
+		}
 
 		// ---- link flow: moving dashes (one batched path)
 		if (s.linkFlow !== "off") {
@@ -1052,6 +1078,8 @@ export class GraphFx {
 			}
 		}
 		ctx.globalCompositeOperation = "source-over";
+
+		this.flushLabels(ctx);
 
 		// ---- FPS meter
 		if (s.fxShowFps) {

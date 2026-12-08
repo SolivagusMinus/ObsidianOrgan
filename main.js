@@ -1697,6 +1697,9 @@ var AsciiPlayer = class {
     this.seed = NaN;
     this.clickSeed = 0;
     this.lastFrame = "";
+    /** Columns of the last frame: refit the font when they change. */
+    this.cols = 0;
+    this.fitObs = null;
     this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
     this.pre = this.el.createEl("pre", { cls: "fh-ascii-scene", attr: { "aria-hidden": "true" } });
     const line2 = this.el.createDiv({ cls: "fh-ascii-line" });
@@ -1708,6 +1711,11 @@ var AsciiPlayer = class {
       this.clickSeed++;
       this.step(false);
     });
+    if (typeof ResizeObserver !== "undefined") {
+      this.fitObs = new ResizeObserver(() => this.fit());
+      this.fitObs.observe(this.el);
+    }
+    void document.fonts?.ready.then(() => this.fit());
     const memo = options.key ? scenes.memo.get(options.key) : void 0;
     if (memo) Object.assign(this, memo);
     scenes.players.add(this);
@@ -1715,6 +1723,22 @@ var AsciiPlayer = class {
   }
   get alive() {
     return this.el.isConnected;
+  }
+  dispose() {
+    this.fitObs?.disconnect();
+    this.fitObs = null;
+  }
+  /** Makes the widest line fit the player's width (the CSS size is only a first guess). */
+  fit() {
+    const pre = this.pre;
+    const avail = this.el.clientWidth;
+    if (!avail || !this.el.isConnected) return;
+    pre.style.fontSize = "";
+    const need = pre.scrollWidth;
+    if (need > avail + 0.5) {
+      const fs = parseFloat(getComputedStyle(pre).fontSize) || 9;
+      pre.style.fontSize = `${Math.max(3, Math.floor(fs * avail / need * 0.98 * 100) / 100)}px`;
+    }
   }
   /** The scene this player shows right now. */
   kind(st) {
@@ -1764,6 +1788,12 @@ var AsciiPlayer = class {
     if (frame !== this.lastFrame) {
       this.pre.textContent = frame;
       this.lastFrame = frame;
+      const nl = frame.indexOf("\n");
+      const cols = nl < 0 ? frame.length : nl;
+      if (cols !== this.cols) {
+        this.cols = cols;
+        this.fit();
+      }
     }
     const inScene = kind === "owl" || !!src?.fireworks;
     this.el.dataset.scene = fireworks2 && !inScene ? "fireworks" : src ? src.name : kind;
@@ -1877,7 +1907,11 @@ var AsciiScenes = class {
     this.players.forEach((pl) => pl.step(false));
   }
   prune() {
-    for (const pl of this.players) if (!pl.alive) this.players.delete(pl);
+    for (const pl of this.players) {
+      if (pl.alive) continue;
+      pl.dispose();
+      this.players.delete(pl);
+    }
   }
   frame() {
     this.prune();
@@ -10138,6 +10172,8 @@ var GraphFx = class {
     this.puff = null;
     /** Smoothed label anchors (graph units) and first appearance, per module. */
     this.nebula = /* @__PURE__ */ new Map();
+    /** Module labels wait for the end of the frame, so rays never cross them. */
+    this.pendingLabels = [];
   }
   get app() {
     return this.plugin.app;
@@ -10378,6 +10414,14 @@ var GraphFx = class {
    * exactly, frame by frame (no barrier chasing them, nothing holding them).
    * A parent module is a wide faint haze, its sub-modules denser cores.
    */
+  flushLabels(ctx) {
+    if (!this.pendingLabels.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    for (const draw of this.pendingLabels) draw();
+    ctx.restore();
+    this.pendingLabels = [];
+  }
   drawNebula(ctx, layer, mods, v) {
     const s = this.plugin.settings;
     const { S, ox, oy, w, h, t, now } = v;
@@ -10401,6 +10445,7 @@ var GraphFx = class {
     const hasKids = new Set(mods.entries.map((e) => e.parent).filter((x) => !!x));
     const labels = [];
     const alive = /* @__PURE__ */ new Set();
+    const dark = document.body.classList.contains("theme-dark");
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     mods.entries.forEach((e, idx) => {
@@ -10446,37 +10491,46 @@ var GraphFx = class {
       }
       const fade = s.animations ? smooth((now - st.born) / 900) : 1;
       const breathe = animate ? 0.93 + 0.07 * Math.sin(t * 0.45 + idx * 1.7) : 1;
-      ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6);
+      ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+      ctx.globalAlpha = fade * breathe * (parent ? 0.2 : e.depth ? 0.3 : 0.26) * (s.moduleFill ? 1 : 0.6) * (dark ? 1.5 : 1);
       ctx.drawImage(fog, 0, 0, fw, fh, 0, 0, fw / F, fh / F);
+      ctx.globalCompositeOperation = "source-over";
       if (s.moduleLabels && fade > 0.05) {
-        const label = `${e.def.name} \xB7 ${e.nodes.length}`;
-        ctx.globalAlpha = fade;
-        ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
-        const tw = ctx.measureText(label).width;
-        const lx = Math.min(Math.max(st.x * S + ox - tw / 2, 4), w - tw - 4);
-        let ly = Math.max(st.y * S + oy - rS * 0.55, 16);
-        if (ly > h + 20 || st.x * S + ox < -200 || st.x * S + ox > w + 200) return;
-        const hit = (y) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
-        for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
-        labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
-        ctx.fillStyle = "rgba(0,0,0,0.45)";
-        const px = lx - 14;
-        const pw = tw + 22;
-        ctx.beginPath();
-        const rr = 9;
-        ctx.moveTo(px + rr, ly - 13);
-        ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
-        ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
-        ctx.arcTo(px, ly + 5, px, ly - 13, rr);
-        ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = e.colorFn(1);
-        ctx.beginPath();
-        ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = e.colorFn(0.95);
-        ctx.fillText(label, lx, ly);
+        const colorFn = e.colorFn;
+        const name = e.def.name;
+        const size = e.nodes.length;
+        const px0 = st.x * S + ox;
+        const py0 = st.y * S + oy;
+        this.pendingLabels.push(() => {
+          const label = `${name} \xB7 ${size}`;
+          ctx.globalAlpha = fade;
+          ctx.font = `600 ${parent ? 12.5 : 11}px var(--font-interface, sans-serif)`;
+          const tw = ctx.measureText(label).width;
+          const lx = Math.min(Math.max(px0 - tw / 2, 4), w - tw - 4);
+          let ly = Math.max(py0 - rS * 0.55, 16);
+          if (ly > h + 20 || px0 < -200 || px0 > w + 200) return;
+          const hit = (y) => labels.some((b) => lx - 6 < b.x + b.w && lx + tw + 6 > b.x && y - 13 < b.y + b.h && y + 5 > b.y);
+          for (let k = 0; k < 8 && hit(ly); k++) ly += 18;
+          labels.push({ x: lx - 6, y: ly - 13, w: tw + 12, h: 18 });
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          const px = lx - 14;
+          const pw = tw + 22;
+          ctx.beginPath();
+          const rr = 9;
+          ctx.moveTo(px + rr, ly - 13);
+          ctx.arcTo(px + pw, ly - 13, px + pw, ly + 5, rr);
+          ctx.arcTo(px + pw, ly + 5, px, ly + 5, rr);
+          ctx.arcTo(px, ly + 5, px, ly - 13, rr);
+          ctx.arcTo(px, ly - 13, px + pw, ly - 13, rr);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = colorFn(1);
+          ctx.beginPath();
+          ctx.arc(lx - 6, ly - 4, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = colorFn(0.95);
+          ctx.fillText(label, lx, ly);
+        });
       }
     });
     ctx.restore();
@@ -10761,7 +10815,10 @@ var GraphFx = class {
         }
       });
     }
-    if (!fxOn) return;
+    if (!fxOn) {
+      this.flushLabels(ctx);
+      return;
+    }
     if (s.linkFlow !== "off") {
       const source = s.linkFlow === "hubs" ? lists.hubLinks : r.links ?? [];
       const limit = MAX_FLOW[q];
@@ -10862,6 +10919,7 @@ var GraphFx = class {
       }
     }
     ctx.globalCompositeOperation = "source-over";
+    this.flushLabels(ctx);
     if (s.fxShowFps) {
       const fps = Math.round(this.fpsEma);
       const label = `${fps} FPS \xB7 ${["\u043D\u0438\u0437\u043A\u043E\u0435", "\u0441\u0440\u0435\u0434\u043D\u0435\u0435", "\u0432\u044B\u0441\u043E\u043A\u043E\u0435"][q]}`;

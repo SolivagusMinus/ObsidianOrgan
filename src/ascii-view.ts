@@ -124,6 +124,9 @@ export class AsciiPlayer {
 	private seed = NaN;
 	private clickSeed = 0;
 	private lastFrame = "";
+	/** Columns of the last frame: refit the font when they change. */
+	private cols = 0;
+	private fitObs: ResizeObserver | null = null;
 
 	constructor(parent: HTMLElement, private scenes: AsciiScenes, private options: PlayerOptions = {}) {
 		this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
@@ -138,6 +141,13 @@ export class AsciiPlayer {
 			this.clickSeed++;
 			this.step(false);
 		});
+		// Phones use other monospace fonts (wider letters): shrink to fit whatever the card is.
+		if (typeof ResizeObserver !== "undefined") {
+			this.fitObs = new ResizeObserver(() => this.fit());
+			this.fitObs.observe(this.el);
+		}
+		// A web font arriving later changes the letter width: fit once more.
+		void document.fonts?.ready.then(() => this.fit());
 		const memo = options.key ? scenes.memo.get(options.key) : undefined;
 		if (memo) Object.assign(this, memo);
 		scenes.players.add(this);
@@ -146,6 +156,24 @@ export class AsciiPlayer {
 
 	get alive(): boolean {
 		return this.el.isConnected;
+	}
+
+	dispose() {
+		this.fitObs?.disconnect();
+		this.fitObs = null;
+	}
+
+	/** Makes the widest line fit the player's width (the CSS size is only a first guess). */
+	private fit() {
+		const pre = this.pre;
+		const avail = this.el.clientWidth;
+		if (!avail || !this.el.isConnected) return;
+		pre.style.fontSize = "";
+		const need = pre.scrollWidth;
+		if (need > avail + 0.5) {
+			const fs = parseFloat(getComputedStyle(pre).fontSize) || 9;
+			pre.style.fontSize = `${Math.max(3, Math.floor(((fs * avail) / need) * 0.98 * 100) / 100)}px`;
+		}
 	}
 
 	/** The scene this player shows right now. */
@@ -201,6 +229,12 @@ export class AsciiPlayer {
 		if (frame !== this.lastFrame) {
 			this.pre.textContent = frame;
 			this.lastFrame = frame;
+			const nl = frame.indexOf("\n");
+			const cols = nl < 0 ? frame.length : nl;
+			if (cols !== this.cols) {
+				this.cols = cols;
+				this.fit();
+			}
 		}
 		const inScene = kind === "owl" || !!src?.fireworks;
 		this.el.dataset.scene = fireworks && !inScene ? "fireworks" : src ? src.name : kind!;
@@ -331,7 +365,11 @@ export class AsciiScenes {
 	}
 
 	private prune() {
-		for (const pl of this.players) if (!pl.alive) this.players.delete(pl);
+		for (const pl of this.players) {
+			if (pl.alive) continue;
+			pl.dispose();
+			this.players.delete(pl);
+		}
 	}
 
 	private frame() {

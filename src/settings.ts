@@ -90,6 +90,15 @@ export interface FolderHubSettings {
 	/** On Android: write widget.json for the home-screen widgets app. */
 	widgetExport: boolean;
 
+	// Studying (spaced repetition of notes)
+	studyEnabled: boolean;
+	/** New notes started per day. */
+	studyNewPerDay: number;
+	/** Cards asked per note in one review. */
+	studyCardsPerNote: number;
+	/** Notes with this tag are studied too (outside study modules). */
+	studyTag: string;
+
 	// Workouts (from daily notes)
 	workoutsEnabled: boolean;
 	/** Heading of the workout section in daily notes. */
@@ -234,6 +243,10 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	companion: "owl",
 	phraseFx: "glitch",
 	widgetExport: true,
+	studyEnabled: true,
+	studyNewPerDay: 10,
+	studyCardsPerNote: 4,
+	studyTag: "повторить",
 
 	workoutsEnabled: true,
 	workoutHeading: "Тренировка",
@@ -289,13 +302,14 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	moduleGap: 20,
 };
 
-type SettingTabId = "general" | "folders" | "writing" | "health" | "graph" | "owner" | "sync";
+type SettingTabId = "general" | "folders" | "writing" | "study" | "health" | "graph" | "owner" | "sync";
 
 /** Settings are split into tabs, roughly in the order people set things up. */
 const SETTING_TABS: { id: SettingTabId; label: string; icon: string }[] = [
 	{ id: "general", label: "Общее", icon: "settings" },
 	{ id: "folders", label: "Папки", icon: "folder-tree" },
 	{ id: "writing", label: "Письмо", icon: "pen-line" },
+	{ id: "study", label: "Учёба", icon: "graduation-cap" },
 	{ id: "health", label: "Здоровье", icon: "dumbbell" },
 	{ id: "graph", label: "Граф", icon: "git-fork" },
 	{ id: "owner", label: "Терминал", icon: "terminal" },
@@ -336,6 +350,7 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			general: (el) => this.tabGeneral(el),
 			folders: (el) => this.tabFolders(el),
 			writing: (el) => this.tabWriting(el),
+			study: (el) => this.tabStudy(el),
 			health: (el) => this.tabHealth(el),
 			graph: (el) => this.tabGraph(el),
 			owner: (el) => this.tabOwner(el),
@@ -1380,6 +1395,89 @@ export class FolderHubSettingTab extends PluginSettingTab {
 	}
 
 	/** Синхронизация. */
+	/** Учёба: повторение заметок, карточки, огонь заметок. */
+	private tabStudy(containerEl: HTMLElement) {
+		const s = this.plugin.settings;
+		const save = async () => {
+			await this.plugin.saveSettings();
+			this.plugin.study.changed();
+		};
+		new Setting(containerEl)
+			.setName("Повторение заметок")
+			.setDesc("Заметки модулей с пометкой «учить» (и с тегом ниже) повторяются со всё большими промежутками, как в Anki. Вопросы плагин делает из текста заметки сам. Расписание пишется в свойства заметки (sr-due, sr-interval, sr-ease, sr-streak — как у плагина Spaced Repetition), поэтому переезжает вместе с заметкой и синхронизируется.")
+			.addToggle((t) =>
+				t.setValue(s.studyEnabled).onChange(async (v) => {
+					s.studyEnabled = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl).setName("Что учить").setHeading();
+		const mods = this.plugin.modules.list;
+		if (!mods.length) {
+			containerEl.createDiv({ cls: "setting-item-description fh-set-note", text: "Модулей графа пока нет. Создайте модуль (правый клик по папке → «Сделать модулем графа») и отметьте его здесь — или ставьте заметкам тег ниже." });
+		}
+		for (const m of mods) {
+			const parent = this.plugin.modules.parentOf(m.id);
+			const inherited = !m.study && !!parent && this.plugin.study.isStudyModule(parent);
+			const item = new Setting(containerEl)
+				.setName(this.plugin.study.moduleName(m))
+				.setDesc(inherited ? "Учится вместе с родительским модулем." : m.kind === "tag" ? `Заметки с тегом #${m.value}` : `Папка ${m.value || "(не выбрана)"}`)
+				.addToggle((t) =>
+					t
+						.setValue(!!m.study || inherited)
+						.setDisabled(inherited)
+						.onChange(async (v) => {
+							m.study = v;
+							await save();
+							this.display();
+						}),
+				);
+			item.nameEl.prepend(createSpan({ cls: "fh-set-dot", attr: { style: `background:${m.color}` } }));
+		}
+		new Setting(containerEl)
+			.setName("Тег для отдельных заметок")
+			.setDesc("Заметка с этим тегом учится, даже если она не в модуле. Без #.")
+			.addText((t) =>
+				t.setValue(s.studyTag).onChange(async (v) => {
+					s.studyTag = v.replace(/^#/, "").trim();
+					await save();
+				}),
+			);
+
+		new Setting(containerEl).setName("Повторение").setHeading();
+		new Setting(containerEl)
+			.setName("Новых заметок в день")
+			.setDesc("Сколько ещё не изученных заметок добавлять в повторение за день. Остальные подождут.")
+			.addSlider((sl) =>
+				sl
+					.setLimits(0, 50, 1)
+					.setValue(s.studyNewPerDay)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						s.studyNewPerDay = v;
+						await save();
+					}),
+			);
+		new Setting(containerEl)
+			.setName("Вопросов на заметку")
+			.setDesc("Сколько карточек спрашивать за одно повторение заметки. Если карточек больше, каждый раз берутся другие, а те, что вы забыли, — первыми.")
+			.addSlider((sl) =>
+				sl
+					.setLimits(1, 10, 1)
+					.setValue(s.studyCardsPerNote)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						s.studyCardsPerNote = v;
+						await save();
+					}),
+			);
+		containerEl.createDiv({
+			cls: "setting-item-description fh-set-note",
+			text: "Карточки из текста: «вопрос :: ответ»; «**Термин** — определение» или «- Термин: определение»; предложение с **жирным** или ==выделенным== словом (оно скрывается); заголовок с текстом под ним; если ничего такого нет — «о чём заметка?».",
+		});
+	}
+
 	private tabSync(containerEl: HTMLElement) {
 		const s = this.plugin.settings;
 		const save = () => this.plugin.saveSettings();
@@ -1734,6 +1832,17 @@ export class FolderHubSettingTab extends PluginSettingTab {
 							m.colorNodes = v;
 							await changed();
 						}),
+				);
+
+			new Setting(box)
+				.setName("Учить")
+				.setDesc("Повторять заметки модуля (вкладка «Учёба»). Подмодули учатся вместе с ним.")
+				.addToggle((t) =>
+					t.setValue(!!m.study).onChange(async (v) => {
+						m.study = v;
+						await changed();
+						this.plugin.study.changed();
+					}),
 				);
 		});
 

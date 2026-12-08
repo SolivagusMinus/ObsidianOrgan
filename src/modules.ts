@@ -15,6 +15,8 @@ export interface ModuleDef {
 	line: LineStyle | "default";
 	/** Parent module id: this module is a sub-module drawn inside it (topics/chapters). */
 	parent?: string;
+	/** Its notes are studied with spaced repetition (sub-modules inherit it). */
+	study?: boolean;
 }
 
 /** Distinct, colour-blind-safe defaults for new modules (cycled). */

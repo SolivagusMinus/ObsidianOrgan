@@ -9,6 +9,7 @@ import {
 	TFolder,
 	moment,
 	normalizePath,
+	setIcon,
 	setTooltip,
 } from "obsidian";
 import { CalendarView, VIEW_TYPE_CALENDAR } from "./calendar-view";
@@ -20,6 +21,8 @@ import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./w
 import { MealModal, WeightModal } from "./health-view";
 import { SyncManager, SyncView, VIEW_TYPE_SYNC } from "./sync-view";
 import { WidgetExport } from "./widget-export";
+import { StudyManager } from "./study";
+import { ReviewModal, StudyView, VIEW_TYPE_STUDY, fireText } from "./study-view";
 import { combineStats } from "./sync";
 import { GraphTree } from "./graph";
 import { GraphFx } from "./graph-fx";
@@ -66,6 +69,8 @@ export default class FolderHubPlugin extends Plugin {
 	workouts = new WorkoutTracker(this);
 	sync = new SyncManager(this);
 	widgets = new WidgetExport(this);
+	study = new StudyManager(this);
+	private studyEl: HTMLElement | null = null;
 
 	private statusEl: HTMLElement | null = null;
 	private saveStatsTimer: number | null = null;
@@ -117,6 +122,41 @@ export default class FolderHubPlugin extends Plugin {
 			id: "open-sync",
 			name: "Синхронизация: открыть панель",
 			callback: () => void this.activateSync(),
+		});
+
+		// ---- Studying: modules to repeat, cards, fires of notes
+		this.registerView(VIEW_TYPE_STUDY, (leaf) => new StudyView(leaf, this));
+		this.addRibbonIcon("graduation-cap", "ObsOrg: учёба (повторение)", () => void this.activateStudy());
+		this.addCommand({ id: "study-open", name: "Учёба: открыть", callback: () => void this.activateStudy() });
+		this.addCommand({
+			id: "study-review",
+			name: "Учёба: повторить (очередь на сегодня)",
+			callback: () => {
+				const q = this.study.queue();
+				if (!q.length) new Notice("На сегодня повторять нечего — все огни горят.");
+				else new ReviewModal(this, q).open();
+			},
+		});
+		this.addCommand({
+			id: "study-review-note",
+			name: "Учёба: повторить текущую заметку",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				const item = f ? this.study.itemFor(f) : undefined;
+				if (!item) return false;
+				if (!checking) new ReviewModal(this, [item]).open();
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "study-toggle-note",
+			name: "Учёба: учить / не учить текущую заметку",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== "md") return false;
+				if (!checking) void this.toggleStudy(f);
+				return true;
+			},
 		});
 
 		// ---- Workouts & statistics
@@ -232,6 +272,15 @@ export default class FolderHubPlugin extends Plugin {
 		this.statusEl = this.addStatusBarItem();
 		this.statusEl.addClass("fh-status", "mod-clickable");
 		this.statusEl.addEventListener("click", () => void this.activateCalendar());
+		this.studyEl = this.addStatusBarItem();
+		this.studyEl.addClass("fh-status", "fh-study-status", "mod-clickable");
+		this.studyEl.addEventListener("click", () => {
+			const f = this.app.workspace.getActiveFile();
+			const item = f ? this.study.itemFor(f) : undefined;
+			if (item) new ReviewModal(this, [item]).open();
+		});
+		this.registerEvent(this.app.workspace.on("file-open", () => this.updateStudyStatus()));
+		this.register(this.study.onChange(() => this.updateStudyStatus()));
 
 		this.addCommand({
 			id: "create-index-current-folder",
@@ -280,6 +329,7 @@ export default class FolderHubPlugin extends Plugin {
 			this.app.workspace.on("file-menu", (menu: Menu, file: TAbstractFile) => {
 				if (file instanceof TFile) {
 					this.fileMenuForNote(menu, file);
+					this.studyMenu(menu, file);
 					return;
 				}
 				if (!(file instanceof TFolder) || file.isRoot()) return;
@@ -321,6 +371,19 @@ export default class FolderHubPlugin extends Plugin {
 						.setIcon(isModule ? "circle-off" : "circle-dashed")
 						.onClick(() => this.toggleFolderModule(file, !isModule)),
 				);
+				if (own) {
+					menu.addItem((i) =>
+						i
+							.setTitle(own.study ? "Не учить этот модуль" : "Учить этот модуль (повторение)")
+							.setIcon("graduation-cap")
+							.onClick(async () => {
+								own.study = !own.study;
+								await this.saveSettings();
+								this.study.changed();
+								new Notice(own.study ? `Модуль «${own.name}» теперь в учёбе.` : `Модуль «${own.name}» больше не повторяется.`);
+							}),
+					);
+				}
 				// A sub-folder of a module can become its sub-module (a chapter/topic).
 				const around = this.modules.moduleAroundFolder(file);
 				if (around && own?.parent !== around.id) {
@@ -344,6 +407,8 @@ export default class FolderHubPlugin extends Plugin {
 			this.workouts.start();
 			this.sync.start();
 			this.widgets.start();
+			this.study.start();
+			this.updateStudyStatus();
 			this.updateStatusBar();
 			if (this.settings.ownerStart === "page") void this.profile.open();
 			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
@@ -367,8 +432,9 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown };
-		const { wordStats, survivor, ...settings } = raw;
+		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown; study?: unknown };
+		const { wordStats, survivor, study, ...settings } = raw;
+		this.study.load(study);
 		this.localStats = wordStats ?? {};
 		this.wordStats = this.localStats;
 		this.survivor.load(survivor);
@@ -400,7 +466,7 @@ export default class FolderHubPlugin extends Plugin {
 
 	/** Settings and word statistics live together in data.json. */
 	async persist() {
-		await this.saveData({ ...this.settings, wordStats: this.localStats, survivor: this.survivor.toJSON() });
+		await this.saveData({ ...this.settings, wordStats: this.localStats, survivor: this.survivor.toJSON(), study: this.study.toJSON() });
 	}
 
 	/** True when animations should be off because the OS asks for reduced motion and the user wants that respected. */
@@ -527,6 +593,52 @@ export default class FolderHubPlugin extends Plugin {
 			this.ascii.celebrate();
 			new Notice(`🎉 Цель на сегодня выполнена вместе со всеми устройствами: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
 		}
+	}
+
+	async activateStudy() {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_STUDY)[0];
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({ type: VIEW_TYPE_STUDY, active: true });
+		}
+		await workspace.revealLeaf(leaf);
+	}
+
+	/** Starts or stops studying one note (outside modules: a due date; inside: sr-off). */
+	async toggleStudy(file: TFile) {
+		const item = this.study.itemFor(file);
+		if (item) {
+			await this.study.setOff(file, true);
+			new Notice(`«${file.basename}» больше не повторяется.`);
+		} else {
+			await this.study.add(file);
+			new Notice(`«${file.basename}» добавлена в учёбу — повторение сегодня.`);
+		}
+	}
+
+	/** The open note's fire in the status bar, if it's being studied. */
+	updateStudyStatus() {
+		const el = this.studyEl;
+		if (!el) return;
+		const f = this.app.workspace.getActiveFile();
+		const item = f && this.study.enabled ? this.study.itemFor(f) : undefined;
+		el.toggle(!!item);
+		if (!item) return;
+		el.empty();
+		const fire = item.fire;
+		el.toggleClass("is-due", fire.state === "due" || fire.state === "smolder" || fire.state === "out");
+		setIcon(el.createSpan({ cls: "fh-study-status-icon" }), fire.state === "new" ? "sprout" : "flame");
+		el.createSpan({ text: fire.level > 0 ? `${fire.level} · ${fireText(fire)}` : fireText(fire) });
+		setTooltip(el, "Огонь заметки: растёт, пока вы её правильно вспоминаете. Нажмите, чтобы повторить сейчас.", { placement: "top" });
+	}
+
+	/** Opens the plugin's settings on a tab. */
+	openSettings(tab: string) {
+		this.app.saveLocalStorage("obsorg-settings-tab", tab);
+		const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+		setting?.open();
+		setting?.openTabById(this.manifest.id);
 	}
 
 	async activateStats() {
@@ -789,6 +901,25 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	/** Right-click / long-press on a note: make it (or stop it being) the folder's index. */
+	private studyMenu(menu: Menu, file: TFile) {
+		if (file.extension === "md" && this.study.enabled) {
+			const item = this.study.itemFor(file);
+			if (item)
+				menu.addItem((i) =>
+					i
+						.setTitle("Повторить сейчас")
+						.setIcon("flame")
+						.onClick(() => new ReviewModal(this, [item]).open()),
+				);
+			menu.addItem((i) =>
+				i
+					.setTitle(item ? "Не повторять эту заметку" : "Учить эту заметку")
+					.setIcon(item ? "flame-kindling" : "graduation-cap")
+					.onClick(() => void this.toggleStudy(file)),
+			);
+		}
+	}
+
 	private fileMenuForNote(menu: Menu, file: TFile) {
 		const folder = file.parent;
 		if (file.extension !== "md" || !folder || folder.isRoot() || this.isExcluded(folder)) return;

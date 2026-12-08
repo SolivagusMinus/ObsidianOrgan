@@ -1147,3 +1147,83 @@ test("widget file: camp frames, compact crop and month grid", () => {
 	assert.equal(WX.crop("abcd\nefgh\nijkl", 1, 1, 2, 2), "fg\njk");
 	assert.equal(WX.crop("ab", 1, 0, 3, 1), "b  ");
 });
+
+import * as CD from "../src/cards";
+import * as SR from "../src/srs";
+
+test("cards: made from the note's own text", () => {
+	const md = [
+		"---", "tags: [x]", "---",
+		"# Клетка",
+		"%% folder-hub:start %%", "- [[Ядро]]", "%% folder-hub:end %%",
+		"**Клетка** — элементарная единица живого.",
+		"- Митохондрия — органоид, вырабатывающий энергию.",
+		"- Рибосома: синтез белка",
+		"- Отжимания: 3x15",
+		"Сколько хромосом у человека? :: 46",
+		"поле:: значение",
+		"Ядро хранит **ДНК** и ==наследственность== клетки.",
+		"## Деление",
+		"Митоз даёт две одинаковые клетки.",
+		"```", "**код** — не карточка", "```",
+	].join("\n");
+	const cards = CD.makeCards(md, "Клетка");
+	const by = (k: CD.CardKind) => cards.filter((c) => c.kind === k);
+	assert.deepEqual(by("def").map((c) => c.q), ["Что такое «Клетка»?", "Что такое «Митохондрия»?", "Что такое «Рибосома»?"]);
+	assert.deepEqual(by("qa").map((c) => [c.q, c.a]), [["Сколько хромосом у человека?", "46"]]);
+	assert.deepEqual(by("cloze").map((c) => c.a), ["ДНК", "наследственность"]);
+	assert.ok(by("cloze")[0].q.includes(CD.BLANK) && !by("cloze")[0].q.includes("**"));
+	assert.deepEqual(by("head").map((c) => c.q), ["Что ты помнишь про «Деление»?"]);
+	assert.ok(!cards.some((c) => c.q.includes("код") || c.q.includes("Ядро]]") || c.q.includes("поле")));
+	assert.equal(cards[0].line, 7);
+	// Ids stay put when other text changes.
+	const again = CD.makeCards(md.replace("Митоз", "Мейоз"), "Клетка");
+	assert.equal(again.find((c) => c.kind === "qa")!.id, by("qa")[0].id);
+	// Nothing special: one card about the whole note; empty: none.
+	assert.equal(CD.makeCards("Просто какой-то текст без разметки.", "Х")[0].kind, "note");
+	assert.equal(CD.makeCards("---\na: 1\n---\n", "Пусто").length, 0);
+	// A window that moves; weak cards first.
+	const many = Array.from({ length: 10 }, (_, i) => ({ id: "c" + i, kind: "qa" as const, q: "q" + i, a: "a", line: i }));
+	assert.deepEqual(CD.pickCards(many, 3, 0, () => false).map((c) => c.id), ["c0", "c1", "c2"]);
+	assert.deepEqual(CD.pickCards(many, 3, 1, () => false).map((c) => c.id), ["c3", "c4", "c5"]);
+	assert.ok(CD.pickCards(many, 3, 0, (id) => id === "c9").some((c) => c.id === "c9"));
+});
+
+test("srs: intervals grow, forgetting resets, the fire follows", () => {
+	const t = "2026-12-08";
+	let st = SR.schedule(null, 2, t);
+	assert.deepEqual(st, { due: "2026-12-09", interval: 1, ease: 250, streak: 1 });
+	st = SR.schedule(st, 2, "2026-12-09");
+	assert.equal(st.interval, 3);
+	st = SR.schedule(st, 2, "2026-12-12");
+	assert.equal(st.interval, 8); // 3 × 2.5
+	assert.equal(st.streak, 3);
+	const easy = SR.schedule(st, 3, "2026-12-20");
+	assert.ok(easy.interval > 20 && easy.ease === 265);
+	const forgot = SR.schedule(st, 0, "2026-12-20");
+	assert.deepEqual([forgot.interval, forgot.streak, forgot.ease], [1, 0, 230]);
+	assert.equal(SR.schedule(null, 3, t).interval, 4);
+	assert.ok(SR.schedule({ due: "2027-01-01", interval: 300, ease: 300, streak: 9 }, 3, "2027-01-01").interval <= SR.MAX_INTERVAL);
+	// Late but remembered: counts the extra days.
+	assert.ok(SR.schedule({ due: "2026-12-01", interval: 4, ease: 250, streak: 3 }, 2, "2026-12-09").interval > 10);
+
+	assert.equal(SR.noteGrade([2, 2, 2, 0]), 1);
+	assert.equal(SR.noteGrade([3, 3, 2]), 2);
+	assert.equal(SR.noteGrade([0]), 0);
+
+	const lit = { due: "2026-12-12", interval: 8, ease: 250, streak: 3 };
+	assert.deepEqual(SR.fireOf(lit, "2026-12-10"), { level: 3, state: "lit", inDays: 2 });
+	assert.equal(SR.fireOf(lit, "2026-12-12").state, "due");
+	assert.deepEqual(SR.fireOf(lit, "2026-12-15"), { level: 2, state: "smolder", inDays: -3 });
+	assert.equal(SR.fireOf(lit, "2026-12-30").state, "out");
+	assert.equal(SR.fireOf(null, t).state, "new");
+	assert.equal(SR.fireOf({ due: t, interval: 0, ease: 250, streak: 0 }, t).state, "new");
+	assert.equal(SR.fireOf(forgot, "2026-12-20").state, "out");
+
+	assert.deepEqual(SR.readState({ "sr-due": "2026-12-09", "sr-interval": "3", "sr-ease": 250, "sr-streak": 2 }), { due: "2026-12-09", interval: 3, ease: 250, streak: 2 });
+	assert.equal(SR.readState({ "sr-due": "завтра" }), null);
+	assert.equal(SR.readState(undefined), null);
+	assert.equal(SR.addDaysKey("2026-12-31", 1), "2027-01-01");
+	assert.equal(SR.daysBetween("2026-02-27", "2026-03-01"), 2);
+	assert.equal(SR.whenRu(1), "завтра");
+});

@@ -8,6 +8,7 @@ import { FIRE_MAX, Fire, GRADES, Grade, daysBetween, whenRu } from "./srs";
 import { ReviewResult, StudyItem } from "./study";
 import { todayKey } from "./tracker";
 import { pluralRu } from "./words";
+import { RecallResult, keyTerms, recallCheck } from "./ideas";
 import type { ModuleDef } from "./modules";
 
 export const VIEW_TYPE_STUDY = "obsorg-study";
@@ -327,7 +328,7 @@ export class StudyView extends ItemView {
 
 // ------------------------------------------------------------------ review
 
-type Phase = "question" | "answer" | "result" | "done";
+type Phase = "question" | "answer" | "blurt" | "blurt-result" | "result" | "done";
 
 /**
  * One review session over a list of notes. For each note: a few cards
@@ -343,8 +344,12 @@ export class ReviewModal extends Modal {
 	private comp = new Component();
 	private log: { item: StudyItem; res: ReviewResult }[] = [];
 	private busy = false;
+	/** "By memory": what was typed and how it compares with the note. */
+	private typed = "";
+	private recall: RecallResult | null = null;
+	private terms: string[] = [];
 
-	constructor(private plugin: FolderHubPlugin, private items: StudyItem[]) {
+	constructor(private plugin: FolderHubPlugin, private items: StudyItem[], private opts: { recall?: boolean } = {}) {
 		super(plugin.app);
 	}
 
@@ -373,6 +378,7 @@ export class ReviewModal extends Modal {
 		e.preventDefault();
 		if (this.phase === "question" && (k === "space" || k === "enter")) this.reveal();
 		else if (this.phase === "answer" && /^[1-4]$/.test(k)) void this.grade((Number(k) - 1) as Grade);
+		else if (this.phase === "blurt-result" && /^[1-4]$/.test(k)) void this.gradeRecall((Number(k) - 1) as Grade);
 		else if (this.phase === "result" && (k === "space" || k === "enter")) void this.next();
 		else if (this.phase === "done" && k === "enter") this.close();
 		return false;
@@ -403,7 +409,40 @@ export class ReviewModal extends Modal {
 		this.c = 0;
 		this.grades = [];
 		this.result = null;
-		this.phase = "question";
+		this.typed = "";
+		this.recall = null;
+		this.phase = this.opts.recall ? "blurt" : "question";
+		this.draw();
+	}
+
+	/** Switches this note to "write what you remember". */
+	private startBlurt() {
+		this.phase = "blurt";
+		this.draw();
+	}
+
+	private async checkBlurt() {
+		const file = this.item.file;
+		const text = await this.plugin.app.vault.cachedRead(file);
+		this.terms = keyTerms(text, file.basename);
+		this.recall = recallCheck(this.terms, this.typed);
+		this.phase = "blurt-result";
+		this.draw();
+	}
+
+	private async gradeRecall(g: Grade) {
+		if (this.busy) return;
+		this.busy = true;
+		try {
+			this.result = await this.plugin.study.review(this.item.file, [{ id: `recall:${this.item.file.path}`, g }]);
+			this.log.push({ item: this.item, res: this.result });
+		} catch (e) {
+			console.error("ObsOrg: review not saved", e);
+			new Notice("Не удалось сохранить повторение в свойства заметки.");
+		} finally {
+			this.busy = false;
+		}
+		this.phase = "result";
 		this.draw();
 	}
 
@@ -467,11 +506,13 @@ export class ReviewModal extends Modal {
 		const sub: string[] = [];
 		if (item.module) sub.push(this.plugin.study.moduleName(item.module));
 		sub.push(`заметка ${this.i + 1} из ${this.items.length}`);
-		if (this.phase !== "result" && this.cards.length > 1) sub.push(`вопрос ${this.c + 1} из ${this.cards.length}`);
+		if ((this.phase === "question" || this.phase === "answer") && this.cards.length > 1) sub.push(`вопрос ${this.c + 1} из ${this.cards.length}`);
 		names.createDiv({ cls: "fh-review-sub", text: sub.join(" · ") });
 		if (item.module) names.style.setProperty("--mod", item.module.color);
 
 		if (this.phase === "result") return this.drawResult(el);
+		if (this.phase === "blurt") return this.drawBlurt(el);
+		if (this.phase === "blurt-result") return this.drawRecall(el);
 
 		const card = this.cards[this.c];
 		const box = el.createDiv({ cls: `fh-review-card is-${card.kind}` });
@@ -484,6 +525,11 @@ export class ReviewModal extends Modal {
 			b.createSpan({ text: "Показать ответ" });
 			b.createSpan({ cls: "fh-review-kbd", text: "пробел" });
 			b.addEventListener("click", () => this.reveal());
+			const mem = foot.createEl("button", { cls: "fh-review-mem" });
+			setIcon(mem.createSpan(), "pencil-line");
+			mem.createSpan({ text: "По памяти" });
+			setTooltip(mem, "Написать всё, что помните о заметке, и сравнить с ней");
+			mem.addEventListener("click", () => this.startBlurt());
 			window.setTimeout(() => b.focus(), 0);
 			return;
 		}
@@ -495,6 +541,60 @@ export class ReviewModal extends Modal {
 			b.createSpan({ text: g.label });
 			b.createSpan({ cls: "fh-review-kbd", text: g.key });
 			b.addEventListener("click", () => void this.grade(g.g));
+		}
+	}
+
+	private drawBlurt(el: HTMLElement) {
+		const box = el.createDiv({ cls: "fh-review-card is-blurt" });
+		box.createDiv({ cls: "fh-review-q", text: `Напишите всё, что помните о «${this.item.file.basename}»` });
+		box.createDiv({ cls: "fh-muted", text: "Своими словами, в любом порядке: термины, определения, числа, связи. Потом плагин сравнит с заметкой." });
+		const ta = box.createEl("textarea", { cls: "fh-review-blurt", attr: { rows: "8", placeholder: "Что я помню…" } });
+		ta.value = this.typed;
+		ta.addEventListener("input", () => (this.typed = ta.value));
+		ta.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+				e.preventDefault();
+				void this.checkBlurt();
+			}
+		});
+		const foot = el.createDiv({ cls: "fh-review-foot" });
+		if (this.cards.length) {
+			const back = foot.createEl("button", { text: "Карточками" });
+			back.addEventListener("click", () => {
+				this.opts.recall = false;
+				this.phase = "question";
+				this.draw();
+			});
+		}
+		const b = foot.createEl("button", { cls: "mod-cta" });
+		b.createSpan({ text: "Проверить" });
+		b.createSpan({ cls: "fh-review-kbd", text: "ctrl+enter" });
+		b.addEventListener("click", () => void this.checkBlurt());
+		window.setTimeout(() => ta.focus(), 0);
+	}
+
+	private drawRecall(el: HTMLElement) {
+		const r = this.recall!;
+		const box = el.createDiv({ cls: "fh-review-card is-recall" });
+		const pct = Math.round(r.score * 100);
+		const top = box.createDiv({ cls: "fh-review-recall-top" });
+		top.createDiv({ cls: "fh-review-recall-pct", text: `${pct}%` });
+		top.createDiv({ cls: "fh-muted", text: this.terms.length ? `вспомнено ${r.covered.length} из ${this.terms.length} ключевых слов заметки` : "В заметке не нашлось ключевых слов для сравнения." });
+		const chips = (title: string, list: string[], cls: string) => {
+			if (!list.length) return;
+			box.createDiv({ cls: "fh-review-recall-h", text: title });
+			const row = box.createDiv({ cls: "fh-ideas-chips" });
+			for (const t of list) row.createSpan({ cls: `fh-ideas-chip ${cls}`, text: t });
+		};
+		chips("Вспомнили", r.covered, "is-ok");
+		chips("Упустили", r.missed, "is-miss");
+		const foot = el.createDiv({ cls: "fh-review-foot is-grades" });
+		for (const g of GRADES) {
+			const b = foot.createEl("button", { cls: `fh-review-grade is-g${g.g}${g.g === r.grade ? " is-suggested" : ""}` });
+			b.createSpan({ text: g.label });
+			b.createSpan({ cls: "fh-review-kbd", text: g.key });
+			if (g.g === r.grade) setTooltip(b, "Так советует сравнение — но решать вам");
+			b.addEventListener("click", () => void this.gradeRecall(g.g));
 		}
 	}
 

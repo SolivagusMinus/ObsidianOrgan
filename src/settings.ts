@@ -98,6 +98,8 @@ export interface FolderHubSettings {
 	studyCardsPerNote: number;
 	/** Notes with this tag are studied too (outside study modules). */
 	studyTag: string;
+	/** Once a day: ask whether to write the most wanted missing note today. */
+	ideasDaily: boolean;
 
 	// Workouts (from daily notes)
 	workoutsEnabled: boolean;
@@ -247,6 +249,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	studyNewPerDay: 10,
 	studyCardsPerNote: 4,
 	studyTag: "повторить",
+	ideasDaily: true,
 
 	workoutsEnabled: true,
 	workoutHeading: "Тренировка",
@@ -1471,6 +1474,16 @@ export class FolderHubSettingTab extends PluginSettingTab {
 						s.studyCardsPerNote = v;
 						await save();
 					}),
+			);
+		new Setting(containerEl).setName("Помощник").setHeading();
+		new Setting(containerEl)
+			.setName("Спрашивать раз в день про несуществующую заметку")
+			.setDesc("При открытии Obsidian: «Написать сегодня «…»? На неё ссылаются N заметок». Создать, завтра или не предлагать. Все идеи — на экране «Идеи» (лампочка на ленте).")
+			.addToggle((t) =>
+				t.setValue(s.ideasDaily).onChange(async (v) => {
+					s.ideasDaily = v;
+					await this.plugin.saveSettings();
+				}),
 			);
 		containerEl.createDiv({
 			cls: "setting-item-description fh-set-note",

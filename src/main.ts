@@ -22,6 +22,7 @@ import { MealModal, WeightModal } from "./health-view";
 import { SyncManager, SyncView, VIEW_TYPE_SYNC } from "./sync-view";
 import { WidgetExport } from "./widget-export";
 import { StudyManager } from "./study";
+import { IdeasManager, IdeasView, VIEW_TYPE_IDEAS } from "./ideas-view";
 import { ReviewModal, StudyView, VIEW_TYPE_STUDY, fireText } from "./study-view";
 import { combineStats } from "./sync";
 import { GraphTree } from "./graph";
@@ -70,6 +71,7 @@ export default class FolderHubPlugin extends Plugin {
 	sync = new SyncManager(this);
 	widgets = new WidgetExport(this);
 	study = new StudyManager(this);
+	ideas = new IdeasManager(this);
 	private studyEl: HTMLElement | null = null;
 
 	private statusEl: HTMLElement | null = null;
@@ -156,6 +158,37 @@ export default class FolderHubPlugin extends Plugin {
 				if (!f || f.extension !== "md") return false;
 				if (!checking) void this.toggleStudy(f);
 				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "study-recall-note",
+			name: "Учёба: проверить по памяти текущую заметку",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== "md") return false;
+				if (!checking) {
+					const item = this.study.itemFor(f) ?? { file: f, module: null, state: null, fire: { level: 0, state: "new" as const, inDays: 0 } };
+					new ReviewModal(this, [item], { recall: true }).open();
+				}
+				return true;
+			},
+		});
+
+		// ---- Helper: ideas for notes, missing notes, links to add
+		this.registerView(VIEW_TYPE_IDEAS, (leaf) => new IdeasView(leaf, this));
+		this.addRibbonIcon("lightbulb", "ObsOrg: идеи для заметок", () => void this.activateIdeas());
+		this.addCommand({ id: "ideas-open", name: "Помощник: идеи для заметок", callback: () => void this.activateIdeas() });
+		this.addCommand({
+			id: "ideas-ask",
+			name: "Помощник: какую заметку написать сегодня?",
+			callback: async () => {
+				this.ideas.data.asked = "";
+				const before = this.settings.ideasDaily;
+				this.settings.ideasDaily = true;
+				await this.ideas.askToday();
+				this.settings.ideasDaily = before;
+				if (!this.ideas.data.asked) new Notice("Все ссылки ведут на существующие заметки.");
 			},
 		});
 
@@ -409,6 +442,9 @@ export default class FolderHubPlugin extends Plugin {
 			this.widgets.start();
 			this.study.start();
 			this.updateStudyStatus();
+			// The daily question waits until the vault's links are indexed.
+			const ask = window.setTimeout(() => void this.ideas.askToday(), 20_000);
+			this.register(() => window.clearTimeout(ask));
 			this.updateStatusBar();
 			if (this.settings.ownerStart === "page") void this.profile.open();
 			else if (this.settings.ownerStart === "full") this.profile.openFullscreen();
@@ -432,9 +468,10 @@ export default class FolderHubPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown; study?: unknown };
-		const { wordStats, survivor, study, ...settings } = raw;
+		const raw = ((await this.loadData()) ?? {}) as Partial<FolderHubSettings> & { wordStats?: StatsData; survivor?: unknown; study?: unknown; ideas?: unknown };
+		const { wordStats, survivor, study, ideas, ...settings } = raw;
 		this.study.load(study);
+		this.ideas.load(ideas);
 		this.localStats = wordStats ?? {};
 		this.wordStats = this.localStats;
 		this.survivor.load(survivor);
@@ -466,7 +503,7 @@ export default class FolderHubPlugin extends Plugin {
 
 	/** Settings and word statistics live together in data.json. */
 	async persist() {
-		await this.saveData({ ...this.settings, wordStats: this.localStats, survivor: this.survivor.toJSON(), study: this.study.toJSON() });
+		await this.saveData({ ...this.settings, wordStats: this.localStats, survivor: this.survivor.toJSON(), study: this.study.toJSON(), ideas: this.ideas.toJSON() });
 	}
 
 	/** True when animations should be off because the OS asks for reduced motion and the user wants that respected. */
@@ -593,6 +630,16 @@ export default class FolderHubPlugin extends Plugin {
 			this.ascii.celebrate();
 			new Notice(`🎉 Цель на сегодня выполнена вместе со всеми устройствами: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
 		}
+	}
+
+	async activateIdeas() {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(VIEW_TYPE_IDEAS)[0];
+		if (!leaf) {
+			leaf = workspace.getLeaf("tab");
+			await leaf.setViewState({ type: VIEW_TYPE_IDEAS, active: true });
+		}
+		await workspace.revealLeaf(leaf);
 	}
 
 	async activateStudy() {

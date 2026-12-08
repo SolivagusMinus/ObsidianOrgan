@@ -1227,3 +1227,68 @@ test("srs: intervals grow, forgetting resets, the fire follows", () => {
 	assert.equal(SR.daysBetween("2026-02-27", "2026-03-01"), 2);
 	assert.equal(SR.whenRu(1), "завтра");
 });
+
+import * as ID from "../src/ideas";
+import * as ST from "../src/stem";
+
+test("stem: Russian word forms meet", () => {
+	for (const g of [["митоз", "митоза", "митозе"], ["реформа", "реформы", "реформ"], ["красивый", "красивая", "красивых"], ["note", "notes"]]) {
+		const s = g.map(ST.stem);
+		assert.ok(s.every((x) => ST.sameStem(x, s[0])), g.join(","));
+	}
+	assert.ok(ST.sameStem(ST.stem("хромосом"), ST.stem("хромосома")));
+	assert.ok(!ST.sameStem(ST.stem("митоз"), ST.stem("мейоз")));
+	assert.deepEqual(ST.keyStems("и в Клетке есть ядро"), ["клетк", "ядр"]);
+});
+
+test("ideas: missing notes, topics, unlinked mentions, hidden pairs, recall", () => {
+	const now = Date.UTC(2026, 11, 8);
+	const note = (path: string, text: string, links: string[] = [], backlinks = 0, mtime = now): ID.NoteInfo => ({
+		path, title: path.split("/").pop()!.replace(/\.md$/, ""), folder: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "", text, mtime, ctime: mtime, links: new Set(links), backlinks,
+	});
+	const notes = [
+		note("Био/Клетка.md", "**Ядро** — центр клетки. При митозе клетка делится. Связано с [[Мейоз]] и [[Рибосома]].\n## Строение\n## Функции\nТекст.", ["Био/Ядро.md"]),
+		note("Био/Ядро.md", "Хранит **ДНК**. См. [[Мейоз]].\n## Строение\nОболочка.\n## Функции\nХранение.", [], 1),
+		note("Био/Митоз.md", "Деление клетки, ==ДНК== удваивается. Похоже на [[Мейоз]]", ["Био/Ядро.md"], 0, now - 400 * 86400000),
+		note("Дневник/2026-12-08.md", "Сегодня про [[Мейоз]] и [[картинка.png]]"),
+	];
+	const map = new Map(notes.map((n) => [n.path, n]));
+	const unresolved = { "Био/Клетка.md": { "Мейоз": 1, "Рибосома": 1 }, "Био/Ядро.md": { "Мейоз": 1 }, "Био/Митоз.md": { "Мейоз": 2 }, "Дневник/2026-12-08.md": { "Мейоз": 1, "картинка.png": 1 } };
+	const miss = ID.rankMissing(unresolved, map, now);
+	assert.deepEqual(miss.map((m) => m.link), ["Мейоз", "Рибосома"]);
+	assert.equal(miss[0].sources.length, 4);
+	assert.equal(miss[0].folder, "Био");
+	// Linked only from a daily note: no folder from the diary.
+	assert.equal(ID.rankMissing({ "Дневник/2026-12-08.md": { "Полтава": 1 } }, map, now)[0].folder, "");
+	assert.deepEqual(ID.mentionLines(notes[2].text, "Мейоз"), ["Деление клетки, ==ДНК== удваивается. Похоже на [[Мейоз]]"]);
+	assert.deepEqual(ID.skeleton([notes[0].text, notes[1].text]), ["## Строение", "## Функции"]);
+	const draft = ID.draftNote("Мейоз", ["## Строение"], [{ from: "Клетка", lines: ["Связано с [[Мейоз]]"] }]);
+	assert.match(draft, /^## Строение\n\n## Упоминания\n\n- из \[\[Клетка\]\]: Связано с \[\[Мейоз\]\]/);
+
+	// **ДНК** in two notes, no note of its own; Ядро has one.
+	assert.deepEqual(ID.topics(notes, notes.map((n) => n.title)).map((t) => [t.term, t.notes.length]), [["ДНК", 2]]);
+
+	const ments = ID.unlinkedMentions(notes);
+	const m = ments.find((x) => x.source === "Био/Клетка.md" && x.target === "Био/Митоз.md")!;
+	assert.equal(m.found, "митозе");
+	assert.ok(!ments.some((x) => x.source === "Био/Клетка.md" && x.target === "Био/Ядро.md"), "already linked");
+	assert.match(ID.linkMention(notes[0].text, m)!, /При \[\[Митоз\|митозе\]\] клетка/);
+	assert.equal(ID.linkMention("другой текст", m), null);
+
+	// Клетка and Митоз both link to Ядро; plus a second shared neighbour.
+	const pairNotes = [note("A.md", "", ["C.md", "D.md"]), note("B.md", "", ["C.md", "D.md"]), note("C.md", "", ["D.md"]), note("D.md", "")];
+	const pairs = ID.hiddenPairs(pairNotes);
+	assert.equal(pairs[0].a + pairs[0].b, "A.mdB.md");
+	assert.deepEqual(pairs[0].common.sort(), ["C.md", "D.md"]);
+
+	const thin = ID.thinNotes([note("X.md", "Коротко.\n## Пусто\n## Ещё\nТекст TODO", [], 3)]);
+	assert.match(thin[0].reason, /ссылаются 3.*пустых разделов: 1.*дописать/);
+	assert.equal(ID.staleNotes([note("Old.md", "", [], 3, now - 200 * 86400000)], now).length, 1);
+
+	const terms = ID.keyTerms("**Митоз** — деление клетки на две.\nСколько хромосом? :: 46\nВ ходе деления хромосомы расходятся, хромосомы удваиваются.", "Деление");
+	assert.ok(terms.includes("Митоз") && terms.includes("46") && terms.includes("хромосомы"), terms.join(","));
+	const r = ID.recallCheck(terms, "Митоз — это когда хромосома удваивается");
+	assert.ok(r.covered.includes("Митоз") && r.covered.includes("хромосомы") && r.missed.includes("46"));
+	assert.equal(ID.recallCheck(terms, "").grade, 0);
+	assert.equal(ID.recallCheck(["Митоз"], "митоза").grade, 3);
+});

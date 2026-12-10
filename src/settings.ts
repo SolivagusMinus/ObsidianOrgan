@@ -71,6 +71,10 @@ export interface FolderHubSettings {
 
 	// Branch levels
 	branchLevels: boolean;
+	/** Animation of the level bar. */
+	levelBarFx: "energy" | "ripple" | "shine" | "none";
+	/** Hide the "%% folder-hub:start/end %%" lines in Live Preview. */
+	hideMarkers: boolean;
 
 	// Owner page (character sheet)
 	ownerName: string;
@@ -234,6 +238,8 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	managedGraphQueries: [],
 
 	branchLevels: true,
+	levelBarFx: "energy",
+	hideMarkers: true,
 
 	ownerName: "Владелец",
 	ownerPage: "Владелец.md",
@@ -583,6 +589,20 @@ export class FolderHubSettingTab extends PluginSettingTab {
 				t.setValue(s.preserveEdits).onChange(async (v) => {
 					s.preserveEdits = v;
 					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Прятать служебные метки при редактировании")
+			.setDesc(
+				"Строки «%% folder-hub:start %%» и «%% folder-hub:end %%» отмечают, где плагин пишет список. В режиме чтения они " +
+					"не видны всегда; с этой опцией их не видно и в режиме редактирования (Live Preview). В режиме исходного кода они видны.",
+			)
+			.addToggle((t) =>
+				t.setValue(s.hideMarkers).onChange(async (v) => {
+					s.hideMarkers = v;
+					await save();
+					this.plugin.applyEditorExtensions();
 				}),
 			);
 
@@ -1304,8 +1324,9 @@ export class FolderHubSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Показывать уровень ветки")
 			.setDesc(
-				"Опыт ветки = слова во всех её заметках + 25 за каждую заметку. Карточка уровня появляется в начале списка " +
-					"главного файла, в панели календаря — список веток. При повышении уровня — уведомление и вспышка в графе.",
+				"Опыт ветки = слова во всех её заметках + 25 за каждую заметку. Карточка уровня стоит в самом начале списка " +
+					"главного файла, в панели календаря — список веток. При повышении уровня — уведомление и вспышка в графе. " +
+					"Выключите, чтобы убрать карточку из всех главных файлов полностью.",
 			)
 			.addToggle((t) =>
 				t.setValue(s.branchLevels).onChange(async (v) => {
@@ -1313,6 +1334,20 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					await save();
 					await this.plugin.updateAll(false);
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Анимация полосы уровня")
+			.setDesc("Энергия течёт к краю полосы, рябь бежит по ней волнами, блик изредка пробегает. Без анимации — спокойная полоса.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ energy: "Энергия", ripple: "Рябь", shine: "Блик", none: "Без анимации" })
+					.setValue(s.levelBarFx)
+					.onChange(async (v) => {
+						s.levelBarFx = v as typeof s.levelBarFx;
+						await save();
+						this.plugin.levels.refreshViews();
+					}),
 			);
 	}
 

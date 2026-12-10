@@ -1313,3 +1313,11 @@ test("views don't shadow Obsidian's own view methods", () => {
 	}
 	assert.deepEqual(bad, []);
 });
+
+import { markerLines } from "../src/hide-markers";
+
+test("hide markers: only whole marker lines", () => {
+	const t = "# Hub\n%% folder-hub:start %%\n- [[A]]\n  %% folder-hub:end %%\nтекст %% folder-hub:start %% внутри";
+	assert.deepEqual(markerLines(t).map(([a, b]) => t.slice(a, b).trim()), ["%% folder-hub:start %%", "%% folder-hub:end %%"]);
+	assert.deepEqual(markerLines("обычная заметка"), []);
+});

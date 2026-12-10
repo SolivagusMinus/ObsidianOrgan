@@ -30,3 +30,4 @@ export class ItemView {
 	constructor(public leaf: unknown) {}
 }
 export const setTooltip = () => {};
+export const editorLivePreviewField = undefined as any;

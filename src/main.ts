@@ -23,6 +23,8 @@ import { SyncManager, SyncView, VIEW_TYPE_SYNC } from "./sync-view";
 import { WidgetExport } from "./widget-export";
 import { StudyManager } from "./study";
 import { IdeasManager, IdeasView, VIEW_TYPE_IDEAS } from "./ideas-view";
+import { hideMarkersExtension } from "./hide-markers";
+import type { Extension } from "@codemirror/state";
 import { ReviewModal, StudyView, VIEW_TYPE_STUDY, fireText } from "./study-view";
 import { combineStats } from "./sync";
 import { GraphTree } from "./graph";
@@ -176,6 +178,8 @@ export default class FolderHubPlugin extends Plugin {
 		});
 
 		// ---- Helper: ideas for notes, missing notes, links to add
+		this.registerEditorExtension(this.editorExtensions);
+		this.applyEditorExtensions();
 		this.registerView(VIEW_TYPE_IDEAS, (leaf) => new IdeasView(leaf, this));
 		this.addRibbonIcon("lightbulb", "ObsOrg: идеи для заметок", () => void this.activateIdeas());
 		this.addCommand({ id: "ideas-open", name: "Помощник: идеи для заметок", callback: () => void this.activateIdeas() });
@@ -630,6 +634,17 @@ export default class FolderHubPlugin extends Plugin {
 			this.ascii.celebrate();
 			new Notice(`🎉 Цель на сегодня выполнена вместе со всеми устройствами: ${after.toLocaleString()} ${pluralRu(after, ["слово", "слова", "слов"])}!`);
 		}
+	}
+
+	/** Editor extensions, switched on and off by settings (the array is registered once). */
+	private editorExtensions: Extension[] = [];
+	private markerExt: Extension | null = null;
+
+	applyEditorExtensions() {
+		this.markerExt ??= hideMarkersExtension();
+		this.editorExtensions.length = 0;
+		if (this.settings.hideMarkers) this.editorExtensions.push(this.markerExt);
+		this.app.workspace.updateOptions();
 	}
 
 	async activateIdeas() {

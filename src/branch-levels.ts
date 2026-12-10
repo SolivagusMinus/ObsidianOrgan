@@ -40,7 +40,9 @@ class LevelCard extends MarkdownRenderChild {
 		const file = this.levels.plugin.app.vault.getAbstractFileByPath(this.sourcePath);
 		const folder = file instanceof TFile ? file.parent : null;
 		const el = this.containerEl;
-		el.toggleClass("fh-no-anim", !this.levels.plugin.settings.animations);
+		const set = this.levels.plugin.settings;
+		el.toggleClass("fh-no-anim", !set.animations);
+		for (const fx of ["energy", "ripple", "shine", "none"]) el.toggleClass(`fh-bar-${fx}`, set.levelBarFx === fx);
 		if (!folder || folder.isRoot()) {
 			el.empty();
 			return;

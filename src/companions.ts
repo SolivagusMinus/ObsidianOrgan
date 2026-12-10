@@ -21,7 +21,7 @@ export const COMPANIONS: Record<Companion, string> = {
 	demon: "Демон — круг призыва",
 	scavenger: "Падальщики — луг у частокола",
 	crawler: "Ползун-воин — шахта",
-	mage: "Маг-отшельник — читальня в башне",
+	mage: "Некромант — башня с фолиантом",
 };
 
 const STAGE = 64;
@@ -795,12 +795,22 @@ const crawler: Draw = (r, { st, t, mood, p }) => {
 
 // ------------------------------------------------------------------ mage
 
+/** A skull: cranium, jaw, dark sockets (facing a little to the side by `dir`). */
+function skull(r: Raster, x: number, y: number, k: number, dir = 1, v = 0.8) {
+	const bone: Mat = { v, amb: 0.5, spec: 0.3 };
+	ball(r, x, y, 1.5 * k, 1.35 * k, bone);
+	ball(r, x + dir * 0.35 * k, y + 1.1 * k, 0.95 * k, 0.6 * k, bone);
+	r.disk(x + dir * 0.05 * k, y + 0.15 * k, 0.42 * k, 0);
+	r.disk(x + dir * 0.85 * k, y + 0.15 * k, 0.36 * k, 0);
+	r.disk(x + dir * 0.5 * k, y + 0.75 * k, 0.18 * k, 0);
+}
+
 const mage: Draw = (r, { st, t, mood, p }) => {
-	// A reading room high in a tower: an arched window with the moon (it fills
-	// with today's progress), shelves of books, a table with candles. A hermit
-	// mage in a deep hood reads a heavy book on his knees; the progress is
-	// written on its pages.
-	const F = 40; // floor
+	// A necromancer's tower: a tall window with the moon (it fills with today's
+	// progress), a rune circle on the floor (its runes light up one by one),
+	// a candelabrum and skulls. He stands at a lectern over a huge folio; the
+	// progress is written on its pages, and at the goal the folio flares.
+	const F = 39.5; // floor
 	const sleep = mood === "sleep";
 	const happy = mood === "happy";
 	// Stone wall: faint courses of bricks.
@@ -812,156 +822,145 @@ const mage: Draw = (r, { st, t, mood, p }) => {
 			r.line([[x, y], [x, y + 5.2]], 0.1, 0.16);
 		}
 	}
-	// The window: an arch with night sky, stars and the moon.
-	const W: Pt[] = [[5, 27], [5, 12]];
-	for (let k = 0; k <= 10; k++) W.push([10 + Math.cos(Math.PI - (k / 10) * Math.PI) * 5, 12 - Math.sin((k / 10) * Math.PI) * 5]);
-	W.push([15, 27]);
+	// A tall narrow window: night sky, stars, the moon.
+	const W: Pt[] = [[4, 29], [4, 11]];
+	for (let k = 0; k <= 10; k++) W.push([8.5 + Math.cos(Math.PI - (k / 10) * Math.PI) * 4.5, 11 - Math.sin((k / 10) * Math.PI) * 5.5]);
+	W.push([13, 29]);
 	r.poly(W, 0);
 	r.line([...W, W[0]], 0.55, 0.5);
-	r.line([[10, 7], [10, 27]], 0.3, 0.42);
-	r.line([[5, 17.5], [15, 17.5]], 0.3, 0.42);
-	stars(r, st, t, (x, y) => x > 5.8 && x < 14.2 && y > 8 && y < 26.4 && Math.hypot(x - 12.4, y - 12.4) > 2.6, 8, 26);
-	moon(r, 12.4, 12.4, 1.9, p, 0.6);
-	r.rect(4, 27, 16, 28.2, 0.4); // sill
-	// Bookshelf on the right.
-	r.rect(53, 6, 64.5, F, 0.05);
-	r.frame(53, 6, 64.5, F, 0.55, 0.35);
-	for (let sh = 0; sh < 4; sh++) {
-		const y = 13.5 + sh * 8.5;
-		r.rect(53, y, 64.5, y + 0.7, 0.38);
-		let x = 54;
-		for (let b = 0; x < 63.3; b++) {
-			const w = 1 + noise(b, sh, 41) * 0.9;
-			const h = 4.6 + noise(b, sh, 43) * 2.2;
-			if (noise(b, sh, 47) < 0.12) {
-				x += w + 0.6;
-				continue;
-			}
-			const lean = noise(b, sh, 49) < 0.1 ? 0.9 : 0;
-			panel(r, [[x, y], [x + lean, y - h], [x + lean + w, y - h], [x + w, y]], [-0.2 + noise(b, sh, 51) * 0.4, -0.2, 1], { v: 0.3 + noise(b, sh, 53) * 0.25, amb: 0.6 });
-			x += w + 0.25;
-		}
+	r.line([[8.5, 5.5], [8.5, 29]], 0.28, 0.4);
+	stars(r, st, t, (x, y) => x > 4.8 && x < 12.2 && y > 6 && y < 28.4 && Math.hypot(x - 10.4, y - 11) > 2.4, 8, 28);
+	moon(r, 10.4, 11, 1.75, p, 0.6);
+	r.rect(3, 29, 14, 30.2, 0.4);
+	// A ledge with skulls on the right wall.
+	r.rect(50, 19.6, 64.5, 20.6, 0.45);
+	skull(r, 57, 16.4, 2.3, -1, 0.78);
+	// Floor and the rune circle.
+	r.rect(-1, F, 65, HH + 1, 0.07);
+	const ccx = 30;
+	const ccy = F + 2;
+	const RX = 21;
+	const RY = 2.3;
+	const pulse = 0.5 + 0.5 * Math.sin(t / 2);
+	r.ellipse(ccx, ccy, RX + 0.8, RY + 0.55, happy ? 0.45 + pulse * 0.2 : 0.24);
+	r.ellipse(ccx, ccy, RX, RY, 0.03);
+	const lit = Math.round(Math.min(1, p) * 10);
+	for (let k = 0; k < 10; k++) {
+		const a = (k / 10) * Math.PI * 2 + 0.3;
+		const on = k < lit && !sleep;
+		r.text(k % 3 === 0 ? "*" : k % 3 === 1 ? "+" : "x", ccx + Math.cos(a) * (RX - 2.5), ccy + Math.sin(a) * (RY - 0.6), 0.55, on ? (happy ? 0.9 + pulse * 0.1 : 0.95) : 0.3);
 	}
-	// Floor boards.
-	r.rect(-1, F, 65, HH + 1, 0.08);
-	for (let k = 0; k < 4; k++) r.line([[-1, F + 1 + k * 1.3], [65, F + 1 + k * 1.3]], 0.1, 0.2);
-
-	// A small table with candles and a stack of books.
-	const tx = 47.5;
-	tube(r, [tx - 3.4, 31], [tx - 3.4, F], 0.45, 0.45, { v: 0.5 });
-	tube(r, [tx + 3.4, 31], [tx + 3.4, F], 0.45, 0.45, { v: 0.5 });
-	panel(r, [[tx - 4.6, 30.2], [tx + 4.6, 30.2], [tx + 4.6, 31.4], [tx - 4.6, 31.4]], [0, -0.6, 1], { v: 0.7, amb: 0.5 });
-	panel(r, [[tx + 0.4, 30.2], [tx + 4.2, 30.2], [tx + 4.2, 28.8], [tx + 0.4, 28.8]], [0.2, -0.3, 1], { v: 0.6 });
-	panel(r, [[tx + 0.8, 28.8], [tx + 3.8, 28.8], [tx + 3.8, 27.6], [tx + 0.8, 27.6]], [-0.2, -0.3, 1], { v: 0.8 });
-	const candle = (x: number, h: number, k: number) => {
-		tube(r, [x, 30.2], [x, 30.2 - h], 0.45, 0.42, { v: 0.85, amb: 0.6 });
+	// A tall candelabrum with three candles.
+	const cdx = 47;
+	tube(r, [cdx, F], [cdx, 24.5], 0.45, 0.35, { v: 0.6, amb: 0.5, spec: 0.4 });
+	ball(r, cdx, F - 0.3, 2, 0.6, { v: 0.5 });
+	r.line([[cdx - 3, 23.2], [cdx - 2.6, 24.6], [cdx, 25], [cdx + 2.6, 24.6], [cdx + 3, 23.2]], 0.28, 0.6);
+	[cdx - 3, cdx, cdx + 3].forEach((x, k) => {
+		const top = k === 1 ? 20.2 : 21.2;
+		tube(r, [x, 23.3 - (k === 1 ? 1.2 : 0)], [x, top], 0.42, 0.4, { v: 0.85, amb: 0.6 });
 		if (sleep) {
-			// Blown out: a thread of smoke.
 			const ph = (t + k * 3) % 8;
-			r.disk(x + Math.sin(ph) * 0.4, 30.2 - h - 1 - ph * 0.6, 0.25, 0.4);
+			r.disk(x + Math.sin(ph) * 0.4, top - 1 - ph * 0.6, 0.25, 0.4);
 			return;
 		}
 		const fl = noise(k, t, 5);
-		ball(r, x + (fl - 0.5) * 0.3, 30.2 - h - 1 - fl * 0.3, 0.45, 0.9 + fl * 0.35, { v: 1, amb: 0.9 });
-	};
-	candle(tx - 2.6, 3.2, 0);
-	candle(tx - 1, 2, 1);
+		ball(r, x + (fl - 0.5) * 0.3, top - 1 - fl * 0.3, 0.42, 0.85 + fl * 0.3, { v: 1, amb: 0.9 });
+	});
+	skull(r, 54, F - 2.4, 1.8, -1, 0.66); // one more on the floor
 
-	// A staff leaning on the shelf; its crystal glows with progress.
-	tube(r, [52.4, F], [51.2, 10.5], 0.42, 0.36, { v: 0.6, amb: 0.5 });
-	const glow = 0.4 + Math.min(1, p) * 0.55 + (happy ? 0.05 * Math.sin(t) : 0);
-	ball(r, 51.1, 9.2, 0.9, 1.3, { v: glow, amb: 0.8, spec: 0.6 });
-
-	// ---- the mage, seated, turned a little toward us
-	const cx = 24.5;
-	const K = 1.4; // the mage fills the room
-	r.scaleAround(K, cx, F);
-	const br = Math.sin(t / 2.8) * 0.25; // breathing
-	const bow = sleep ? 2.2 : 0; // the head sinks when he dozes off
-	const robe: Mat = { v: 0.66, amb: 0.42, spec: 0.15 };
-	const robeFar: Mat = { v: 0.5, amb: 0.55 };
-	const skin: Mat = { v: 0.85, amb: 0.55 };
-	shadow(r, cx + 3, F + 0.2, 8, 0.8);
-	// Chair behind him.
-	tube(r, [cx - 4.6, F], [cx - 5.4, 17], 0.55, 0.5, { v: 0.4 });
-	ball(r, cx - 5.4, 16.6, 0.8, 0.8, { v: 0.5 });
-
-	const hipY = 32.5;
-	const knee: Pt = [cx + 6.2, 31.8];
-	const hem: Pt = [cx + 7, F - 0.4];
-	// Far leg and far arm, darker.
-	const back = new Figure(r, 0.4);
-	back.limb([[cx + 1, hipY - 0.6], [knee[0] + 0.6, knee[1] - 0.7], [hem[0] + 1.2, hem[1] - 0.2]], [2.2, 1.7, 1.5], robeFar);
-	const book: Pt = happy ? [cx + 4.5, 17.5 + Math.sin(t) * 0.4] : [cx + 6, 28.3 + bow * 0.3];
-	const fsh: Pt = [cx + 2.6, 20.6 + br + bow * 0.5];
-	back.limb([fsh, [fsh[0] + 2.8, happy ? 16.5 : 25.6], [book[0] + 2.8, book[1] - 0.6]], [1.5, 1.2, 1], robeFar);
-	back.draw();
-
-	// Body: robe falling from the shoulders, lap, near leg with the hem.
-	const body = new Figure(r, 0.5);
-	body.ball(cx, 25 + br * 0.5 + bow * 0.4, 4.6, 6.8, robe) // torso
-		.ball(cx + 1.2, hipY, 4.4, 2.6, robe) // lap
-		.limb([[cx + 1.5, hipY + 0.4], knee, hem], [2.4, 1.9, 2.1], robe)
-		.ball(hem[0] + 0.6, F - 0.3, 1.5, 0.55, { v: 0.35, amb: 0.6 }); // shoe under the hem
-	body.draw();
-	// Hood, the face in shadow, glowing eyes, long white beard.
-	const hx = cx + 1.2 + bow * 0.5;
-	const hy = 15.6 + br + bow;
-	const head = new Figure(r, 0.45);
-	head.ball(hx - 0.6, hy + 0.3, 3.4, 3.9, robe) // hood
-		.ball(hx - 1.6, hy - 2.6, 1.6, 1.4, robe, 0.6) // its point falling back
-		.then(() => {
-			r.ellipse(hx + 0.5, hy + 1, 2.3, 2.8, 0); // the dark opening
-			if (!sleep) {
-				const blink = (t + 5) % 23 === 0;
-				const bright = mood === "watch" ? 1 : 0.92;
-				if (!blink) {
-					r.disk(hx - 0.35, hy + 0.5, 0.5, bright);
-					r.disk(hx + 1.35, hy + 0.5, 0.45, bright * 0.9);
-				}
-			}
-			// Beard: from the chin down over the chest, a little wavy.
-			const sway = Math.sin(t / 3) * 0.2;
-			panel(r, [[hx - 1.3, hy + 2.4], [hx + 2.3, hy + 2.3], [hx + 2.1 + sway, hy + 6.8], [hx + 0.6 + sway, hy + 9.8], [hx - 0.9 + sway, hy + 6.6]], [0.1, -0.3, 1], { v: 1, amb: 0.75 }, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
-			r.line([[hx + 0.5, hy + 3], [hx + 0.6 + sway, hy + 8.6]], 0.12, 0.6);
-		});
-	head.draw();
-
-	// The book, open, and the near arm holding it.
-	const bx = book[0];
-	const by = book[1];
-	const tilt = happy ? -0.15 : 0.12;
-	const page = (dir: number, v: number) =>
-		panel(r, [[bx, by], [bx + dir * 4.6, by - 0.9 + dir * tilt * 4], [bx + dir * 4.6, by + 2.4 + dir * tilt * 4], [bx, by + 3]], [dir * 0.25, -0.6, 1], { v, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
-	r.poly([[bx - 4.9, by - 0.6 - tilt * 4], [bx + 4.9, by - 1.2 + tilt * 4], [bx + 4.9, by + 2.9 + tilt * 4], [bx - 4.9, by + 3.4 - tilt * 4]], 0.25); // cover
-	page(-1, 0.9);
-	page(1, 0.96);
-	r.line([[bx, by - 0.1], [bx, by + 3]], 0.12, 0.3);
-	// Turning a page now and then (more often while you type).
+	// The lectern and the folio.
+	const lx = 36;
+	tube(r, [lx, F], [lx, 27], 0.75, 0.6, { v: 0.55, amb: 0.5 });
+	ball(r, lx, F - 0.3, 2.4, 0.7, { v: 0.45 });
+	const top0: Pt = [lx - 5.4, 26.2];
+	const top1: Pt = [lx + 5.4, 23.6];
+	panel(r, [top0, top1, [top1[0], top1[1] + 1.3], [top0[0], top0[1] + 1.3]], [0.1, -0.7, 1], { v: 0.6, amb: 0.5 });
+	const bx = lx;
+	const by = 23.9;
+	const lift = happy ? -0.4 : 0;
+	const pageL: Pt[] = [[bx, by + lift], [bx - 5.6, by + 1.2], [bx - 5.6, by - 2.5], [bx, by - 3.9 + lift]];
+	const pageR: Pt[] = [[bx, by + lift], [bx + 5.6, by - 1.2], [bx + 5.6, by - 4.8], [bx, by - 3.9 + lift]];
+	r.poly([[bx - 6, by + 1.6], [bx + 6, by - 0.9], [bx + 6, by - 5.1], [bx - 6, by - 2.8]], 0.22); // cover
+	panel(r, pageL, [-0.2, -0.6, 1], { v: 0.9, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+	panel(r, pageR, [0.2, -0.6, 1], { v: 0.96, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+	r.line([[bx, by - 3.9 + lift], [bx, by + lift]], 0.12, 0.3);
 	const every = mood === "watch" ? 7 : 16;
 	const fp = t % every;
 	if (!sleep && !happy && fp < 3) {
-		const w = Math.cos(((fp + 0.5) / 3) * Math.PI) * 4.4;
-		panel(r, [[bx, by], [bx + w, by - 1.6], [bx + w, by + 1.8], [bx, by + 3]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
+		// A page turning over.
+		const w = Math.cos(((fp + 0.5) / 3) * Math.PI) * 5.2;
+		panel(r, [[bx, by], [bx + w, by - Math.sign(w) * 1.2 - 0.8], [bx + w, by - Math.sign(w) * 1.2 - 4.4], [bx, by - 3.9]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
 	}
-	const sign: Pt = [cx + (bx + 0.2 - cx) * K, F + (by + 1.3 - F) * K];
-	const nsh: Pt = [cx - 2.4, 20.8 + br + bow * 0.5];
+	const sign: Pt = [bx + 0.3, by - 1.9];
+
+	// ---- the necromancer, standing at the lectern, turned toward it
+	const cx = 24;
+	const br = Math.sin(t / 2.8) * 0.2;
+	const bow = sleep ? 1.8 : 0;
+	const robe: Mat = { v: 0.62, amb: 0.4, spec: 0.18 };
+	const robeFar: Mat = { v: 0.42, amb: 0.55 };
+	const skin: Mat = { v: 0.85, amb: 0.55, spec: 0.15 };
+	const hair: Mat = { v: 1, amb: 0.7 };
+	shadow(r, cx + 1, F + 0.3, 7, 0.7);
+	const shY = 20.2 + br;
+	const nearSh: Pt = [cx + 1.4, shY + 0.4];
+	const farSh: Pt = [cx + 2.8, shY - 0.6];
+	// Far arm, darker, behind the body.
+	const back = new Figure(r, 0.4);
+	if (happy) back.limb([farSh, [cx + 6, shY - 4.5], [cx + 7.5, shY - 9.5]], [1.3, 1.1, 0.9], robeFar);
+	else back.limb([farSh, [cx + 5.6, shY + 2.2], [bx + 2.2, by - 3.2]], [1.3, 1.1, 0.85], robeFar);
+	back.draw();
+	// Robe: a long cone from the shoulders to the floor, a high collar.
+	const body = new Figure(r, 0.5);
+	body.tube([cx + 0.6, shY + 0.6], [cx - 0.4, F - 1.6], 3.1, 5.4, robe)
+		.ball(cx - 0.4, F - 1.2, 5.6, 1.3, robe) // hem on the floor
+		.ball(cx + 0.8, shY + 0.4, 3.8, 2.2, robe) // shoulders
+		.ball(cx - 0.6, shY - 1.2, 1.9, 2.1, robeFar); // collar behind the neck
+	body.draw();
+	// Head: long white hair falling back, a long beard, a hooked nose; bowed when asleep.
+	const hx = cx + 1.6 + bow * 0.8;
+	const hy = 15.6 + br + bow;
+	const head = new Figure(r, 0.45);
+	head.ball(hx, hy, 2.1, 2.4, skin)
+		.ball(hx + 1.9, hy + 0.4, 0.55, 0.5, skin) // nose
+		.then(() => {
+			const sway = Math.sin(t / 3) * 0.2;
+			// Hair: from the crown down the back over the collar.
+			panel(r, [[hx - 1.9, hy - 1.6], [hx + 0.6, hy - 2.5], [hx - 0.3, hy - 0.4], [hx - 1.4, hy + 3], [hx - 2.6 + sway, hy + 6.5], [hx - 3.4 + sway, hy + 4]], [-0.3, -0.4, 1], hair, (x, y) => 0.75 + 0.25 * Math.sin(y * 3 + x));
+			// Beard.
+			panel(r, [[hx - 0.1, hy + 1.4], [hx + 1.9, hy + 1.3], [hx + 1.9 + sway, hy + 4.6], [hx + 1.2 + sway, hy + 7.4], [hx + 0.2 + sway, hy + 4.2]], [0.2, -0.3, 1], hair, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
+			r.line([[hx + 0.9, hy + 1.8], [hx + 1.1 + sway, hy + 6.4]], 0.1, 0.55);
+			// Brow and eye: a glint while awake, shut when asleep.
+			r.line([[hx + 0.4, hy - 0.5], [hx + 1.8, hy - 0.3]], 0.16, 0.08);
+			if (sleep) r.line([[hx + 0.6, hy + 0.1], [hx + 1.5, hy + 0.2]], 0.12, 0.08);
+			else {
+				r.disk(hx + 1.1, hy + 0.1, 0.38, 0);
+				r.disk(hx + 1.25, hy + 0.05, 0.16, mood === "watch" ? 1 : 0.85);
+			}
+		});
+	head.draw();
+	// Near arm in a wide sleeve; while you type a finger runs along the lines.
 	const arm = new Figure(r, 0.45);
-	const elbow: Pt = happy ? [nsh[0] + 1, 15] : [nsh[0] + 1.4, 26.8];
-	arm.ball(nsh[0], nsh[1], 2.3, 2, robe)
-		.limb([nsh, elbow, [bx - 3.6, by + 1.6]], [1.7, 1.5, 1.4], robe) // wide sleeve
-		.ball(bx - 3.9, by + 1.9, 0.75, 0.6, skin)
+	const trace = mood === "watch" ? Math.sin(t * 1.3) * 1.6 : 0;
+	const hand: Pt = happy ? [cx + 3, shY - 10] : sleep ? [bx - 3.6, by + 0.6] : [bx - 3 + trace, by - 1.3 + trace * 0.25];
+	const elbow: Pt = happy ? [cx + 0.2, shY - 4.6] : [cx + 2.6, shY + 5];
+	arm.ball(nearSh[0], nearSh[1], 2.2, 2, robe)
+		.limb([nearSh, elbow, [hand[0] - 1, hand[1] + 0.3]], [1.6, 1.5, 1.6], robe)
+		.ball(hand[0], hand[1], 0.7, 0.55, skin)
 		.draw();
 	if (happy) {
-		// Runes rise from the pages.
-		for (let k = 0; k < 6; k++) {
+		// The folio flares: rays from the pages, runes rising.
+		for (let k = 0; k < 7; k++) {
+			const a = -Math.PI / 2 + (k - 3) * 0.32 + Math.sin(t * 0.5) * 0.05;
+			const L = 4 + ((t + k) % 3) * 1.4;
+			r.line([[bx + Math.cos(a) * 2.5, by - 3 + Math.sin(a) * 2.5], [bx + Math.cos(a) * (2.5 + L), by - 3 + Math.sin(a) * (2.5 + L)]], 0.16, 0.95);
+		}
+		for (let k = 0; k < 5; k++) {
 			const ph = (t * 0.7 + k * 2.3) % 9;
-			r.text(k % 2 ? "*" : "+", bx - 3 + k * 1.3 + Math.sin(ph + k) * 0.6, by - 2 - ph * 1.4, 0.6, ph < 6 ? 0.98 : 0.5);
+			r.text(k % 2 ? "*" : "+", bx - 4 + k * 2 + Math.sin(ph + k) * 0.6, by - 6 - ph * 1.3, 0.6, ph < 6 ? 0.98 : 0.5);
 		}
 	}
-	r.resetTransform();
-	r.scaleAround(OWL_COLS / STAGE, 0, 0);
-	if (sleep) zzz(r, cx + (hx + 3 - cx) * K, F + (hy - 4 - F) * K, t);
+	if (sleep) zzz(r, hx + 2.5, hy - 4, t);
 	return sign;
 };
 

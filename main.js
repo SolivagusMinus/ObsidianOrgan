@@ -935,7 +935,7 @@ var COMPANIONS = {
   demon: "\u0414\u0435\u043C\u043E\u043D \u2014 \u043A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430",
   scavenger: "\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u2014 \u043B\u0443\u0433 \u0443 \u0447\u0430\u0441\u0442\u043E\u043A\u043E\u043B\u0430",
   crawler: "\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u2014 \u0448\u0430\u0445\u0442\u0430",
-  mage: "\u041C\u0430\u0433-\u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A \u2014 \u0447\u0438\u0442\u0430\u043B\u044C\u043D\u044F \u0432 \u0431\u0430\u0448\u043D\u0435"
+  mage: "\u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u2014 \u0431\u0430\u0448\u043D\u044F \u0441 \u0444\u043E\u043B\u0438\u0430\u043D\u0442\u043E\u043C"
 };
 var STAGE = 64;
 var HH = OWL_ROWS * STAGE * ASPECT / OWL_COLS;
@@ -1563,8 +1563,16 @@ var crawler = (r, { st, t, mood, p }) => {
   }
   return sign;
 };
+function skull(r, x, y, k, dir = 1, v = 0.8) {
+  const bone = { v, amb: 0.5, spec: 0.3 };
+  ball(r, x, y, 1.5 * k, 1.35 * k, bone);
+  ball(r, x + dir * 0.35 * k, y + 1.1 * k, 0.95 * k, 0.6 * k, bone);
+  r.disk(x + dir * 0.05 * k, y + 0.15 * k, 0.42 * k, 0);
+  r.disk(x + dir * 0.85 * k, y + 0.15 * k, 0.36 * k, 0);
+  r.disk(x + dir * 0.5 * k, y + 0.75 * k, 0.18 * k, 0);
+}
 var mage = (r, { st, t, mood, p }) => {
-  const F = 40;
+  const F = 39.5;
   const sleep = mood === "sleep";
   const happy = mood === "happy";
   for (let row = 0; row < 7; row++) {
@@ -1575,126 +1583,120 @@ var mage = (r, { st, t, mood, p }) => {
       r.line([[x, y], [x, y + 5.2]], 0.1, 0.16);
     }
   }
-  const W2 = [[5, 27], [5, 12]];
-  for (let k = 0; k <= 10; k++) W2.push([10 + Math.cos(Math.PI - k / 10 * Math.PI) * 5, 12 - Math.sin(k / 10 * Math.PI) * 5]);
-  W2.push([15, 27]);
+  const W2 = [[4, 29], [4, 11]];
+  for (let k = 0; k <= 10; k++) W2.push([8.5 + Math.cos(Math.PI - k / 10 * Math.PI) * 4.5, 11 - Math.sin(k / 10 * Math.PI) * 5.5]);
+  W2.push([13, 29]);
   r.poly(W2, 0);
   r.line([...W2, W2[0]], 0.55, 0.5);
-  r.line([[10, 7], [10, 27]], 0.3, 0.42);
-  r.line([[5, 17.5], [15, 17.5]], 0.3, 0.42);
-  stars(r, st, t, (x, y) => x > 5.8 && x < 14.2 && y > 8 && y < 26.4 && Math.hypot(x - 12.4, y - 12.4) > 2.6, 8, 26);
-  moon(r, 12.4, 12.4, 1.9, p, 0.6);
-  r.rect(4, 27, 16, 28.2, 0.4);
-  r.rect(53, 6, 64.5, F, 0.05);
-  r.frame(53, 6, 64.5, F, 0.55, 0.35);
-  for (let sh = 0; sh < 4; sh++) {
-    const y = 13.5 + sh * 8.5;
-    r.rect(53, y, 64.5, y + 0.7, 0.38);
-    let x = 54;
-    for (let b = 0; x < 63.3; b++) {
-      const w = 1 + noise(b, sh, 41) * 0.9;
-      const h = 4.6 + noise(b, sh, 43) * 2.2;
-      if (noise(b, sh, 47) < 0.12) {
-        x += w + 0.6;
-        continue;
-      }
-      const lean = noise(b, sh, 49) < 0.1 ? 0.9 : 0;
-      panel(r, [[x, y], [x + lean, y - h], [x + lean + w, y - h], [x + w, y]], [-0.2 + noise(b, sh, 51) * 0.4, -0.2, 1], { v: 0.3 + noise(b, sh, 53) * 0.25, amb: 0.6 });
-      x += w + 0.25;
-    }
+  r.line([[8.5, 5.5], [8.5, 29]], 0.28, 0.4);
+  stars(r, st, t, (x, y) => x > 4.8 && x < 12.2 && y > 6 && y < 28.4 && Math.hypot(x - 10.4, y - 11) > 2.4, 8, 28);
+  moon(r, 10.4, 11, 1.75, p, 0.6);
+  r.rect(3, 29, 14, 30.2, 0.4);
+  r.rect(50, 19.6, 64.5, 20.6, 0.45);
+  skull(r, 57, 16.4, 2.3, -1, 0.78);
+  r.rect(-1, F, 65, HH + 1, 0.07);
+  const ccx = 30;
+  const ccy = F + 2;
+  const RX = 21;
+  const RY = 2.3;
+  const pulse = 0.5 + 0.5 * Math.sin(t / 2);
+  r.ellipse(ccx, ccy, RX + 0.8, RY + 0.55, happy ? 0.45 + pulse * 0.2 : 0.24);
+  r.ellipse(ccx, ccy, RX, RY, 0.03);
+  const lit2 = Math.round(Math.min(1, p) * 10);
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2 + 0.3;
+    const on = k < lit2 && !sleep;
+    r.text(k % 3 === 0 ? "*" : k % 3 === 1 ? "+" : "x", ccx + Math.cos(a) * (RX - 2.5), ccy + Math.sin(a) * (RY - 0.6), 0.55, on ? happy ? 0.9 + pulse * 0.1 : 0.95 : 0.3);
   }
-  r.rect(-1, F, 65, HH + 1, 0.08);
-  for (let k = 0; k < 4; k++) r.line([[-1, F + 1 + k * 1.3], [65, F + 1 + k * 1.3]], 0.1, 0.2);
-  const tx = 47.5;
-  tube(r, [tx - 3.4, 31], [tx - 3.4, F], 0.45, 0.45, { v: 0.5 });
-  tube(r, [tx + 3.4, 31], [tx + 3.4, F], 0.45, 0.45, { v: 0.5 });
-  panel(r, [[tx - 4.6, 30.2], [tx + 4.6, 30.2], [tx + 4.6, 31.4], [tx - 4.6, 31.4]], [0, -0.6, 1], { v: 0.7, amb: 0.5 });
-  panel(r, [[tx + 0.4, 30.2], [tx + 4.2, 30.2], [tx + 4.2, 28.8], [tx + 0.4, 28.8]], [0.2, -0.3, 1], { v: 0.6 });
-  panel(r, [[tx + 0.8, 28.8], [tx + 3.8, 28.8], [tx + 3.8, 27.6], [tx + 0.8, 27.6]], [-0.2, -0.3, 1], { v: 0.8 });
-  const candle = (x, h, k) => {
-    tube(r, [x, 30.2], [x, 30.2 - h], 0.45, 0.42, { v: 0.85, amb: 0.6 });
+  const cdx = 47;
+  tube(r, [cdx, F], [cdx, 24.5], 0.45, 0.35, { v: 0.6, amb: 0.5, spec: 0.4 });
+  ball(r, cdx, F - 0.3, 2, 0.6, { v: 0.5 });
+  r.line([[cdx - 3, 23.2], [cdx - 2.6, 24.6], [cdx, 25], [cdx + 2.6, 24.6], [cdx + 3, 23.2]], 0.28, 0.6);
+  [cdx - 3, cdx, cdx + 3].forEach((x, k) => {
+    const top = k === 1 ? 20.2 : 21.2;
+    tube(r, [x, 23.3 - (k === 1 ? 1.2 : 0)], [x, top], 0.42, 0.4, { v: 0.85, amb: 0.6 });
     if (sleep) {
       const ph = (t + k * 3) % 8;
-      r.disk(x + Math.sin(ph) * 0.4, 30.2 - h - 1 - ph * 0.6, 0.25, 0.4);
+      r.disk(x + Math.sin(ph) * 0.4, top - 1 - ph * 0.6, 0.25, 0.4);
       return;
     }
     const fl = noise(k, t, 5);
-    ball(r, x + (fl - 0.5) * 0.3, 30.2 - h - 1 - fl * 0.3, 0.45, 0.9 + fl * 0.35, { v: 1, amb: 0.9 });
-  };
-  candle(tx - 2.6, 3.2, 0);
-  candle(tx - 1, 2, 1);
-  tube(r, [52.4, F], [51.2, 10.5], 0.42, 0.36, { v: 0.6, amb: 0.5 });
-  const glow = 0.4 + Math.min(1, p) * 0.55 + (happy ? 0.05 * Math.sin(t) : 0);
-  ball(r, 51.1, 9.2, 0.9, 1.3, { v: glow, amb: 0.8, spec: 0.6 });
-  const cx = 24.5;
-  const K = 1.4;
-  r.scaleAround(K, cx, F);
-  const br = Math.sin(t / 2.8) * 0.25;
-  const bow = sleep ? 2.2 : 0;
-  const robe = { v: 0.66, amb: 0.42, spec: 0.15 };
-  const robeFar = { v: 0.5, amb: 0.55 };
-  const skin = { v: 0.85, amb: 0.55 };
-  shadow(r, cx + 3, F + 0.2, 8, 0.8);
-  tube(r, [cx - 4.6, F], [cx - 5.4, 17], 0.55, 0.5, { v: 0.4 });
-  ball(r, cx - 5.4, 16.6, 0.8, 0.8, { v: 0.5 });
-  const hipY = 32.5;
-  const knee = [cx + 6.2, 31.8];
-  const hem = [cx + 7, F - 0.4];
-  const back = new Figure(r, 0.4);
-  back.limb([[cx + 1, hipY - 0.6], [knee[0] + 0.6, knee[1] - 0.7], [hem[0] + 1.2, hem[1] - 0.2]], [2.2, 1.7, 1.5], robeFar);
-  const book = happy ? [cx + 4.5, 17.5 + Math.sin(t) * 0.4] : [cx + 6, 28.3 + bow * 0.3];
-  const fsh = [cx + 2.6, 20.6 + br + bow * 0.5];
-  back.limb([fsh, [fsh[0] + 2.8, happy ? 16.5 : 25.6], [book[0] + 2.8, book[1] - 0.6]], [1.5, 1.2, 1], robeFar);
-  back.draw();
-  const body = new Figure(r, 0.5);
-  body.ball(cx, 25 + br * 0.5 + bow * 0.4, 4.6, 6.8, robe).ball(cx + 1.2, hipY, 4.4, 2.6, robe).limb([[cx + 1.5, hipY + 0.4], knee, hem], [2.4, 1.9, 2.1], robe).ball(hem[0] + 0.6, F - 0.3, 1.5, 0.55, { v: 0.35, amb: 0.6 });
-  body.draw();
-  const hx = cx + 1.2 + bow * 0.5;
-  const hy = 15.6 + br + bow;
-  const head = new Figure(r, 0.45);
-  head.ball(hx - 0.6, hy + 0.3, 3.4, 3.9, robe).ball(hx - 1.6, hy - 2.6, 1.6, 1.4, robe, 0.6).then(() => {
-    r.ellipse(hx + 0.5, hy + 1, 2.3, 2.8, 0);
-    if (!sleep) {
-      const blink = (t + 5) % 23 === 0;
-      const bright = mood === "watch" ? 1 : 0.92;
-      if (!blink) {
-        r.disk(hx - 0.35, hy + 0.5, 0.5, bright);
-        r.disk(hx + 1.35, hy + 0.5, 0.45, bright * 0.9);
-      }
-    }
-    const sway = Math.sin(t / 3) * 0.2;
-    panel(r, [[hx - 1.3, hy + 2.4], [hx + 2.3, hy + 2.3], [hx + 2.1 + sway, hy + 6.8], [hx + 0.6 + sway, hy + 9.8], [hx - 0.9 + sway, hy + 6.6]], [0.1, -0.3, 1], { v: 1, amb: 0.75 }, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
-    r.line([[hx + 0.5, hy + 3], [hx + 0.6 + sway, hy + 8.6]], 0.12, 0.6);
+    ball(r, x + (fl - 0.5) * 0.3, top - 1 - fl * 0.3, 0.42, 0.85 + fl * 0.3, { v: 1, amb: 0.9 });
   });
-  head.draw();
-  const bx = book[0];
-  const by = book[1];
-  const tilt = happy ? -0.15 : 0.12;
-  const page = (dir, v) => panel(r, [[bx, by], [bx + dir * 4.6, by - 0.9 + dir * tilt * 4], [bx + dir * 4.6, by + 2.4 + dir * tilt * 4], [bx, by + 3]], [dir * 0.25, -0.6, 1], { v, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
-  r.poly([[bx - 4.9, by - 0.6 - tilt * 4], [bx + 4.9, by - 1.2 + tilt * 4], [bx + 4.9, by + 2.9 + tilt * 4], [bx - 4.9, by + 3.4 - tilt * 4]], 0.25);
-  page(-1, 0.9);
-  page(1, 0.96);
-  r.line([[bx, by - 0.1], [bx, by + 3]], 0.12, 0.3);
+  skull(r, 54, F - 2.4, 1.8, -1, 0.66);
+  const lx = 36;
+  tube(r, [lx, F], [lx, 27], 0.75, 0.6, { v: 0.55, amb: 0.5 });
+  ball(r, lx, F - 0.3, 2.4, 0.7, { v: 0.45 });
+  const top0 = [lx - 5.4, 26.2];
+  const top1 = [lx + 5.4, 23.6];
+  panel(r, [top0, top1, [top1[0], top1[1] + 1.3], [top0[0], top0[1] + 1.3]], [0.1, -0.7, 1], { v: 0.6, amb: 0.5 });
+  const bx = lx;
+  const by = 23.9;
+  const lift = happy ? -0.4 : 0;
+  const pageL = [[bx, by + lift], [bx - 5.6, by + 1.2], [bx - 5.6, by - 2.5], [bx, by - 3.9 + lift]];
+  const pageR = [[bx, by + lift], [bx + 5.6, by - 1.2], [bx + 5.6, by - 4.8], [bx, by - 3.9 + lift]];
+  r.poly([[bx - 6, by + 1.6], [bx + 6, by - 0.9], [bx + 6, by - 5.1], [bx - 6, by - 2.8]], 0.22);
+  panel(r, pageL, [-0.2, -0.6, 1], { v: 0.9, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+  panel(r, pageR, [0.2, -0.6, 1], { v: 0.96, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+  r.line([[bx, by - 3.9 + lift], [bx, by + lift]], 0.12, 0.3);
   const every = mood === "watch" ? 7 : 16;
   const fp = t % every;
   if (!sleep && !happy && fp < 3) {
-    const w = Math.cos((fp + 0.5) / 3 * Math.PI) * 4.4;
-    panel(r, [[bx, by], [bx + w, by - 1.6], [bx + w, by + 1.8], [bx, by + 3]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
+    const w = Math.cos((fp + 0.5) / 3 * Math.PI) * 5.2;
+    panel(r, [[bx, by], [bx + w, by - Math.sign(w) * 1.2 - 0.8], [bx + w, by - Math.sign(w) * 1.2 - 4.4], [bx, by - 3.9]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
   }
-  const sign = [cx + (bx + 0.2 - cx) * K, F + (by + 1.3 - F) * K];
-  const nsh = [cx - 2.4, 20.8 + br + bow * 0.5];
+  const sign = [bx + 0.3, by - 1.9];
+  const cx = 24;
+  const br = Math.sin(t / 2.8) * 0.2;
+  const bow = sleep ? 1.8 : 0;
+  const robe = { v: 0.62, amb: 0.4, spec: 0.18 };
+  const robeFar = { v: 0.42, amb: 0.55 };
+  const skin = { v: 0.85, amb: 0.55, spec: 0.15 };
+  const hair = { v: 1, amb: 0.7 };
+  shadow(r, cx + 1, F + 0.3, 7, 0.7);
+  const shY = 20.2 + br;
+  const nearSh = [cx + 1.4, shY + 0.4];
+  const farSh = [cx + 2.8, shY - 0.6];
+  const back = new Figure(r, 0.4);
+  if (happy) back.limb([farSh, [cx + 6, shY - 4.5], [cx + 7.5, shY - 9.5]], [1.3, 1.1, 0.9], robeFar);
+  else back.limb([farSh, [cx + 5.6, shY + 2.2], [bx + 2.2, by - 3.2]], [1.3, 1.1, 0.85], robeFar);
+  back.draw();
+  const body = new Figure(r, 0.5);
+  body.tube([cx + 0.6, shY + 0.6], [cx - 0.4, F - 1.6], 3.1, 5.4, robe).ball(cx - 0.4, F - 1.2, 5.6, 1.3, robe).ball(cx + 0.8, shY + 0.4, 3.8, 2.2, robe).ball(cx - 0.6, shY - 1.2, 1.9, 2.1, robeFar);
+  body.draw();
+  const hx = cx + 1.6 + bow * 0.8;
+  const hy = 15.6 + br + bow;
+  const head = new Figure(r, 0.45);
+  head.ball(hx, hy, 2.1, 2.4, skin).ball(hx + 1.9, hy + 0.4, 0.55, 0.5, skin).then(() => {
+    const sway = Math.sin(t / 3) * 0.2;
+    panel(r, [[hx - 1.9, hy - 1.6], [hx + 0.6, hy - 2.5], [hx - 0.3, hy - 0.4], [hx - 1.4, hy + 3], [hx - 2.6 + sway, hy + 6.5], [hx - 3.4 + sway, hy + 4]], [-0.3, -0.4, 1], hair, (x, y) => 0.75 + 0.25 * Math.sin(y * 3 + x));
+    panel(r, [[hx - 0.1, hy + 1.4], [hx + 1.9, hy + 1.3], [hx + 1.9 + sway, hy + 4.6], [hx + 1.2 + sway, hy + 7.4], [hx + 0.2 + sway, hy + 4.2]], [0.2, -0.3, 1], hair, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
+    r.line([[hx + 0.9, hy + 1.8], [hx + 1.1 + sway, hy + 6.4]], 0.1, 0.55);
+    r.line([[hx + 0.4, hy - 0.5], [hx + 1.8, hy - 0.3]], 0.16, 0.08);
+    if (sleep) r.line([[hx + 0.6, hy + 0.1], [hx + 1.5, hy + 0.2]], 0.12, 0.08);
+    else {
+      r.disk(hx + 1.1, hy + 0.1, 0.38, 0);
+      r.disk(hx + 1.25, hy + 0.05, 0.16, mood === "watch" ? 1 : 0.85);
+    }
+  });
+  head.draw();
   const arm = new Figure(r, 0.45);
-  const elbow = happy ? [nsh[0] + 1, 15] : [nsh[0] + 1.4, 26.8];
-  arm.ball(nsh[0], nsh[1], 2.3, 2, robe).limb([nsh, elbow, [bx - 3.6, by + 1.6]], [1.7, 1.5, 1.4], robe).ball(bx - 3.9, by + 1.9, 0.75, 0.6, skin).draw();
+  const trace = mood === "watch" ? Math.sin(t * 1.3) * 1.6 : 0;
+  const hand = happy ? [cx + 3, shY - 10] : sleep ? [bx - 3.6, by + 0.6] : [bx - 3 + trace, by - 1.3 + trace * 0.25];
+  const elbow = happy ? [cx + 0.2, shY - 4.6] : [cx + 2.6, shY + 5];
+  arm.ball(nearSh[0], nearSh[1], 2.2, 2, robe).limb([nearSh, elbow, [hand[0] - 1, hand[1] + 0.3]], [1.6, 1.5, 1.6], robe).ball(hand[0], hand[1], 0.7, 0.55, skin).draw();
   if (happy) {
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 7; k++) {
+      const a = -Math.PI / 2 + (k - 3) * 0.32 + Math.sin(t * 0.5) * 0.05;
+      const L2 = 4 + (t + k) % 3 * 1.4;
+      r.line([[bx + Math.cos(a) * 2.5, by - 3 + Math.sin(a) * 2.5], [bx + Math.cos(a) * (2.5 + L2), by - 3 + Math.sin(a) * (2.5 + L2)]], 0.16, 0.95);
+    }
+    for (let k = 0; k < 5; k++) {
       const ph = (t * 0.7 + k * 2.3) % 9;
-      r.text(k % 2 ? "*" : "+", bx - 3 + k * 1.3 + Math.sin(ph + k) * 0.6, by - 2 - ph * 1.4, 0.6, ph < 6 ? 0.98 : 0.5);
+      r.text(k % 2 ? "*" : "+", bx - 4 + k * 2 + Math.sin(ph + k) * 0.6, by - 6 - ph * 1.3, 0.6, ph < 6 ? 0.98 : 0.5);
     }
   }
-  r.resetTransform();
-  r.scaleAround(OWL_COLS / STAGE, 0, 0);
-  if (sleep) zzz(r, cx + (hx + 3 - cx) * K, F + (hy - 4 - F) * K, t);
+  if (sleep) zzz(r, hx + 2.5, hy - 4, t);
   return sign;
 };
 var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
@@ -1832,9 +1834,11 @@ var WHO = {
   "\u043F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D": "crawler",
   crawler: "crawler",
   \u043C\u0430\u0433: "mage",
+  \u043D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442: "mage",
   \u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A: "mage",
   "\u043C\u0430\u0433-\u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A": "mage",
-  mage: "mage"
+  mage: "mage",
+  necromancer: "mage"
 };
 function parseCompanion(v) {
   return v ? WHO[v.trim().toLowerCase()] : void 0;

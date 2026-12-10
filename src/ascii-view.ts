@@ -47,6 +47,7 @@ const WHO: Record<string, Companion> = {
 	демон: "demon", demon: "demon",
 	падальщик: "scavenger", падальщики: "scavenger", scavenger: "scavenger", scavengers: "scavenger",
 	ползун: "crawler", "ползун-воин": "crawler", crawler: "crawler",
+	маг: "mage", отшельник: "mage", "маг-отшельник": "mage", mage: "mage",
 };
 
 /** A creature named instead of a scene ("волк") → its companion; else undefined. */

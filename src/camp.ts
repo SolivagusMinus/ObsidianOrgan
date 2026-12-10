@@ -5,6 +5,7 @@
 import { OWL_COLS, OWL_ROWS, noise } from "./ascii";
 import { board, fireworks, zzz } from "./companions";
 import { ASPECT, Pt, Raster } from "./raster";
+import { Figure, Mat, ball, shadow, tube } from "./shade3d";
 import { WorkoutStats, fireLevel } from "./workout";
 
 const STAGE = 64;
@@ -217,82 +218,107 @@ function smoke(r: Raster, s: number, level: number) {
 	}
 }
 
-/** Which exercise the trainee does today (changes daily). */
-function drillOf(st: WorkoutStats): number {
-	let h = 0;
-	for (const ch of st.today) h = (h * 31 + ch.charCodeAt(0)) | 0;
-	return Math.abs(h) % 3;
-}
+/** The trainee is drawn bigger than the rest of the camp so his solids read as 3D (push-ups most of all). */
+const TK_PUSH = 1.8;
+const TK_REST = 1.45;
 
+/**
+ * The trainee as lit solids (shade3d): push-ups after a workout, warming his
+ * hands at the fire on a rest day, asleep by a dead fire. Seen from the side
+ * and a little from the front, so the far arm and leg show behind, darker.
+ */
 function trainee(r: Raster, st: WorkoutStats, s: number, level: number) {
-	const V = 0.86;
-	const limb = (a: Pt, b: Pt, w = 0.62) => r.capsule(a, b, w, V);
-	const at = (p: Pt, len: number, ang: number): Pt => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len];
+	r.resetTransform();
+	r.scaleAround(OWL_COLS / STAGE, 0, 0);
+	r.scaleAround(ZOOM, 32, 39);
+	r.scaleAround(st.trainedToday ? TK_PUSH : TK_REST, TX, GROUND);
+	const skin: Mat = { v: 0.95, amb: 0.5, spec: 0.3 };
+	const cloth: Mat = { v: 0.8, amb: 0.5, spec: 0.1 };
+	const farSkin: Mat = { v: 0.62, amb: 0.6 };
+	const farCloth: Mat = { v: 0.5, amb: 0.6 };
+	const lerp = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+	const G = GROUND;
 	if (st.trainedToday) {
-		const drill = drillOf(st);
-		const ph = s * 2.4;
-		if (drill === 0) {
-			// Jumping jacks.
-			const a = (1 - Math.cos(ph)) / 2;
-			const lift = Math.abs(Math.sin(ph)) * 0.9;
-			const hip: Pt = [TX, GROUND - 6 - lift];
-			const neck: Pt = [TX, hip[1] - 5.2];
-			for (const k of [-1, 1]) {
-				limb(hip, at(hip, 6, k * (0.1 + 0.32 * a)));
-				const sh: Pt = [TX + k * 0.5, neck[1] + 0.6];
-				const ang = k * (0.25 + 2.65 * a);
-				const el = at(sh, 2.6, ang);
-				limb(sh, el, 0.55);
-				limb(el, at(el, 2.5, ang + k * 0.2 * (1 - a)), 0.5);
-			}
-			limb(hip, neck, 0.95);
-			r.disk(TX, neck[1] - 1.9, 1.55, V);
-		} else if (drill === 1) {
-			// Squats, arms out front.
-			const d = (1 - Math.cos(ph * 0.8)) / 2;
-			const hip: Pt = [TX + 1.4 * d, GROUND - 6 + d * 2.8];
-			const knee: Pt = [TX - 1.6 * d, GROUND - 3.1 + d * 0.2];
-			for (const k of [-0.5, 0.5]) {
-				limb([hip[0] + k, hip[1]], [knee[0] + k, knee[1]]);
-				limb([knee[0] + k, knee[1]], [TX + k * 1.4 - 0.4, GROUND - 0.3]);
-			}
-			const neck: Pt = [hip[0] - 1.8 * d, hip[1] - 5];
-			limb(hip, neck, 0.95);
-			limb([neck[0], neck[1] + 0.7], [neck[0] - 4.6, neck[1] + 0.9 + d * 0.4], 0.55);
-			r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
-		} else {
-			// Push-ups facing the fire.
-			const d = (1 - Math.cos(ph * 0.9)) / 2;
-			const feet: Pt = [TX + 5, GROUND - 0.4];
-			const sh: Pt = [TX - 4.4, GROUND - 3.6 + d * 2];
-			limb(feet, sh, 0.85);
-			const hand: Pt = [TX - 4.6, GROUND - 0.3];
-			const el: Pt = [sh[0] + 0.8 + d * 1.2, (sh[1] + hand[1]) / 2 - d * 0.3];
-			limb(sh, el, 0.55);
-			limb(el, hand, 0.5);
-			r.disk(sh[0] - 1.9, sh[1] - 0.6 + d * 0.2, 1.5, V);
-		}
-		// Kettlebell by the feet.
-		r.disk(TX + 7.6, GROUND - 1, 1.15, 0.72);
-		r.frame(TX + 6.9, GROUND - 3.2, TX + 8.3, GROUND - 2, 0.35, 0.7);
+		// Push-ups facing the fire: down slowly, up quicker, a short rest at the top.
+		const ph = (s * 0.55) % 1;
+		const d = ph < 0.45 ? (1 - Math.cos((ph / 0.45) * Math.PI)) / 2 : ph < 0.75 ? (1 + Math.cos(((ph - 0.45) / 0.3) * Math.PI)) / 2 : 0;
+		const x0 = TX - 1;
+		const feet: Pt = [x0 + 6.2, G - 0.55];
+		const hand: Pt = [x0 - 4.3, G - 0.35];
+		const sh: Pt = [x0 - 4, G - 4.1 + d * 2.35];
+		const hip = lerp(feet, sh, 0.52);
+		const knee = lerp(feet, hip, 0.5);
+		const elbow = (o: number): Pt => [sh[0] + 0.5 + d * 1.5 + o, (sh[1] + hand[1]) / 2 - d * 0.9 - o * 0.4];
+		shadow(r, x0 + 1, G + 0.15, 6.8 - d, 0.55);
+		// Far arm and leg behind the body.
+		const back = new Figure(r, 0.32);
+		const fo: Pt = [0.55, -0.45];
+		const fsh: Pt = [sh[0] + fo[0], sh[1] + fo[1]];
+		const fhand: Pt = [hand[0] + 0.5, hand[1] - 0.2];
+		back.limb([fsh, elbow(0.5), fhand], [0.6, 0.52, 0.42], farSkin)
+			.limb([[hip[0] + fo[0], hip[1] + fo[1]], [knee[0] + 0.4, knee[1] - 0.35], [feet[0] + 0.4, feet[1] - 0.25]], [0.8, 0.6, 0.45], farCloth)
+			.draw();
+		// Body: legs, shorts, back, shoulders.
+		const body = new Figure(r, 0.34);
+		body.limb([hip, knee, feet], [0.85, 0.66, 0.48], cloth)
+			.ball(feet[0] + 0.5, feet[1] + 0.1, 0.75, 0.45, { v: 0.55, amb: 0.5 })
+			.ball(hip[0], hip[1] - 0.1, 1.25, 1.05, cloth) // seat
+			.tube(hip, lerp(hip, sh, 0.6), 1.05, 1.3, skin) // waist to back
+			.ball(sh[0] + 1.3, sh[1] + 0.25, 1.75, 1.3, skin, -0.15) // chest
+			.ball(sh[0], sh[1], 1.05, 0.95, skin) // shoulder
+			.tube([sh[0] - 0.4, sh[1] - 0.2], [sh[0] - 1.3, sh[1] - 0.6], 0.55, 0.5, skin) // neck
+			.draw();
+		const arm = new Figure(r, 0.3);
+		arm.limb([sh, elbow(0), hand], [0.66, 0.56, 0.46], skin).ball(hand[0] - 0.3, hand[1] + 0.05, 0.55, 0.38, skin).draw();
+		const hx = sh[0] - 2.1;
+		const hy = sh[1] - 0.8 + d * 0.25;
+		new Figure(r, 0.3)
+			.ball(hx, hy, 1.3, 1.2, skin)
+			.ball(hx + 0.35, hy - 0.55, 1.15, 0.75, { v: 0.3, amb: 0.7 }) // hair
+			.then(() => r.disk(hx - 0.75, hy + 0.05, 0.2, 0.05))
+			.draw();
+		// Sweat flying off at the top of each rep.
+		if (ph > 0.75 && ph < 0.95) for (const k of [0, 1]) r.disk(hx + 0.4 + k * 0.9, hy - 1.7 - (ph - 0.75) * 6 - k * 0.6, 0.22, 0.9);
 	} else if (level > 0) {
-		// Sitting on a stump, warming hands at the fire, breathing.
-		const b = Math.sin(s * 1.3) * 0.25;
-		r.rect(TX - 1.8, GROUND - 2.4, TX + 2, GROUND, 0.42);
-		const hip: Pt = [TX, GROUND - 2.8];
-		const neck: Pt = [TX - 0.6, hip[1] - 5 + b];
-		limb([hip[0] - 0.2, hip[1]], [TX - 3.3, GROUND - 3]);
-		limb([TX - 3.3, GROUND - 3], [TX - 3.6, GROUND - 0.3]);
-		limb(hip, neck, 0.95);
-		const reach = Math.sin(s * 0.7) * 0.4;
-		limb([neck[0], neck[1] + 0.8], [neck[0] - 4.8 - reach, neck[1] + 2.2], 0.55);
-		r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
+		// Rest day: on a stump, warming his hands at the fire, breathing.
+		const b = Math.sin(s * 1.3) * 0.2;
+		const reach = Math.sin(s * 0.7) * 0.35;
+		tube(r, [TX + 0.2, G], [TX + 0.2, G - 2.4], 1.9, 1.8, { v: 0.5, amb: 0.5 });
+		r.ellipse(TX + 0.2, G - 2.4, 1.8, 0.45, 0.62);
+		const hip: Pt = [TX, G - 3.2];
+		const neck: Pt = [TX - 0.7, hip[1] - 4.6 + b];
+		const knee: Pt = [TX - 3.2, G - 3.4];
+		const back = new Figure(r, 0.32);
+		back.limb([[hip[0] + 0.5, hip[1] - 0.3], [knee[0] + 0.6, knee[1] - 0.3], [knee[0] + 0.2, G - 0.3]], [0.8, 0.62, 0.45], farCloth)
+			.limb([[neck[0] + 0.4, neck[1] + 0.6], [neck[0] - 2.2, neck[1] + 2.4], [neck[0] - 4.4 - reach, neck[1] + 1.9]], [0.5, 0.45, 0.38], farSkin)
+			.draw();
+		new Figure(r, 0.34)
+			.limb([hip, knee, [knee[0] - 0.3, G - 0.3]], [0.85, 0.65, 0.48], cloth)
+			.ball(knee[0] - 0.7, G - 0.1, 0.8, 0.4, { v: 0.55 })
+			.tube(hip, neck, 1.3, 1.5, cloth) // back in a shirt
+			.ball(neck[0], neck[1] + 0.9, 1.1, 1, cloth)
+			.draw();
+		new Figure(r, 0.3)
+			.limb([[neck[0], neck[1] + 0.9], [neck[0] - 2, neck[1] + 2.9], [neck[0] - 4.6 - reach, neck[1] + 2.4]], [0.55, 0.48, 0.4], cloth)
+			.ball(neck[0] - 5 - reach, neck[1] + 2.3, 0.5, 0.42, skin)
+			.ball(neck[0] - 0.5, neck[1] - 1.5, 1.3, 1.25, skin)
+			.ball(neck[0] - 0.1, neck[1] - 2.1, 1.15, 0.75, { v: 0.3, amb: 0.7 })
+			.draw();
 	} else {
-		// Lying in the cold, snoring.
-		const b = Math.sin(s * 1.1) * 0.18;
-		r.capsule([TX - 3, GROUND - 0.9], [TX + 5, GROUND - 0.9 - b], 0.95, 0.8);
-		r.capsule([TX + 5, GROUND - 0.9], [TX + 9, GROUND - 0.6], 0.6, 0.8);
-		r.disk(TX - 4.7, GROUND - 1.4, 1.5, V);
-		zzz(r, TX - 4, GROUND - 5, s * 4);
+		// The fire is out: asleep on the ground under a blanket, snoring.
+		const b = Math.sin(s * 1.1) * 0.15;
+		shadow(r, TX + 1, G + 0.1, 6.5, 0.5);
+		new Figure(r, 0.32)
+			.limb([[TX - 2.2, G - 1.1], [TX + 3, G - 1.3 - b], [TX + 7, G - 0.9]], [1.2, 1.35 + b * 0.5, 0.8], { v: 0.6, amb: 0.5 })
+			.ball(TX - 3.9, G - 1.25, 1.3, 1.15, skin)
+			.ball(TX - 4.2, G - 1.9, 1.15, 0.7, { v: 0.3, amb: 0.7 })
+			.draw();
+		r.resetTransform();
+		r.scaleAround(OWL_COLS / STAGE, 0, 0);
+		r.scaleAround(ZOOM, 32, 39);
+		zzz(r, TX - 5, G - 5, s * 4);
 	}
+	r.resetTransform();
+	r.scaleAround(OWL_COLS / STAGE, 0, 0);
+	r.scaleAround(ZOOM, 32, 39);
 }

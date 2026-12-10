@@ -17,7 +17,7 @@ export const WIDGET_VERSION = 1;
 export const WIDGET_FRAMES = 8;
 export const WIDGET_STEP = 3;
 /** The small widget shows the middle of the scene: board edge, fire, trainee. */
-export const COMPACT = { col: 1, row: 10, cols: 54, rows: 19 };
+export const COMPACT = { col: 1, row: 10, cols: 67, rows: 19 };
 /** Rough fire area for widget apps older than 1.26.2 (newer ones use the masks). */
 export const FIRE_BOX = { col: 18, row: 0, cols: 25, rows: 30 };
 

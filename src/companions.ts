@@ -11,7 +11,7 @@ import { ASPECT, Pt, Raster } from "./raster";
 import { Figure, Mat, ball, limb, panel, shadow, tube } from "./shade3d";
 import { pluralRu } from "./words";
 
-export type Companion = "owl" | "wolf" | "raven" | "harpy" | "demon" | "scavenger" | "crawler";
+export type Companion = "owl" | "wolf" | "raven" | "harpy" | "demon" | "scavenger" | "crawler" | "mage";
 
 export const COMPANIONS: Record<Companion, string> = {
 	owl: "Сова — башня мага, ночь",
@@ -21,6 +21,7 @@ export const COMPANIONS: Record<Companion, string> = {
 	demon: "Демон — круг призыва",
 	scavenger: "Падальщики — луг у частокола",
 	crawler: "Ползун-воин — шахта",
+	mage: "Маг-отшельник — читальня в башне",
 };
 
 const STAGE = 64;
@@ -792,7 +793,179 @@ const crawler: Draw = (r, { st, t, mood, p }) => {
 	return sign;
 };
 
-const DRAW: Partial<Record<Companion, Draw>> = { wolf, raven, harpy, demon, scavenger: scavengers, crawler };
+// ------------------------------------------------------------------ mage
+
+const mage: Draw = (r, { st, t, mood, p }) => {
+	// A reading room high in a tower: an arched window with the moon (it fills
+	// with today's progress), shelves of books, a table with candles. A hermit
+	// mage in a deep hood reads a heavy book on his knees; the progress is
+	// written on its pages.
+	const F = 40; // floor
+	const sleep = mood === "sleep";
+	const happy = mood === "happy";
+	// Stone wall: faint courses of bricks.
+	for (let row = 0; row < 7; row++) {
+		const y = 3 + row * 5.2;
+		r.line([[-1, y], [65, y]], 0.1, 0.16);
+		for (let k = 0; k < 9; k++) {
+			const x = (row % 2 ? 3.5 : 0) + k * 7.5 + noise(k, row, 13) * 1.2;
+			r.line([[x, y], [x, y + 5.2]], 0.1, 0.16);
+		}
+	}
+	// The window: an arch with night sky, stars and the moon.
+	const W: Pt[] = [[5, 27], [5, 12]];
+	for (let k = 0; k <= 10; k++) W.push([10 + Math.cos(Math.PI - (k / 10) * Math.PI) * 5, 12 - Math.sin((k / 10) * Math.PI) * 5]);
+	W.push([15, 27]);
+	r.poly(W, 0);
+	r.line([...W, W[0]], 0.55, 0.5);
+	r.line([[10, 7], [10, 27]], 0.3, 0.42);
+	r.line([[5, 17.5], [15, 17.5]], 0.3, 0.42);
+	stars(r, st, t, (x, y) => x > 5.8 && x < 14.2 && y > 8 && y < 26.4 && Math.hypot(x - 12.4, y - 12.4) > 2.6, 8, 26);
+	moon(r, 12.4, 12.4, 1.9, p, 0.6);
+	r.rect(4, 27, 16, 28.2, 0.4); // sill
+	// Bookshelf on the right.
+	r.rect(53, 6, 64.5, F, 0.05);
+	r.frame(53, 6, 64.5, F, 0.55, 0.35);
+	for (let sh = 0; sh < 4; sh++) {
+		const y = 13.5 + sh * 8.5;
+		r.rect(53, y, 64.5, y + 0.7, 0.38);
+		let x = 54;
+		for (let b = 0; x < 63.3; b++) {
+			const w = 1 + noise(b, sh, 41) * 0.9;
+			const h = 4.6 + noise(b, sh, 43) * 2.2;
+			if (noise(b, sh, 47) < 0.12) {
+				x += w + 0.6;
+				continue;
+			}
+			const lean = noise(b, sh, 49) < 0.1 ? 0.9 : 0;
+			panel(r, [[x, y], [x + lean, y - h], [x + lean + w, y - h], [x + w, y]], [-0.2 + noise(b, sh, 51) * 0.4, -0.2, 1], { v: 0.3 + noise(b, sh, 53) * 0.25, amb: 0.6 });
+			x += w + 0.25;
+		}
+	}
+	// Floor boards.
+	r.rect(-1, F, 65, HH + 1, 0.08);
+	for (let k = 0; k < 4; k++) r.line([[-1, F + 1 + k * 1.3], [65, F + 1 + k * 1.3]], 0.1, 0.2);
+
+	// A small table with candles and a stack of books.
+	const tx = 47.5;
+	tube(r, [tx - 3.4, 31], [tx - 3.4, F], 0.45, 0.45, { v: 0.5 });
+	tube(r, [tx + 3.4, 31], [tx + 3.4, F], 0.45, 0.45, { v: 0.5 });
+	panel(r, [[tx - 4.6, 30.2], [tx + 4.6, 30.2], [tx + 4.6, 31.4], [tx - 4.6, 31.4]], [0, -0.6, 1], { v: 0.7, amb: 0.5 });
+	panel(r, [[tx + 0.4, 30.2], [tx + 4.2, 30.2], [tx + 4.2, 28.8], [tx + 0.4, 28.8]], [0.2, -0.3, 1], { v: 0.6 });
+	panel(r, [[tx + 0.8, 28.8], [tx + 3.8, 28.8], [tx + 3.8, 27.6], [tx + 0.8, 27.6]], [-0.2, -0.3, 1], { v: 0.8 });
+	const candle = (x: number, h: number, k: number) => {
+		tube(r, [x, 30.2], [x, 30.2 - h], 0.45, 0.42, { v: 0.85, amb: 0.6 });
+		if (sleep) {
+			// Blown out: a thread of smoke.
+			const ph = (t + k * 3) % 8;
+			r.disk(x + Math.sin(ph) * 0.4, 30.2 - h - 1 - ph * 0.6, 0.25, 0.4);
+			return;
+		}
+		const fl = noise(k, t, 5);
+		ball(r, x + (fl - 0.5) * 0.3, 30.2 - h - 1 - fl * 0.3, 0.45, 0.9 + fl * 0.35, { v: 1, amb: 0.9 });
+	};
+	candle(tx - 2.6, 3.2, 0);
+	candle(tx - 1, 2, 1);
+
+	// A staff leaning on the shelf; its crystal glows with progress.
+	tube(r, [52.4, F], [51.2, 10.5], 0.42, 0.36, { v: 0.6, amb: 0.5 });
+	const glow = 0.4 + Math.min(1, p) * 0.55 + (happy ? 0.05 * Math.sin(t) : 0);
+	ball(r, 51.1, 9.2, 0.9, 1.3, { v: glow, amb: 0.8, spec: 0.6 });
+
+	// ---- the mage, seated, turned a little toward us
+	const cx = 24.5;
+	const K = 1.4; // the mage fills the room
+	r.scaleAround(K, cx, F);
+	const br = Math.sin(t / 2.8) * 0.25; // breathing
+	const bow = sleep ? 2.2 : 0; // the head sinks when he dozes off
+	const robe: Mat = { v: 0.66, amb: 0.42, spec: 0.15 };
+	const robeFar: Mat = { v: 0.5, amb: 0.55 };
+	const skin: Mat = { v: 0.85, amb: 0.55 };
+	shadow(r, cx + 3, F + 0.2, 8, 0.8);
+	// Chair behind him.
+	tube(r, [cx - 4.6, F], [cx - 5.4, 17], 0.55, 0.5, { v: 0.4 });
+	ball(r, cx - 5.4, 16.6, 0.8, 0.8, { v: 0.5 });
+
+	const hipY = 32.5;
+	const knee: Pt = [cx + 6.2, 31.8];
+	const hem: Pt = [cx + 7, F - 0.4];
+	// Far leg and far arm, darker.
+	const back = new Figure(r, 0.4);
+	back.limb([[cx + 1, hipY - 0.6], [knee[0] + 0.6, knee[1] - 0.7], [hem[0] + 1.2, hem[1] - 0.2]], [2.2, 1.7, 1.5], robeFar);
+	const book: Pt = happy ? [cx + 4.5, 17.5 + Math.sin(t) * 0.4] : [cx + 6, 28.3 + bow * 0.3];
+	const fsh: Pt = [cx + 2.6, 20.6 + br + bow * 0.5];
+	back.limb([fsh, [fsh[0] + 2.8, happy ? 16.5 : 25.6], [book[0] + 2.8, book[1] - 0.6]], [1.5, 1.2, 1], robeFar);
+	back.draw();
+
+	// Body: robe falling from the shoulders, lap, near leg with the hem.
+	const body = new Figure(r, 0.5);
+	body.ball(cx, 25 + br * 0.5 + bow * 0.4, 4.6, 6.8, robe) // torso
+		.ball(cx + 1.2, hipY, 4.4, 2.6, robe) // lap
+		.limb([[cx + 1.5, hipY + 0.4], knee, hem], [2.4, 1.9, 2.1], robe)
+		.ball(hem[0] + 0.6, F - 0.3, 1.5, 0.55, { v: 0.35, amb: 0.6 }); // shoe under the hem
+	body.draw();
+	// Hood, the face in shadow, glowing eyes, long white beard.
+	const hx = cx + 1.2 + bow * 0.5;
+	const hy = 15.6 + br + bow;
+	const head = new Figure(r, 0.45);
+	head.ball(hx - 0.6, hy + 0.3, 3.4, 3.9, robe) // hood
+		.ball(hx - 1.6, hy - 2.6, 1.6, 1.4, robe, 0.6) // its point falling back
+		.then(() => {
+			r.ellipse(hx + 0.5, hy + 1, 2.3, 2.8, 0); // the dark opening
+			if (!sleep) {
+				const blink = (t + 5) % 23 === 0;
+				const bright = mood === "watch" ? 1 : 0.92;
+				if (!blink) {
+					r.disk(hx - 0.35, hy + 0.5, 0.5, bright);
+					r.disk(hx + 1.35, hy + 0.5, 0.45, bright * 0.9);
+				}
+			}
+			// Beard: from the chin down over the chest, a little wavy.
+			const sway = Math.sin(t / 3) * 0.2;
+			panel(r, [[hx - 1.3, hy + 2.4], [hx + 2.3, hy + 2.3], [hx + 2.1 + sway, hy + 6.8], [hx + 0.6 + sway, hy + 9.8], [hx - 0.9 + sway, hy + 6.6]], [0.1, -0.3, 1], { v: 1, amb: 0.75 }, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
+			r.line([[hx + 0.5, hy + 3], [hx + 0.6 + sway, hy + 8.6]], 0.12, 0.6);
+		});
+	head.draw();
+
+	// The book, open, and the near arm holding it.
+	const bx = book[0];
+	const by = book[1];
+	const tilt = happy ? -0.15 : 0.12;
+	const page = (dir: number, v: number) =>
+		panel(r, [[bx, by], [bx + dir * 4.6, by - 0.9 + dir * tilt * 4], [bx + dir * 4.6, by + 2.4 + dir * tilt * 4], [bx, by + 3]], [dir * 0.25, -0.6, 1], { v, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+	r.poly([[bx - 4.9, by - 0.6 - tilt * 4], [bx + 4.9, by - 1.2 + tilt * 4], [bx + 4.9, by + 2.9 + tilt * 4], [bx - 4.9, by + 3.4 - tilt * 4]], 0.25); // cover
+	page(-1, 0.9);
+	page(1, 0.96);
+	r.line([[bx, by - 0.1], [bx, by + 3]], 0.12, 0.3);
+	// Turning a page now and then (more often while you type).
+	const every = mood === "watch" ? 7 : 16;
+	const fp = t % every;
+	if (!sleep && !happy && fp < 3) {
+		const w = Math.cos(((fp + 0.5) / 3) * Math.PI) * 4.4;
+		panel(r, [[bx, by], [bx + w, by - 1.6], [bx + w, by + 1.8], [bx, by + 3]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
+	}
+	const sign: Pt = [cx + (bx + 0.2 - cx) * K, F + (by + 1.3 - F) * K];
+	const nsh: Pt = [cx - 2.4, 20.8 + br + bow * 0.5];
+	const arm = new Figure(r, 0.45);
+	const elbow: Pt = happy ? [nsh[0] + 1, 15] : [nsh[0] + 1.4, 26.8];
+	arm.ball(nsh[0], nsh[1], 2.3, 2, robe)
+		.limb([nsh, elbow, [bx - 3.6, by + 1.6]], [1.7, 1.5, 1.4], robe) // wide sleeve
+		.ball(bx - 3.9, by + 1.9, 0.75, 0.6, skin)
+		.draw();
+	if (happy) {
+		// Runes rise from the pages.
+		for (let k = 0; k < 6; k++) {
+			const ph = (t * 0.7 + k * 2.3) % 9;
+			r.text(k % 2 ? "*" : "+", bx - 3 + k * 1.3 + Math.sin(ph + k) * 0.6, by - 2 - ph * 1.4, 0.6, ph < 6 ? 0.98 : 0.5);
+		}
+	}
+	r.resetTransform();
+	r.scaleAround(OWL_COLS / STAGE, 0, 0);
+	if (sleep) zzz(r, cx + (hx + 3 - cx) * K, F + (hy - 4 - F) * K, t);
+	return sign;
+};
+
+const DRAW: Partial<Record<Companion, Draw>> = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
 
 // ---------------------------------------------------------------- phrases
 
@@ -871,6 +1044,16 @@ const LINES: Partial<Record<Companion, Lines>> = {
 		done: ["Вагонетка полна! Ползун поднимает клешни в салюте.", "{w} — богатая жила.", "Цель взята. Шахта гудит от работы."],
 		double: ["Двойная норма! Бароны позавидуют такой добыче.", "{w} — руды хватит на всю колонию."],
 		nogoal: ["{w} сегодня. Ползун щёлкает жвалами одобрительно.", "Уже {w}. Жила не кончается."],
+	},
+	mage: {
+		streakAtRisk: ["Маг закладывает страницу: серия в {s} догорит со свечой. Допиши пару строк.", "{s} подряд — не дай свече погаснуть, пока книга открыта."],
+		idle: ["{i} без строк. Маг перечитал всю полку и ждёт новую главу.", "Пыль на страницах уже {i}. Маг молча ждёт продолжения."],
+		empty: ["Маг открыл книгу, а страница пуста. Напиши первое слово.", "Каждая великая книга начиналась с одной строки.", "Свечи горят, перо готово. Не хватает только тебя."],
+		start: ["Маг кивает и переворачивает страницу. Ещё {rem}.", "Чернила ложатся ровно — до цели {rem}.", "Глава началась. Осталось {rem}."],
+		half: ["Полкниги прочитано. Ещё {rem}.", "Маг не может оторваться — осталось {rem}."],
+		done: ["Глава дописана! Маг закрывает книгу с улыбкой в бороде.", "{w} — достойно библиотеки башни.", "Цель взята. Маг ставит книгу на полку."],
+		double: ["Двойная норма! Маг заводит для тебя отдельную полку.", "{w} — это уже не глава, а целый том."],
+		nogoal: ["{w} сегодня. Маг одобрительно хмыкает в бороду.", "Уже {w}. Страницы шуршат дальше."],
 	},
 };
 

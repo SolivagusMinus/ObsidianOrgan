@@ -934,7 +934,8 @@ var COMPANIONS = {
   harpy: "\u0413\u0430\u0440\u043F\u0438\u044F \u2014 \u0433\u043E\u0440\u043D\u044B\u0435 \u0441\u043A\u0430\u043B\u044B",
   demon: "\u0414\u0435\u043C\u043E\u043D \u2014 \u043A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430",
   scavenger: "\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u2014 \u043B\u0443\u0433 \u0443 \u0447\u0430\u0441\u0442\u043E\u043A\u043E\u043B\u0430",
-  crawler: "\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u2014 \u0448\u0430\u0445\u0442\u0430"
+  crawler: "\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u2014 \u0448\u0430\u0445\u0442\u0430",
+  mage: "\u041C\u0430\u0433-\u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A \u2014 \u0447\u0438\u0442\u0430\u043B\u044C\u043D\u044F \u0432 \u0431\u0430\u0448\u043D\u0435"
 };
 var STAGE = 64;
 var HH = OWL_ROWS * STAGE * ASPECT / OWL_COLS;
@@ -1562,7 +1563,141 @@ var crawler = (r, { st, t, mood, p }) => {
   }
   return sign;
 };
-var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler };
+var mage = (r, { st, t, mood, p }) => {
+  const F = 40;
+  const sleep = mood === "sleep";
+  const happy = mood === "happy";
+  for (let row = 0; row < 7; row++) {
+    const y = 3 + row * 5.2;
+    r.line([[-1, y], [65, y]], 0.1, 0.16);
+    for (let k = 0; k < 9; k++) {
+      const x = (row % 2 ? 3.5 : 0) + k * 7.5 + noise(k, row, 13) * 1.2;
+      r.line([[x, y], [x, y + 5.2]], 0.1, 0.16);
+    }
+  }
+  const W2 = [[5, 27], [5, 12]];
+  for (let k = 0; k <= 10; k++) W2.push([10 + Math.cos(Math.PI - k / 10 * Math.PI) * 5, 12 - Math.sin(k / 10 * Math.PI) * 5]);
+  W2.push([15, 27]);
+  r.poly(W2, 0);
+  r.line([...W2, W2[0]], 0.55, 0.5);
+  r.line([[10, 7], [10, 27]], 0.3, 0.42);
+  r.line([[5, 17.5], [15, 17.5]], 0.3, 0.42);
+  stars(r, st, t, (x, y) => x > 5.8 && x < 14.2 && y > 8 && y < 26.4 && Math.hypot(x - 12.4, y - 12.4) > 2.6, 8, 26);
+  moon(r, 12.4, 12.4, 1.9, p, 0.6);
+  r.rect(4, 27, 16, 28.2, 0.4);
+  r.rect(53, 6, 64.5, F, 0.05);
+  r.frame(53, 6, 64.5, F, 0.55, 0.35);
+  for (let sh = 0; sh < 4; sh++) {
+    const y = 13.5 + sh * 8.5;
+    r.rect(53, y, 64.5, y + 0.7, 0.38);
+    let x = 54;
+    for (let b = 0; x < 63.3; b++) {
+      const w = 1 + noise(b, sh, 41) * 0.9;
+      const h = 4.6 + noise(b, sh, 43) * 2.2;
+      if (noise(b, sh, 47) < 0.12) {
+        x += w + 0.6;
+        continue;
+      }
+      const lean = noise(b, sh, 49) < 0.1 ? 0.9 : 0;
+      panel(r, [[x, y], [x + lean, y - h], [x + lean + w, y - h], [x + w, y]], [-0.2 + noise(b, sh, 51) * 0.4, -0.2, 1], { v: 0.3 + noise(b, sh, 53) * 0.25, amb: 0.6 });
+      x += w + 0.25;
+    }
+  }
+  r.rect(-1, F, 65, HH + 1, 0.08);
+  for (let k = 0; k < 4; k++) r.line([[-1, F + 1 + k * 1.3], [65, F + 1 + k * 1.3]], 0.1, 0.2);
+  const tx = 47.5;
+  tube(r, [tx - 3.4, 31], [tx - 3.4, F], 0.45, 0.45, { v: 0.5 });
+  tube(r, [tx + 3.4, 31], [tx + 3.4, F], 0.45, 0.45, { v: 0.5 });
+  panel(r, [[tx - 4.6, 30.2], [tx + 4.6, 30.2], [tx + 4.6, 31.4], [tx - 4.6, 31.4]], [0, -0.6, 1], { v: 0.7, amb: 0.5 });
+  panel(r, [[tx + 0.4, 30.2], [tx + 4.2, 30.2], [tx + 4.2, 28.8], [tx + 0.4, 28.8]], [0.2, -0.3, 1], { v: 0.6 });
+  panel(r, [[tx + 0.8, 28.8], [tx + 3.8, 28.8], [tx + 3.8, 27.6], [tx + 0.8, 27.6]], [-0.2, -0.3, 1], { v: 0.8 });
+  const candle = (x, h, k) => {
+    tube(r, [x, 30.2], [x, 30.2 - h], 0.45, 0.42, { v: 0.85, amb: 0.6 });
+    if (sleep) {
+      const ph = (t + k * 3) % 8;
+      r.disk(x + Math.sin(ph) * 0.4, 30.2 - h - 1 - ph * 0.6, 0.25, 0.4);
+      return;
+    }
+    const fl = noise(k, t, 5);
+    ball(r, x + (fl - 0.5) * 0.3, 30.2 - h - 1 - fl * 0.3, 0.45, 0.9 + fl * 0.35, { v: 1, amb: 0.9 });
+  };
+  candle(tx - 2.6, 3.2, 0);
+  candle(tx - 1, 2, 1);
+  tube(r, [52.4, F], [51.2, 10.5], 0.42, 0.36, { v: 0.6, amb: 0.5 });
+  const glow = 0.4 + Math.min(1, p) * 0.55 + (happy ? 0.05 * Math.sin(t) : 0);
+  ball(r, 51.1, 9.2, 0.9, 1.3, { v: glow, amb: 0.8, spec: 0.6 });
+  const cx = 24.5;
+  const K = 1.4;
+  r.scaleAround(K, cx, F);
+  const br = Math.sin(t / 2.8) * 0.25;
+  const bow = sleep ? 2.2 : 0;
+  const robe = { v: 0.66, amb: 0.42, spec: 0.15 };
+  const robeFar = { v: 0.5, amb: 0.55 };
+  const skin = { v: 0.85, amb: 0.55 };
+  shadow(r, cx + 3, F + 0.2, 8, 0.8);
+  tube(r, [cx - 4.6, F], [cx - 5.4, 17], 0.55, 0.5, { v: 0.4 });
+  ball(r, cx - 5.4, 16.6, 0.8, 0.8, { v: 0.5 });
+  const hipY = 32.5;
+  const knee = [cx + 6.2, 31.8];
+  const hem = [cx + 7, F - 0.4];
+  const back = new Figure(r, 0.4);
+  back.limb([[cx + 1, hipY - 0.6], [knee[0] + 0.6, knee[1] - 0.7], [hem[0] + 1.2, hem[1] - 0.2]], [2.2, 1.7, 1.5], robeFar);
+  const book = happy ? [cx + 4.5, 17.5 + Math.sin(t) * 0.4] : [cx + 6, 28.3 + bow * 0.3];
+  const fsh = [cx + 2.6, 20.6 + br + bow * 0.5];
+  back.limb([fsh, [fsh[0] + 2.8, happy ? 16.5 : 25.6], [book[0] + 2.8, book[1] - 0.6]], [1.5, 1.2, 1], robeFar);
+  back.draw();
+  const body = new Figure(r, 0.5);
+  body.ball(cx, 25 + br * 0.5 + bow * 0.4, 4.6, 6.8, robe).ball(cx + 1.2, hipY, 4.4, 2.6, robe).limb([[cx + 1.5, hipY + 0.4], knee, hem], [2.4, 1.9, 2.1], robe).ball(hem[0] + 0.6, F - 0.3, 1.5, 0.55, { v: 0.35, amb: 0.6 });
+  body.draw();
+  const hx = cx + 1.2 + bow * 0.5;
+  const hy = 15.6 + br + bow;
+  const head = new Figure(r, 0.45);
+  head.ball(hx - 0.6, hy + 0.3, 3.4, 3.9, robe).ball(hx - 1.6, hy - 2.6, 1.6, 1.4, robe, 0.6).then(() => {
+    r.ellipse(hx + 0.5, hy + 1, 2.3, 2.8, 0);
+    if (!sleep) {
+      const blink = (t + 5) % 23 === 0;
+      const bright = mood === "watch" ? 1 : 0.92;
+      if (!blink) {
+        r.disk(hx - 0.35, hy + 0.5, 0.5, bright);
+        r.disk(hx + 1.35, hy + 0.5, 0.45, bright * 0.9);
+      }
+    }
+    const sway = Math.sin(t / 3) * 0.2;
+    panel(r, [[hx - 1.3, hy + 2.4], [hx + 2.3, hy + 2.3], [hx + 2.1 + sway, hy + 6.8], [hx + 0.6 + sway, hy + 9.8], [hx - 0.9 + sway, hy + 6.6]], [0.1, -0.3, 1], { v: 1, amb: 0.75 }, (x, y) => 0.8 + 0.2 * Math.sin(x * 4 + y));
+    r.line([[hx + 0.5, hy + 3], [hx + 0.6 + sway, hy + 8.6]], 0.12, 0.6);
+  });
+  head.draw();
+  const bx = book[0];
+  const by = book[1];
+  const tilt = happy ? -0.15 : 0.12;
+  const page = (dir, v) => panel(r, [[bx, by], [bx + dir * 4.6, by - 0.9 + dir * tilt * 4], [bx + dir * 4.6, by + 2.4 + dir * tilt * 4], [bx, by + 3]], [dir * 0.25, -0.6, 1], { v, amb: 0.7 }, (x) => 0.82 + 0.18 * Math.sin(x * 5));
+  r.poly([[bx - 4.9, by - 0.6 - tilt * 4], [bx + 4.9, by - 1.2 + tilt * 4], [bx + 4.9, by + 2.9 + tilt * 4], [bx - 4.9, by + 3.4 - tilt * 4]], 0.25);
+  page(-1, 0.9);
+  page(1, 0.96);
+  r.line([[bx, by - 0.1], [bx, by + 3]], 0.12, 0.3);
+  const every = mood === "watch" ? 7 : 16;
+  const fp = t % every;
+  if (!sleep && !happy && fp < 3) {
+    const w = Math.cos((fp + 0.5) / 3 * Math.PI) * 4.4;
+    panel(r, [[bx, by], [bx + w, by - 1.6], [bx + w, by + 1.8], [bx, by + 3]], [w > 0 ? 0.4 : -0.4, -0.5, 1], { v: 1, amb: 0.8 });
+  }
+  const sign = [cx + (bx + 0.2 - cx) * K, F + (by + 1.3 - F) * K];
+  const nsh = [cx - 2.4, 20.8 + br + bow * 0.5];
+  const arm = new Figure(r, 0.45);
+  const elbow = happy ? [nsh[0] + 1, 15] : [nsh[0] + 1.4, 26.8];
+  arm.ball(nsh[0], nsh[1], 2.3, 2, robe).limb([nsh, elbow, [bx - 3.6, by + 1.6]], [1.7, 1.5, 1.4], robe).ball(bx - 3.9, by + 1.9, 0.75, 0.6, skin).draw();
+  if (happy) {
+    for (let k = 0; k < 6; k++) {
+      const ph = (t * 0.7 + k * 2.3) % 9;
+      r.text(k % 2 ? "*" : "+", bx - 3 + k * 1.3 + Math.sin(ph + k) * 0.6, by - 2 - ph * 1.4, 0.6, ph < 6 ? 0.98 : 0.5);
+    }
+  }
+  r.resetTransform();
+  r.scaleAround(OWL_COLS / STAGE, 0, 0);
+  if (sleep) zzz(r, cx + (hx + 3 - cx) * K, F + (hy - 4 - F) * K, t);
+  return sign;
+};
+var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
 var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var LINES = {
@@ -1625,6 +1760,16 @@ var LINES = {
     done: ["\u0412\u0430\u0433\u043E\u043D\u0435\u0442\u043A\u0430 \u043F\u043E\u043B\u043D\u0430! \u041F\u043E\u043B\u0437\u0443\u043D \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442 \u043A\u043B\u0435\u0448\u043D\u0438 \u0432 \u0441\u0430\u043B\u044E\u0442\u0435.", "{w} \u2014 \u0431\u043E\u0433\u0430\u0442\u0430\u044F \u0436\u0438\u043B\u0430.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u0428\u0430\u0445\u0442\u0430 \u0433\u0443\u0434\u0438\u0442 \u043E\u0442 \u0440\u0430\u0431\u043E\u0442\u044B."],
     double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0411\u0430\u0440\u043E\u043D\u044B \u043F\u043E\u0437\u0430\u0432\u0438\u0434\u0443\u044E\u0442 \u0442\u0430\u043A\u043E\u0439 \u0434\u043E\u0431\u044B\u0447\u0435.", "{w} \u2014 \u0440\u0443\u0434\u044B \u0445\u0432\u0430\u0442\u0438\u0442 \u043D\u0430 \u0432\u0441\u044E \u043A\u043E\u043B\u043E\u043D\u0438\u044E."],
     nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041F\u043E\u043B\u0437\u0443\u043D \u0449\u0451\u043B\u043A\u0430\u0435\u0442 \u0436\u0432\u0430\u043B\u0430\u043C\u0438 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E.", "\u0423\u0436\u0435 {w}. \u0416\u0438\u043B\u0430 \u043D\u0435 \u043A\u043E\u043D\u0447\u0430\u0435\u0442\u0441\u044F."]
+  },
+  mage: {
+    streakAtRisk: ["\u041C\u0430\u0433 \u0437\u0430\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443: \u0441\u0435\u0440\u0438\u044F \u0432 {s} \u0434\u043E\u0433\u043E\u0440\u0438\u0442 \u0441\u043E \u0441\u0432\u0435\u0447\u043E\u0439. \u0414\u043E\u043F\u0438\u0448\u0438 \u043F\u0430\u0440\u0443 \u0441\u0442\u0440\u043E\u043A.", "{s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u043D\u0435 \u0434\u0430\u0439 \u0441\u0432\u0435\u0447\u0435 \u043F\u043E\u0433\u0430\u0441\u043D\u0443\u0442\u044C, \u043F\u043E\u043A\u0430 \u043A\u043D\u0438\u0433\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u0430."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u0442\u0440\u043E\u043A. \u041C\u0430\u0433 \u043F\u0435\u0440\u0435\u0447\u0438\u0442\u0430\u043B \u0432\u0441\u044E \u043F\u043E\u043B\u043A\u0443 \u0438 \u0436\u0434\u0451\u0442 \u043D\u043E\u0432\u0443\u044E \u0433\u043B\u0430\u0432\u0443.", "\u041F\u044B\u043B\u044C \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0443\u0436\u0435 {i}. \u041C\u0430\u0433 \u043C\u043E\u043B\u0447\u0430 \u0436\u0434\u0451\u0442 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0435\u043D\u0438\u044F."],
+    empty: ["\u041C\u0430\u0433 \u043E\u0442\u043A\u0440\u044B\u043B \u043A\u043D\u0438\u0433\u0443, \u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u0443\u0441\u0442\u0430. \u041D\u0430\u043F\u0438\u0448\u0438 \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u041A\u0430\u0436\u0434\u0430\u044F \u0432\u0435\u043B\u0438\u043A\u0430\u044F \u043A\u043D\u0438\u0433\u0430 \u043D\u0430\u0447\u0438\u043D\u0430\u043B\u0430\u0441\u044C \u0441 \u043E\u0434\u043D\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438.", "\u0421\u0432\u0435\u0447\u0438 \u0433\u043E\u0440\u044F\u0442, \u043F\u0435\u0440\u043E \u0433\u043E\u0442\u043E\u0432\u043E. \u041D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0442\u0435\u0431\u044F."],
+    start: ["\u041C\u0430\u0433 \u043A\u0438\u0432\u0430\u0435\u0442 \u0438 \u043F\u0435\u0440\u0435\u0432\u043E\u0440\u0430\u0447\u0438\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0443. \u0415\u0449\u0451 {rem}.", "\u0427\u0435\u0440\u043D\u0438\u043B\u0430 \u043B\u043E\u0436\u0430\u0442\u0441\u044F \u0440\u043E\u0432\u043D\u043E \u2014 \u0434\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0413\u043B\u0430\u0432\u0430 \u043D\u0430\u0447\u0430\u043B\u0430\u0441\u044C. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u041F\u043E\u043B\u043A\u043D\u0438\u0433\u0438 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u043D\u043E. \u0415\u0449\u0451 {rem}.", "\u041C\u0430\u0433 \u043D\u0435 \u043C\u043E\u0436\u0435\u0442 \u043E\u0442\u043E\u0440\u0432\u0430\u0442\u044C\u0441\u044F \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0413\u043B\u0430\u0432\u0430 \u0434\u043E\u043F\u0438\u0441\u0430\u043D\u0430! \u041C\u0430\u0433 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043A\u043D\u0438\u0433\u0443 \u0441 \u0443\u043B\u044B\u0431\u043A\u043E\u0439 \u0432 \u0431\u043E\u0440\u043E\u0434\u0435.", "{w} \u2014 \u0434\u043E\u0441\u0442\u043E\u0439\u043D\u043E \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0431\u0430\u0448\u043D\u0438.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u041C\u0430\u0433 \u0441\u0442\u0430\u0432\u0438\u0442 \u043A\u043D\u0438\u0433\u0443 \u043D\u0430 \u043F\u043E\u043B\u043A\u0443."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u041C\u0430\u0433 \u0437\u0430\u0432\u043E\u0434\u0438\u0442 \u0434\u043B\u044F \u0442\u0435\u0431\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E \u043F\u043E\u043B\u043A\u0443.", "{w} \u2014 \u044D\u0442\u043E \u0443\u0436\u0435 \u043D\u0435 \u0433\u043B\u0430\u0432\u0430, \u0430 \u0446\u0435\u043B\u044B\u0439 \u0442\u043E\u043C."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041C\u0430\u0433 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0445\u043C\u044B\u043A\u0430\u0435\u0442 \u0432 \u0431\u043E\u0440\u043E\u0434\u0443.", "\u0423\u0436\u0435 {w}. \u0421\u0442\u0440\u0430\u043D\u0438\u0446\u044B \u0448\u0443\u0440\u0448\u0430\u0442 \u0434\u0430\u043B\u044C\u0448\u0435."]
   }
 };
 function companionMotivation(who, st, seed = 0) {
@@ -1685,7 +1830,11 @@ var WHO = {
   scavengers: "scavenger",
   \u043F\u043E\u043B\u0437\u0443\u043D: "crawler",
   "\u043F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D": "crawler",
-  crawler: "crawler"
+  crawler: "crawler",
+  \u043C\u0430\u0433: "mage",
+  \u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A: "mage",
+  "\u043C\u0430\u0433-\u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A": "mage",
+  mage: "mage"
 };
 function parseCompanion(v) {
   return v ? WHO[v.trim().toLowerCase()] : void 0;
@@ -2674,76 +2823,67 @@ function smoke(r, s, level) {
     r.ellipse(x, y, rad2, rad2 * 0.75, (level > 0 ? 0.2 : 0.26) * (1 - ph * 0.8));
   }
 }
-function drillOf(st) {
-  let h = 0;
-  for (const ch of st.today) h = h * 31 + ch.charCodeAt(0) | 0;
-  return Math.abs(h) % 3;
-}
+var TK_PUSH = 1.8;
+var TK_REST = 1.45;
 function trainee(r, st, s, level) {
-  const V = 0.86;
-  const limb2 = (a, b, w = 0.62) => r.capsule(a, b, w, V);
-  const at = (p, len, ang) => [p[0] + Math.sin(ang) * len, p[1] + Math.cos(ang) * len];
+  r.resetTransform();
+  r.scaleAround(OWL_COLS / STAGE2, 0, 0);
+  r.scaleAround(ZOOM, 32, 39);
+  r.scaleAround(st.trainedToday ? TK_PUSH : TK_REST, TX, GROUND);
+  const skin = { v: 0.95, amb: 0.5, spec: 0.3 };
+  const cloth = { v: 0.8, amb: 0.5, spec: 0.1 };
+  const farSkin = { v: 0.62, amb: 0.6 };
+  const farCloth = { v: 0.5, amb: 0.6 };
+  const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const G = GROUND;
   if (st.trainedToday) {
-    const drill = drillOf(st);
-    const ph = s * 2.4;
-    if (drill === 0) {
-      const a = (1 - Math.cos(ph)) / 2;
-      const lift = Math.abs(Math.sin(ph)) * 0.9;
-      const hip = [TX, GROUND - 6 - lift];
-      const neck = [TX, hip[1] - 5.2];
-      for (const k of [-1, 1]) {
-        limb2(hip, at(hip, 6, k * (0.1 + 0.32 * a)));
-        const sh = [TX + k * 0.5, neck[1] + 0.6];
-        const ang = k * (0.25 + 2.65 * a);
-        const el = at(sh, 2.6, ang);
-        limb2(sh, el, 0.55);
-        limb2(el, at(el, 2.5, ang + k * 0.2 * (1 - a)), 0.5);
-      }
-      limb2(hip, neck, 0.95);
-      r.disk(TX, neck[1] - 1.9, 1.55, V);
-    } else if (drill === 1) {
-      const d = (1 - Math.cos(ph * 0.8)) / 2;
-      const hip = [TX + 1.4 * d, GROUND - 6 + d * 2.8];
-      const knee = [TX - 1.6 * d, GROUND - 3.1 + d * 0.2];
-      for (const k of [-0.5, 0.5]) {
-        limb2([hip[0] + k, hip[1]], [knee[0] + k, knee[1]]);
-        limb2([knee[0] + k, knee[1]], [TX + k * 1.4 - 0.4, GROUND - 0.3]);
-      }
-      const neck = [hip[0] - 1.8 * d, hip[1] - 5];
-      limb2(hip, neck, 0.95);
-      limb2([neck[0], neck[1] + 0.7], [neck[0] - 4.6, neck[1] + 0.9 + d * 0.4], 0.55);
-      r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
-    } else {
-      const d = (1 - Math.cos(ph * 0.9)) / 2;
-      const feet = [TX + 5, GROUND - 0.4];
-      const sh = [TX - 4.4, GROUND - 3.6 + d * 2];
-      limb2(feet, sh, 0.85);
-      const hand = [TX - 4.6, GROUND - 0.3];
-      const el = [sh[0] + 0.8 + d * 1.2, (sh[1] + hand[1]) / 2 - d * 0.3];
-      limb2(sh, el, 0.55);
-      limb2(el, hand, 0.5);
-      r.disk(sh[0] - 1.9, sh[1] - 0.6 + d * 0.2, 1.5, V);
-    }
-    r.disk(TX + 7.6, GROUND - 1, 1.15, 0.72);
-    r.frame(TX + 6.9, GROUND - 3.2, TX + 8.3, GROUND - 2, 0.35, 0.7);
+    const ph = s * 0.55 % 1;
+    const d = ph < 0.45 ? (1 - Math.cos(ph / 0.45 * Math.PI)) / 2 : ph < 0.75 ? (1 + Math.cos((ph - 0.45) / 0.3 * Math.PI)) / 2 : 0;
+    const x0 = TX - 1;
+    const feet = [x0 + 6.2, G - 0.55];
+    const hand = [x0 - 4.3, G - 0.35];
+    const sh = [x0 - 4, G - 4.1 + d * 2.35];
+    const hip = lerp(feet, sh, 0.52);
+    const knee = lerp(feet, hip, 0.5);
+    const elbow = (o) => [sh[0] + 0.5 + d * 1.5 + o, (sh[1] + hand[1]) / 2 - d * 0.9 - o * 0.4];
+    shadow(r, x0 + 1, G + 0.15, 6.8 - d, 0.55);
+    const back = new Figure(r, 0.32);
+    const fo = [0.55, -0.45];
+    const fsh = [sh[0] + fo[0], sh[1] + fo[1]];
+    const fhand = [hand[0] + 0.5, hand[1] - 0.2];
+    back.limb([fsh, elbow(0.5), fhand], [0.6, 0.52, 0.42], farSkin).limb([[hip[0] + fo[0], hip[1] + fo[1]], [knee[0] + 0.4, knee[1] - 0.35], [feet[0] + 0.4, feet[1] - 0.25]], [0.8, 0.6, 0.45], farCloth).draw();
+    const body = new Figure(r, 0.34);
+    body.limb([hip, knee, feet], [0.85, 0.66, 0.48], cloth).ball(feet[0] + 0.5, feet[1] + 0.1, 0.75, 0.45, { v: 0.55, amb: 0.5 }).ball(hip[0], hip[1] - 0.1, 1.25, 1.05, cloth).tube(hip, lerp(hip, sh, 0.6), 1.05, 1.3, skin).ball(sh[0] + 1.3, sh[1] + 0.25, 1.75, 1.3, skin, -0.15).ball(sh[0], sh[1], 1.05, 0.95, skin).tube([sh[0] - 0.4, sh[1] - 0.2], [sh[0] - 1.3, sh[1] - 0.6], 0.55, 0.5, skin).draw();
+    const arm = new Figure(r, 0.3);
+    arm.limb([sh, elbow(0), hand], [0.66, 0.56, 0.46], skin).ball(hand[0] - 0.3, hand[1] + 0.05, 0.55, 0.38, skin).draw();
+    const hx = sh[0] - 2.1;
+    const hy = sh[1] - 0.8 + d * 0.25;
+    new Figure(r, 0.3).ball(hx, hy, 1.3, 1.2, skin).ball(hx + 0.35, hy - 0.55, 1.15, 0.75, { v: 0.3, amb: 0.7 }).then(() => r.disk(hx - 0.75, hy + 0.05, 0.2, 0.05)).draw();
+    if (ph > 0.75 && ph < 0.95) for (const k of [0, 1]) r.disk(hx + 0.4 + k * 0.9, hy - 1.7 - (ph - 0.75) * 6 - k * 0.6, 0.22, 0.9);
   } else if (level > 0) {
-    const b = Math.sin(s * 1.3) * 0.25;
-    r.rect(TX - 1.8, GROUND - 2.4, TX + 2, GROUND, 0.42);
-    const hip = [TX, GROUND - 2.8];
-    const neck = [TX - 0.6, hip[1] - 5 + b];
-    limb2([hip[0] - 0.2, hip[1]], [TX - 3.3, GROUND - 3]);
-    limb2([TX - 3.3, GROUND - 3], [TX - 3.6, GROUND - 0.3]);
-    limb2(hip, neck, 0.95);
-    const reach = Math.sin(s * 0.7) * 0.4;
-    limb2([neck[0], neck[1] + 0.8], [neck[0] - 4.8 - reach, neck[1] + 2.2], 0.55);
-    r.disk(neck[0] - 0.2, neck[1] - 1.9, 1.55, V);
+    const b = Math.sin(s * 1.3) * 0.2;
+    const reach = Math.sin(s * 0.7) * 0.35;
+    tube(r, [TX + 0.2, G], [TX + 0.2, G - 2.4], 1.9, 1.8, { v: 0.5, amb: 0.5 });
+    r.ellipse(TX + 0.2, G - 2.4, 1.8, 0.45, 0.62);
+    const hip = [TX, G - 3.2];
+    const neck = [TX - 0.7, hip[1] - 4.6 + b];
+    const knee = [TX - 3.2, G - 3.4];
+    const back = new Figure(r, 0.32);
+    back.limb([[hip[0] + 0.5, hip[1] - 0.3], [knee[0] + 0.6, knee[1] - 0.3], [knee[0] + 0.2, G - 0.3]], [0.8, 0.62, 0.45], farCloth).limb([[neck[0] + 0.4, neck[1] + 0.6], [neck[0] - 2.2, neck[1] + 2.4], [neck[0] - 4.4 - reach, neck[1] + 1.9]], [0.5, 0.45, 0.38], farSkin).draw();
+    new Figure(r, 0.34).limb([hip, knee, [knee[0] - 0.3, G - 0.3]], [0.85, 0.65, 0.48], cloth).ball(knee[0] - 0.7, G - 0.1, 0.8, 0.4, { v: 0.55 }).tube(hip, neck, 1.3, 1.5, cloth).ball(neck[0], neck[1] + 0.9, 1.1, 1, cloth).draw();
+    new Figure(r, 0.3).limb([[neck[0], neck[1] + 0.9], [neck[0] - 2, neck[1] + 2.9], [neck[0] - 4.6 - reach, neck[1] + 2.4]], [0.55, 0.48, 0.4], cloth).ball(neck[0] - 5 - reach, neck[1] + 2.3, 0.5, 0.42, skin).ball(neck[0] - 0.5, neck[1] - 1.5, 1.3, 1.25, skin).ball(neck[0] - 0.1, neck[1] - 2.1, 1.15, 0.75, { v: 0.3, amb: 0.7 }).draw();
   } else {
-    const b = Math.sin(s * 1.1) * 0.18;
-    r.capsule([TX - 3, GROUND - 0.9], [TX + 5, GROUND - 0.9 - b], 0.95, 0.8);
-    r.capsule([TX + 5, GROUND - 0.9], [TX + 9, GROUND - 0.6], 0.6, 0.8);
-    r.disk(TX - 4.7, GROUND - 1.4, 1.5, V);
-    zzz(r, TX - 4, GROUND - 5, s * 4);
+    const b = Math.sin(s * 1.1) * 0.15;
+    shadow(r, TX + 1, G + 0.1, 6.5, 0.5);
+    new Figure(r, 0.32).limb([[TX - 2.2, G - 1.1], [TX + 3, G - 1.3 - b], [TX + 7, G - 0.9]], [1.2, 1.35 + b * 0.5, 0.8], { v: 0.6, amb: 0.5 }).ball(TX - 3.9, G - 1.25, 1.3, 1.15, skin).ball(TX - 4.2, G - 1.9, 1.15, 0.7, { v: 0.3, amb: 0.7 }).draw();
+    r.resetTransform();
+    r.scaleAround(OWL_COLS / STAGE2, 0, 0);
+    r.scaleAround(ZOOM, 32, 39);
+    zzz(r, TX - 5, G - 5, s * 4);
   }
+  r.resetTransform();
+  r.scaleAround(OWL_COLS / STAGE2, 0, 0);
+  r.scaleAround(ZOOM, 32, 39);
 }
 
 // src/health-view.ts
@@ -8162,7 +8302,7 @@ var WIDGET_FILE = "widget.json";
 var WIDGET_VERSION = 1;
 var WIDGET_FRAMES = 8;
 var WIDGET_STEP = 3;
-var COMPACT = { col: 1, row: 10, cols: 54, rows: 19 };
+var COMPACT = { col: 1, row: 10, cols: 67, rows: 19 };
 var FIRE_BOX = { col: 18, row: 0, cols: 25, rows: 30 };
 function crop(frame, col, row, cols, rows) {
   return frame.split("\n").slice(row, row + rows).map((l) => [...l].slice(col, col + cols).join("").padEnd(cols, " ")).join("\n");

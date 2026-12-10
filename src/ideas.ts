@@ -19,6 +19,8 @@ export interface NoteInfo {
 }
 
 const DAY = 86400000;
+/** A term made of words (not a formula, symbol or markup leftover). */
+const wordy = (s: string) => /\p{L}{2,}/u.test(s) && !/[\\$^{}_<>|]/.test(s);
 const dateLike = (s: string) => /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d+$/.test(s);
 
 /** Text with frontmatter, code, comments and [[links]] blanked out (same length, so offsets hold). */
@@ -27,6 +29,8 @@ export function maskText(text: string, keepLinks = false): string {
 	let t = text.replace(/^---\r?\n[\s\S]*?\r?\n---(\r?\n|$)/, blank);
 	t = t.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank);
 	t = t.replace(/%%[\s\S]*?%%/g, blank).replace(/<!--[\s\S]*?-->/g, blank);
+	// Math: $$…$$ blocks and $…$ inline ($\rightarrow$ is an arrow, not a word).
+	t = t.replace(/\$\$[\s\S]*?\$\$/g, blank).replace(/\$(?!\s)(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g, blank);
 	if (!keepLinks) t = t.replace(/!?\[\[[^\]\n]*\]\]/g, blank).replace(/\[[^\]\n]*\]\([^)\n]*\)/g, blank);
 	return t;
 }
@@ -160,7 +164,7 @@ export function topics(notes: NoteInfo[], titles: string[]): Topic[] {
 		for (const m of [...text.matchAll(DEF), ...text.matchAll(MARK)]) {
 			const term = (m[1] ?? m[2] ?? "").trim().replace(/[.,;:!?]+$/, "");
 			const ws = term.split(/\s+/);
-			if (ws.length > 4 || term.length < 3 || dateLike(term) || ws.every((w) => isStop(w))) continue;
+			if (ws.length > 4 || term.length < 3 || !wordy(term) || dateLike(term) || ws.every((w) => isStop(w))) continue;
 			const key = keyStems(term).join(" ");
 			if (!key || found.has(key)) continue;
 			found.add(key);
@@ -384,7 +388,7 @@ export function keyTerms(text: string, title: string, cards: Card[] = makeCards(
 	const push = (t: string) => {
 		if (terms.length >= max) return;
 		const clean = t.replace(/[*=_`[\]]/g, "").trim().replace(/[.,;:!?]+$/, "");
-		if (!clean || clean.split(/\s+/).length > 5) return;
+		if (!clean || !(wordy(clean) || /^\d+(?:[.,]\d+)?$/.test(clean)) || clean.split(/\s+/).length > 5) return;
 		const st = recallStems(clean);
 		const key = st.join(" ");
 		if (!key || seen.includes(key)) return;

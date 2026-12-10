@@ -1267,6 +1267,10 @@ test("ideas: missing notes, topics, unlinked mentions, hidden pairs, recall", ()
 
 	// **ДНК** in two notes, no note of its own; Ядро has one.
 	assert.deepEqual(ID.topics(notes, notes.map((n) => n.title)).map((t) => [t.term, t.notes.length]), [["ДНК", 2]]);
+	// Formulas aren't topics: **$\rightarrow$** in two notes, $$…$$ blocks.
+	const math = [note("A.md", "Митоз **$\\rightarrow$** мейоз, $$\n**\\alpha**\n$$"), note("B.md", "Тоже **$\\rightarrow$** и **$\\rightarrow$**; цена $5 и $10, **Белок**"), note("C.md", "**белок** и $x^2$")];
+	assert.deepEqual(ID.topics(math, ["A", "B", "C"]).map((t) => t.term), ["Белок"]);
+	assert.equal(ID.maskText("цена $5 и $10, a $x^2$ b").includes("$5 и $10"), true);
 
 	const ments = ID.unlinkedMentions(notes);
 	const m = ments.find((x) => x.source === "Био/Клетка.md" && x.target === "Био/Митоз.md")!;

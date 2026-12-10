@@ -1,6 +1,6 @@
 {
   "name": "obsidian-folder-hub",
-  "version": "1.28.3",
+  "version": "1.28.4",
   "description": "Auto-creates an index note in every folder and keeps [[links]] to all files inside it.",
   "main": "main.js",
   "scripts": {

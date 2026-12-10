@@ -1292,3 +1292,20 @@ test("ideas: missing notes, topics, unlinked mentions, hidden pairs, recall", ()
 	assert.equal(ID.recallCheck(terms, "").grade, 0);
 	assert.equal(ID.recallCheck(["Митоз"], "митоза").grade, 3);
 });
+
+import { readFileSync, readdirSync } from "node:fs";
+
+test("views don't shadow Obsidian's own view methods", () => {
+	// Obsidian opens a view by calling view.open(containerEl); a view method
+	// named open() (or load/close/…) replaces it and the pane stays blank.
+	const reserved = ["open", "close", "load", "unload", "setState", "getState", "onResize", "addChild", "removeChild", "register"];
+	const bad: string[] = [];
+	for (const f of readdirSync("src").filter((n) => n.endsWith(".ts"))) {
+		const text = readFileSync("src/" + f, "utf8");
+		for (const cls of text.split(/\n(?=(?:export )?(?:default )?class )/)) {
+			if (!/^(?:export )?(?:default )?class \w+ extends (?:ItemView|View|Modal|PluginSettingTab|MarkdownRenderChild|Component)\b/.test(cls)) continue;
+			for (const m of cls.matchAll(/^\t(?:private |protected |public )?(?:async )?(\w+)\s*\(/gm)) if (reserved.includes(m[1])) bad.push(`${f}: ${m[1]}()`);
+		}
+	}
+	assert.deepEqual(bad, []);
+});

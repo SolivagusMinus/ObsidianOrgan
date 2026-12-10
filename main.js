@@ -9381,7 +9381,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
       void this.render();
     }
   }
-  open(path) {
+  openNote(path) {
     const f = this.app.vault.getAbstractFileByPath(path);
     if (f instanceof import_obsidian13.TFile) void this.app.workspace.getLeaf(false).openFile(f);
   }
@@ -9435,7 +9435,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
             e.stopPropagation();
             void ideas.create(m.link, m.sources, m.folder);
           });
-          row.addEventListener("click", () => this.open(m.sources[0]));
+          row.addEventListener("click", () => this.openNote(m.sources[0]));
           (0, import_obsidian13.setTooltip)(row, `\u0421\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F: ${m.sources.map(name).join(", ")}`);
         }
       }
@@ -9472,7 +9472,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
           txt.createSpan({ cls: "fh-muted", text: ` \u2192 [[${m.title}]]` });
           const b = row.createEl("button", { cls: "fh-study-mod-go", text: "\u0421\u0432\u044F\u0437\u0430\u0442\u044C" });
           b.addEventListener("click", () => void ideas.link(m));
-          txt.addEventListener("click", () => this.open(m.source));
+          txt.addEventListener("click", () => this.openNote(m.source));
         }
         if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "\u041D\u0435 \u0441\u0432\u044F\u0437\u0430\u043D\u044B, \u043D\u043E \u0443 \u043D\u0438\u0445 \u043E\u0431\u0449\u0438\u0435 \u0441\u043E\u0441\u0435\u0434\u0438 \u2014 \u043C\u043E\u0436\u0435\u0442, \u043C\u0435\u0436\u0434\u0443 \u043D\u0438\u043C\u0438 \u0435\u0441\u0442\u044C \u0441\u0432\u044F\u0437\u044C?" });
         for (const pr of pairs) {
@@ -9482,8 +9482,8 @@ var IdeasView = class extends import_obsidian13.ItemView {
           txt.createSpan({ text: " \u0438 " });
           const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
           txt.createSpan({ cls: "fh-muted", text: ` \xB7 \u043E\u0431\u0449\u0438\u0435: ${pr.common.slice(0, 3).map(name).join(", ")}` });
-          a.addEventListener("click", () => this.open(pr.a));
-          b.addEventListener("click", () => this.open(pr.b));
+          a.addEventListener("click", () => this.openNote(pr.a));
+          b.addEventListener("click", () => this.openNote(pr.b));
         }
       }
     });
@@ -9497,7 +9497,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
           (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
           row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
           row.createSpan({ cls: "fh-study-note-when", text: th.reason });
-          row.addEventListener("click", () => this.open(th.path));
+          row.addEventListener("click", () => this.openNote(th.path));
         }
       }
     });
@@ -9512,7 +9512,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
           (0, import_obsidian13.setIcon)(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
           row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
           row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0430\u043F\u0438\u0441\u0430\u043D\u0430 ${d.ago}` });
-          row.addEventListener("click", () => this.open(d.note.path));
+          row.addEventListener("click", () => this.openNote(d.note.path));
         }
         for (const n of old) {
           const row = card.createDiv({ cls: "fh-study-note" });
@@ -9520,7 +9520,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
           row.createSpan({ cls: "fh-study-note-name", text: n.title });
           const months = Math.floor((Date.now() - n.mtime) / (30 * 864e5));
           row.createSpan({ cls: "fh-study-note-when", text: `\u043D\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u043B\u0438 ${months} \u043C\u0435\u0441., \u0441\u0441\u044B\u043B\u0430\u044E\u0442\u0441\u044F ${n.backlinks}` });
-          row.addEventListener("click", () => this.open(n.path));
+          row.addEventListener("click", () => this.openNote(n.path));
         }
       }
     });
@@ -9536,7 +9536,7 @@ var IdeasView = class extends import_obsidian13.ItemView {
     m.sources.slice(0, 4).forEach((s, i) => {
       if (i) from.createSpan({ text: ", " });
       const a = from.createSpan({ cls: "fh-ideas-link", text: name(s) });
-      a.addEventListener("click", () => this.open(s));
+      a.addEventListener("click", () => this.openNote(s));
     });
     if (m.sources.length > 4) from.createSpan({ text: ` \u0438 \u0435\u0449\u0451 ${m.sources.length - 4}` });
     const row = card.createDiv({ cls: "fh-ideas-missing-row" });

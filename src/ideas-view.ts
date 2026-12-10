@@ -274,7 +274,7 @@ export class IdeasView extends ItemView {
 		}
 	}
 
-	private open(path: string) {
+	private openNote(path: string) {
 		const f = this.app.vault.getAbstractFileByPath(path);
 		if (f instanceof TFile) void this.app.workspace.getLeaf(false).openFile(f);
 	}
@@ -333,7 +333,7 @@ export class IdeasView extends ItemView {
 						e.stopPropagation();
 						void ideas.create(m.link, m.sources, m.folder);
 					});
-					row.addEventListener("click", () => this.open(m.sources[0]));
+					row.addEventListener("click", () => this.openNote(m.sources[0]));
 					setTooltip(row, `Ссылаются: ${m.sources.map(name).join(", ")}`);
 				}
 			}
@@ -374,7 +374,7 @@ export class IdeasView extends ItemView {
 					txt.createSpan({ cls: "fh-muted", text: ` → [[${m.title}]]` });
 					const b = row.createEl("button", { cls: "fh-study-mod-go", text: "Связать" });
 					b.addEventListener("click", () => void ideas.link(m));
-					txt.addEventListener("click", () => this.open(m.source));
+					txt.addEventListener("click", () => this.openNote(m.source));
 				}
 				if (pairs.length) card.createDiv({ cls: "fh-muted fh-ideas-sub", text: "Не связаны, но у них общие соседи — может, между ними есть связь?" });
 				for (const pr of pairs) {
@@ -384,8 +384,8 @@ export class IdeasView extends ItemView {
 					txt.createSpan({ text: " и " });
 					const b = txt.createSpan({ cls: "fh-ideas-strong fh-ideas-link", text: name(pr.b) });
 					txt.createSpan({ cls: "fh-muted", text: ` · общие: ${pr.common.slice(0, 3).map(name).join(", ")}` });
-					a.addEventListener("click", () => this.open(pr.a));
-					b.addEventListener("click", () => this.open(pr.b));
+					a.addEventListener("click", () => this.openNote(pr.a));
+					b.addEventListener("click", () => this.openNote(pr.b));
 				}
 			}
 		});
@@ -401,7 +401,7 @@ export class IdeasView extends ItemView {
 					setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "pencil");
 					row.createSpan({ cls: "fh-study-note-name", text: name(th.path) });
 					row.createSpan({ cls: "fh-study-note-when", text: th.reason });
-					row.addEventListener("click", () => this.open(th.path));
+					row.addEventListener("click", () => this.openNote(th.path));
 				}
 			}
 		});
@@ -418,7 +418,7 @@ export class IdeasView extends ItemView {
 					setIcon(row.createSpan({ cls: "fh-ideas-ico" }), "calendar-clock");
 					row.createSpan({ cls: "fh-study-note-name", text: d.note.title });
 					row.createSpan({ cls: "fh-study-note-when", text: `написана ${d.ago}` });
-					row.addEventListener("click", () => this.open(d.note.path));
+					row.addEventListener("click", () => this.openNote(d.note.path));
 				}
 				for (const n of old) {
 					const row = card.createDiv({ cls: "fh-study-note" });
@@ -426,7 +426,7 @@ export class IdeasView extends ItemView {
 					row.createSpan({ cls: "fh-study-note-name", text: n.title });
 					const months = Math.floor((Date.now() - n.mtime) / (30 * 86400000));
 					row.createSpan({ cls: "fh-study-note-when", text: `не открывали ${months} мес., ссылаются ${n.backlinks}` });
-					row.addEventListener("click", () => this.open(n.path));
+					row.addEventListener("click", () => this.openNote(n.path));
 				}
 			}
 		});
@@ -443,7 +443,7 @@ export class IdeasView extends ItemView {
 		m.sources.slice(0, 4).forEach((s, i) => {
 			if (i) from.createSpan({ text: ", " });
 			const a = from.createSpan({ cls: "fh-ideas-link", text: name(s) });
-			a.addEventListener("click", () => this.open(s));
+			a.addEventListener("click", () => this.openNote(s));
 		});
 		if (m.sources.length > 4) from.createSpan({ text: ` и ещё ${m.sources.length - 4}` });
 		const row = card.createDiv({ cls: "fh-ideas-missing-row" });

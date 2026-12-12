@@ -1322,16 +1322,18 @@ test("hide markers: only whole marker lines", () => {
 	assert.deepEqual(markerLines("обычная заметка"), []);
 });
 
-import { shadeAt, surface } from "../src/mercury";
+import { shadeIndex, surface } from "../src/mercury";
 
-test("mercury: a drop's ring spreads outward, shades come in pixel steps", () => {
+test("mercury: a drop's ring spreads outward, beads shade in palette steps", () => {
 	const drop = [{ x: 0, y: 0, at: 0, amp: 1 }];
 	// Far away nothing has arrived yet at first; later the ring is there.
 	const calm = Math.abs(surface(8, 0, 0.3, drop) - surface(8, 0, 0.3, []));
 	const wave = Math.abs(surface(8, 0, 2, drop) - surface(8, 0, 2, []));
 	assert.ok(calm < 1e-9 && wave > 0.01, `${calm} ${wave}`);
+	// A bead is lit on its upper left and dark on its lower right.
+	assert.ok(shadeIndex(3, 3, -0.3, -0.3, 0, []) > shadeIndex(3, 3, 0.4, 0.4, 0, []));
 	for (let x = 0; x < 12; x++) {
-		const m = shadeAt(x, 3, 1.1, drop);
-		assert.ok(m >= -1 && m <= 1 && Number.isInteger(m * 3), String(m));
+		const s = shadeIndex(x, 3, 0.1, -0.2, 1.1, drop);
+		assert.ok(Number.isInteger(s) && s >= 0 && s <= 6, String(s));
 	}
 });

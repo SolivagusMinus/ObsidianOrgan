@@ -1,17 +1,17 @@
-// Pixel mercury: a grid of cells (the activity heatmap) becomes a pool of
-// liquid metal. Drops fall into it — now and then into a random cell, into
-// today's cell, under the pointer — and their rings spread, cross and fade.
-// Each cell is one pixel: its shade comes from the slope of the surface
-// (light from the upper left) plus a glint, in a few steps, so the ripple
-// stays crisp and pixel-like. Cells keep their own colour; the shade only
-// mixes white (glint) or black (trough) into it through `--fh-m`.
+// Pixel mercury: every cell of a grid (the activity heatmap) is a tiny
+// pixel-art bead of liquid metal, 8×8 pixels drawn on its own canvas and
+// scaled up without smoothing. The beads lie in one pool: drops fall into it
+// (now and then into a random cell, into today's cell, under the pointer),
+// their rings spread and cross, and the waves tilt the beads so the glint
+// runs from bead to bead. Shading comes in a few palette steps, like hand-
+// made pixel art; empty days are rose-silver, workout days warm metal.
 
-/** Shades a cell can take (pixel steps). */
-const STEPS = 7;
+/** Pixels per cell side. */
+const N = 8;
 /** Frames per second: low on purpose, it's a pixel animation. */
-const FPS = 14;
+const FPS = 12;
 
-interface Drop {
+export interface Drop {
 	x: number;
 	y: number;
 	at: number;
@@ -19,32 +19,66 @@ interface Drop {
 	amp: number;
 }
 
-/** Surface height at a cell: drops' rings plus a slow ambient swell. Exported for tests. */
+/** Surface height at a point (cell units): drops' rings plus a slow ambient swell. */
 export function surface(x: number, y: number, t: number, drops: Drop[]): number {
-	let h = 0.12 * Math.sin(x * 0.9 + t * 1.3) * Math.sin(y * 1.1 - t * 0.9) + 0.06 * Math.sin((x + y) * 0.7 - t * 2.1);
+	let h = 0.1 * Math.sin(x * 0.9 + t * 1.3) * Math.sin(y * 1.1 - t * 0.9) + 0.05 * Math.sin((x + y) * 0.7 - t * 2.1);
 	for (const d of drops) {
 		const age = t - d.at;
 		if (age < 0) continue;
 		const r = Math.hypot(x - d.x, y - d.y);
-		const front = age * 4.2; // cells per second
-		const behind = front - r;
+		const behind = age * 4 - r; // the front runs 4 cells a second
 		if (behind < -0.8) continue; // the ring hasn't come yet
-		// A few rings trailing behind the front, fading with age and distance.
-		const env = Math.exp(-age * 0.9) * Math.exp(-Math.max(0, behind) * 0.35) / (1 + r * 0.25);
+		const env = (Math.exp(-age * 0.85) * Math.exp(-Math.max(0, behind) * 0.35)) / (1 + r * 0.25);
 		h += d.amp * env * Math.cos(behind * 2.1);
 	}
 	return h;
 }
 
-/** Shade -1..1 (trough..glint) of a cell from the slope around it. */
-export function shadeAt(x: number, y: number, t: number, drops: Drop[]): number {
-	const e = 0.5;
-	const dx = surface(x + e, y, t, drops) - surface(x - e, y, t, drops);
-	const dy = surface(x, y + e, t, drops) - surface(x, y - e, t, drops);
-	// Light from the upper left: surfaces tilted toward it glint.
-	const s = (-dx - dy) * 1.6 + surface(x, y, t, drops) * 0.4;
-	const q = Math.max(-1, Math.min(1, s));
-	return Math.round(q * ((STEPS - 1) / 2)) / ((STEPS - 1) / 2);
+// Palettes, dark → light: rose-silver mercury (empty days) and warm metal (workouts).
+const SILVER = ["#1f1a19", "#3a302e", "#5e4f4c", "#8a7470", "#b99c95", "#e9c6bb", "#fff0ea"];
+const FIRE = ["#2a1407", "#56290f", "#8c4718", "#c66c27", "#e99a4f", "#fcc88c", "#fff2dc"];
+const STEPS = SILVER.length;
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const MIX = [0, 0.4, 0.62, 0.82, 1];
+/** Palette per heat level 0..4 (silver blended toward warm metal). */
+const PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE[i])[j] - c) * k))));
+
+const len = (v: number[]) => Math.hypot(v[0], v[1], v[2]);
+const LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
+const HALF = [LIGHT[0], LIGHT[1], LIGHT[2] + 1].map((c, _, a) => c / len(a));
+
+/** A pixel's palette step (0..STEPS-1) for a bead at cell (x, y); u, v ∈ -0.5..0.5 inside the cell. */
+export function shadeIndex(x: number, y: number, u: number, v: number, t: number, drops: Drop[]): number {
+	const e = 0.2;
+	const X = x + 0.5 + u;
+	const Y = y + 0.5 + v;
+	const dx = (surface(X + e, Y, t, drops) - surface(X - e, Y, t, drops)) / (2 * e);
+	const dy = (surface(X, Y + e, t, drops) - surface(X, Y - e, t, drops)) / (2 * e);
+	// A domed bead, tilted by the waves.
+	const n = [u * 2.1 + dx * 0.9, v * 2.1 + dy * 0.9, 1];
+	const l = len(n);
+	const diff = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / l);
+	const spec = Math.pow(Math.max(0, (n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]) / l), 14);
+	const val = 0.08 + 0.62 * diff + 0.55 * spec;
+	return Math.max(0, Math.min(STEPS - 1, Math.round(val * (STEPS - 1))));
+}
+
+/** Small hash in 0..1 for the beads' ragged edges. */
+const rnd = (a: number, b: number, c: number) => {
+	const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+	return s - Math.floor(s);
+};
+
+/** Which pixels of a cell belong to its bead: a rounded square with a few nicks in the edge. */
+function beadMask(cx: number, cy: number): boolean[] {
+	const m: boolean[] = [];
+	for (let j = 0; j < N; j++)
+		for (let i = 0; i < N; i++) {
+			const edge = i === 0 || j === 0 || i === N - 1 || j === N - 1;
+			const corner = (i === 0 || i === N - 1) && (j === 0 || j === N - 1);
+			m.push(!corner && !(edge && rnd(cx * N + i, cy * N + j, 3) < 0.18));
+		}
+	return m;
 }
 
 /**
@@ -57,21 +91,55 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 	const now = () => (performance.now() - t0) / 1000;
 	let raf = 0;
 	let last = -1;
-	let nextRain = 0.4;
-	let nextToday = 1.2;
+	let nextRain = 0.3;
+	let nextToday = 0.8;
 	let stopped = false;
-	const shown = cells.map((c) => c.map(() => NaN));
-	grid.addClass("fh-mercury");
+	grid.classList.add("fh-mercury");
 
 	const drop = (x: number, y: number, amp = 1) => {
-		drops.push({ x, y, at: now(), amp });
+		drops.push({ x: x + 0.5, y: y + 0.5, at: now(), amp });
 		if (drops.length > 12) drops.shift();
 	};
-	cells.forEach((col, x) =>
-		col.forEach((cell, y) => {
+	const beads = cells.map((col, x) =>
+		col.map((cell, y) => {
+			const canvas = document.createElement("canvas");
+			canvas.width = N;
+			canvas.height = N;
+			canvas.className = "fh-mercury-px";
+			cell.appendChild(canvas);
 			cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
+			const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
+			const ctx = canvas.getContext("2d");
+			return { ctx, img: ctx?.createImageData(N, N), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "" };
 		}),
 	);
+
+	const draw = (t: number) => {
+		beads.forEach((col, x) =>
+			col.forEach((b, y) => {
+				if (!b.ctx || !b.img) return;
+				const d = b.img.data;
+				let key = "";
+				for (let j = 0, k = 0; j < N; j++)
+					for (let i = 0; i < N; i++, k++) {
+						if (!b.mask[k]) {
+							d[k * 4 + 3] = 0;
+							continue;
+						}
+						const s = shadeIndex(x, y, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, t, drops);
+						key += s;
+						const c = b.pal[s];
+						d[k * 4] = c[0];
+						d[k * 4 + 1] = c[1];
+						d[k * 4 + 2] = c[2];
+						d[k * 4 + 3] = 255;
+					}
+				if (key === b.last) return; // unchanged pixels: skip the draw
+				b.last = key;
+				b.ctx.putImageData(b.img, 0, 0);
+			}),
+		);
+	};
 
 	const frame = () => {
 		if (stopped) return;
@@ -81,7 +149,7 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 		if (t - last < 1 / FPS || document.hidden) return;
 		last = t;
 		if (t > nextRain) {
-			drop(Math.random() * cells.length, Math.random() * (cells[0]?.length ?? 7), 0.6 + Math.random() * 0.5);
+			drop(Math.floor(Math.random() * cells.length), Math.floor(Math.random() * (cells[0]?.length ?? 7)), 0.6 + Math.random() * 0.5);
 			nextRain = t + 1.2 + Math.random() * 2.2;
 		}
 		if (origin && t > nextToday) {
@@ -89,20 +157,15 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 			nextToday = t + 5 + Math.random() * 3;
 		}
 		while (drops.length && t - drops[0].at > 6) drops.shift();
-		cells.forEach((col, x) =>
-			col.forEach((cell, y) => {
-				const m = shadeAt(x, y, t, drops);
-				if (m === shown[x][y]) return;
-				shown[x][y] = m;
-				cell.style.setProperty("--fh-m", m.toFixed(2));
-			}),
-		);
+		draw(t);
 	};
 	const stop = () => {
 		stopped = true;
 		cancelAnimationFrame(raf);
-		grid.removeClass("fh-mercury");
+		grid.classList.remove("fh-mercury");
+		for (const col of cells) for (const cell of col) cell.querySelector(".fh-mercury-px")?.remove();
 	};
+	draw(0);
 	raf = requestAnimationFrame(frame);
 	return stop;
 }

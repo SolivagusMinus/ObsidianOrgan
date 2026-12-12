@@ -1337,3 +1337,50 @@ test("mercury: a drop's ring spreads outward, beads shade in palette steps", () 
 		assert.ok(Number.isInteger(s) && s >= 0 && s <= 6, String(s));
 	}
 });
+
+import * as PX from "../src/pixel-scene";
+
+test("pixel scenes: same drawing as the ASCII one, labels and flame layer included", () => {
+	const base = { today: 250, goal: 500, streak: 4, idleDays: 0, hour: 15 };
+	for (const who of Object.keys(COMP.COMPANIONS) as COMP.Companion[]) {
+		for (const fw of [-1, 3]) {
+			const f = COMP.companionPixels(who, base, 5, fw);
+			assert.equal(f.w, 144, who);
+			assert.equal(f.h, 90, who);
+			assert.equal(f.v.length, f.w * f.h);
+			assert.equal(f.labels.length, 1, who);
+			const l = f.labels[0];
+			assert.ok(l.col >= 0 && l.col + l.text.length <= 72 && l.row >= 0 && l.row < 30, who);
+			// The ASCII frame carries the same label in the same place.
+			assert.equal(COMP.companionFrame(who, base, 5, fw).split("\n")[l.row].slice(l.col, l.col + l.text.length), l.text, who);
+		}
+	}
+	const log: WO.WorkoutLog = { "2026-12-05": [W1([10])], "2026-12-06": [W1([10])] };
+	const st = WO.workoutStats(log, "2026-12-06", 2);
+	const f = CAMP.campPixels(st, 4);
+	assert.ok(f.layer && f.layer.some((x) => x === CAMP.CAMP_FIRE) && f.layer.some((x) => x === CAMP.CAMP_GLOW));
+	assert.ok(f.labels.some((l) => /серия 2/.test(l.text)));
+	const out = CAMP.campPixels(WO.workoutStats(log, "2026-12-20", 2), 4);
+	assert.ok(!out.layer!.some((x) => x === CAMP.CAMP_FIRE)); // no flame when the fire is out
+});
+
+test("pixel scenes: palette steps, dithering and the style option", () => {
+	assert.equal(PX.stepOf(0, 0, 0), 0);
+	assert.equal(PX.stepOf(0.01, 3, 3), 0);
+	assert.equal(PX.stepOf(0.05, 0, 0), 1); // faint ink still shows
+	assert.equal(PX.stepOf(1, 2, 1), PX.STEPS);
+	// Mid tones dither between neighbouring steps.
+	const seen = new Set<number>();
+	for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) seen.add(PX.stepOf(0.5, i, j));
+	assert.ok(seen.size >= 2 && Math.max(...seen) - Math.min(...seen) === 1, [...seen].join());
+	const r = PX.ramp([160, 100, 240]);
+	assert.equal(r.length, PX.STEPS);
+	const lum = r.map((c) => c[0] + c[1] + c[2]);
+	for (let k = 1; k < lum.length; k++) assert.ok(lum[k] > lum[k - 1]);
+	assert.deepEqual(PX.parseColor("rgb(164, 108, 245)"), [164, 108, 245]);
+	assert.deepEqual(PX.parseColor("#e8833a"), [232, 131, 58]);
+	assert.equal(AV.parseStyle("пиксель"), "pixel");
+	assert.equal(AV.parseStyle("Pixel-art"), "pixel");
+	assert.equal(AV.parseStyle("символы"), "ascii");
+	assert.equal(AV.parseStyle("что-то"), undefined);
+});

@@ -4,7 +4,7 @@
 
 import { OWL_COLS, OWL_ROWS, noise } from "./ascii";
 import { board, fireworks, zzz } from "./companions";
-import { ASPECT, Pt, Raster } from "./raster";
+import { ASPECT, Label, PixelFrame, Pt, Raster, centred } from "./raster";
 import { Figure, Mat, ball, shadow, tube } from "./shade3d";
 import { WorkoutStats, fireLevel } from "./workout";
 
@@ -39,6 +39,23 @@ export function campScene(st: WorkoutStats, t: number, fw = -1): string {
 	return campLayers(st, t, fw).text;
 }
 
+/** Samples of the flame (1), of its glow on the ground (2), else 0 — what nothing covered later. */
+export const CAMP_FIRE = 1;
+export const CAMP_GLOW = 2;
+
+/** The campfire for the pixel-art look; `layer` marks flame and glow. */
+export function campPixels(st: WorkoutStats, t: number, fw = -1): PixelFrame {
+	const d = campDraw(st, t, fw);
+	const { r } = d;
+	const glow = r.changedSamples(d.g0, d.g1);
+	const fire = r.changedSamples(d.f0, d.f1);
+	const glowOver = r.changedSamples(d.g1);
+	const fireOver = r.changedSamples(d.f1);
+	const layer = new Uint8Array(glow.length);
+	for (let k = 0; k < layer.length; k++) layer[k] = fire[k] && !fireOver[k] ? CAMP_FIRE : glow[k] && !glowOver[k] ? CAMP_GLOW : 0;
+	return r.pixelsWith(d.labels, layer);
+}
+
 /**
  * The scene and, cell for cell, what drew each character: "f" = flame and
  * embers, "g" = the fire's glow on the ground, "." = anything else (and
@@ -46,6 +63,40 @@ export function campScene(st: WorkoutStats, t: number, fw = -1): string {
  * widget tints by it.
  */
 export function campLayers(st: WorkoutStats, t: number, fw = -1): { text: string; mask: string } {
+	const d = campDraw(st, t, fw);
+	const { r } = d;
+	// Which cells the fire drew and nothing covered later.
+	const glow = r.changed(d.g0, d.g1);
+	const fire = r.changed(d.f0, d.f1);
+	const glowOver = r.changed(d.g1);
+	const fireOver = r.changed(d.f1);
+	const masks: string[] = [];
+	for (let row = 0; row < OWL_ROWS; row++) {
+		let m = "";
+		for (let col = 0; col < OWL_COLS; col++) {
+			const k = row * OWL_COLS + col;
+			m += fire[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
+		}
+		masks.push(m);
+	}
+	// Real characters on top: the streak and the best one, a record banner.
+	for (const l of d.labels) {
+		if (masks[l.row]) masks[l.row] = masks[l.row].slice(0, l.col) + ".".repeat(l.text.length) + masks[l.row].slice(l.col + l.text.length);
+	}
+	return { text: r.asciiWith(d.labels), mask: masks.join("\n") };
+}
+
+interface CampDraw {
+	r: Raster;
+	labels: Label[];
+	/** Snapshots around the glow and the flame. */
+	g0: Float32Array;
+	g1: Float32Array;
+	f0: Float32Array;
+	f1: Float32Array;
+}
+
+function campDraw(st: WorkoutStats, t: number, fw: number): CampDraw {
 	const r = new Raster(OWL_COLS, OWL_ROWS);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
 	// Zoomed in: the visible stage is about x 6..58, y 8..43.
@@ -87,38 +138,18 @@ export function campLayers(st: WorkoutStats, t: number, fw = -1): { text: string
 	trainee(r, st, s, level);
 	if (fw >= 0) fireworks(r, fw);
 
-	// Which cells the fire drew and nothing covered later.
-	const glow = r.changed(g0, g1);
-	const fire = r.changed(f0, f1);
-	const glowOver = r.changed(g1);
-	const fireOver = r.changed(f1);
-	const masks: string[] = [];
-	for (let row = 0; row < OWL_ROWS; row++) {
-		let m = "";
-		for (let col = 0; col < OWL_COLS; col++) {
-			const k = row * OWL_COLS + col;
-			m += fire[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
-		}
-		masks.push(m);
-	}
-
-	// Real characters on top: the streak and the best one, a record banner.
-	const rows = r.toString().split("\n");
+	const labels: Label[] = [];
 	const put = (text: string, at: Pt) => {
 		const x = 32 + (at[0] - 32) * ZOOM;
 		const y = 39 + (at[1] - 39) * ZOOM;
-		const col = Math.round((x * OWL_COLS) / STAGE);
 		const row = Math.round((y * OWL_COLS) / STAGE / ASPECT);
-		const line = rows[row];
-		if (!line) return;
-		const c0 = Math.max(0, Math.min(OWL_COLS - text.length, col - Math.floor(text.length / 2)));
-		rows[row] = line.slice(0, c0) + text + line.slice(c0 + text.length);
-		masks[row] = masks[row].slice(0, c0) + ".".repeat(text.length) + masks[row].slice(c0 + text.length);
+		if (row < 0 || row >= OWL_ROWS) return;
+		labels.push(centred(text, Math.round((x * OWL_COLS) / STAGE), row, OWL_COLS));
 	};
 	put(st.streak ? ` серия ${st.streak} ` : " огонь погас ", [sign[0], sign[1] - 1]);
 	put(` макс ${Math.max(st.bestStreak, st.streak)} `, [sign[0], sign[1] + 1.3]);
 	if (st.records.length && (fw >= 0 || Math.floor(s * 1.5) % 3 !== 2)) put(" РЕКОРД! ", [TX, 21]);
-	return { text: rows.join("\n"), mask: masks.join("\n") };
+	return { r, labels, g0, g1, f0, f1 };
 }
 
 function sky(r: Raster, st: WorkoutStats, s: number, level: number) {

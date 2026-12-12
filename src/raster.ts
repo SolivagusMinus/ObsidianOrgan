@@ -11,6 +11,31 @@ const RAMP = " .:-=+*#%@";
 
 export type Pt = [number, number];
 
+/** Real characters stamped over a scene: `text` starting at column `col` of row `row`. */
+export interface Label {
+	text: string;
+	col: number;
+	row: number;
+}
+
+/** A scene as samples (0..1 ink) for the pixel-art look, plus its labels. */
+export interface PixelFrame {
+	/** Samples across and down. */
+	w: number;
+	h: number;
+	v: Float32Array;
+	/** Optional per-sample layer (scene-specific: e.g. 1 = flame, 2 = glow). */
+	layer?: Uint8Array;
+	labels: Label[];
+	cols: number;
+	rows: number;
+}
+
+/** A label of `text` centred on column `col`, kept inside `cols`. */
+export function centred(text: string, col: number, row: number, cols: number): Label {
+	return { text, row, col: Math.max(0, Math.min(cols - text.length, col - Math.floor(text.length / 2))) };
+}
+
 export class Raster {
 	readonly sx = 2;
 	readonly sy = 3;
@@ -194,6 +219,28 @@ export class Raster {
 			}
 		}
 		return out;
+	}
+
+	/** Per sample: 1 where `a` and `b` (`b` = now when left out) differ. */
+	changedSamples(a: Float32Array, b: Float32Array = this.buf): Uint8Array {
+		const out = new Uint8Array(this.buf.length);
+		for (let k = 0; k < out.length; k++) if (a[k] !== b[k]) out[k] = 1;
+		return out;
+	}
+
+	/** The characters with `labels` stamped on top. */
+	asciiWith(labels: Label[]): string {
+		const rows = this.toString().split("\n");
+		for (const l of labels) {
+			const line = rows[l.row];
+			if (line) rows[l.row] = line.slice(0, l.col) + l.text + line.slice(l.col + l.text.length);
+		}
+		return rows.join("\n");
+	}
+
+	/** The samples for the pixel-art look. */
+	pixelsWith(labels: Label[], layer?: Uint8Array): PixelFrame {
+		return { w: this.w, h: this.h, v: this.buf.slice(), layer, labels, cols: this.cols, rows: this.rows };
 	}
 
 	toString(): string {

@@ -4,7 +4,7 @@
 // showing it never changes size while it animates.
 
 import { pluralRu } from "./words";
-import { ASPECT, Raster } from "./raster";
+import { ASPECT, Label, PixelFrame, Raster, centred } from "./raster";
 
 export const W = 30;
 export const H = 9;
@@ -97,6 +97,17 @@ export function owlMood(st: WriteState): OwlMood {
 
 /** The owl scene; `fw` ≥ 0 draws fireworks frame `fw` in the sky. */
 export function owlFrame(st: WriteState, t: number, fw = -1): string {
+	const { r, labels } = owlScene(st, t, fw);
+	return r.asciiWith(labels);
+}
+
+/** The owl scene for the pixel-art look. */
+export function owlPixels(st: WriteState, t: number, fw = -1): PixelFrame {
+	const { r, labels } = owlScene(st, t, fw);
+	return r.pixelsWith(labels);
+}
+
+function owlScene(st: WriteState, t: number, fw: number): { r: Raster; labels: Label[] } {
 	const r = new Raster(OWL_COLS, OWL_ROWS);
 	// Laid out on a 64-wide stage, scaled to the canvas.
 	r.scaleAround(OWL_COLS / 64, 0, 0);
@@ -246,14 +257,7 @@ export function owlFrame(st: WriteState, t: number, fw = -1): string {
 			r.text("Z", hx + 7 + ph * 0.45, 9 - ph * 0.55, pz, ph < 9 ? 0.95 : 0.55);
 		}
 	}
-	const rows = r.toString().split("\n");
-	const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
-	const row = rows[scrollRow];
-	if (row) {
-		const at = Math.max(0, Math.min(OWL_COLS - label.length, scrollCol - Math.floor(label.length / 2)));
-		rows[scrollRow] = row.slice(0, at) + label + row.slice(at + label.length);
-	}
-	return rows.join("\n");
+	return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, scrollCol, scrollRow, OWL_COLS)] };
 }
 
 function owl(st: WriteState, t: number): string {

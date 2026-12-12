@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { ProfileTheme } from "./profile-view";
 import type { SceneSetting } from "./ascii";
 import { COMPANIONS, Companion } from "./companions";
+import type { SceneStyle } from "./pixel-scene";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
 import { DIRECTIONS, TreeStyle } from "./skilltree";
@@ -91,6 +92,9 @@ export interface FolderHubSettings {
 	companion: Companion;
 	/** How phrases under ASCII scenes appear: decoding glitch, typewriter or at once. */
 	phraseFx: "glitch" | "type" | "none";
+	/** Look of the writing companion's scene and of the workout campfire. */
+	companionStyle: SceneStyle;
+	campStyle: SceneStyle;
 	/** On Android: write widget.json for the home-screen widgets app. */
 	widgetExport: boolean;
 
@@ -252,6 +256,8 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	asciiScene: "auto",
 	companion: "owl",
 	phraseFx: "glitch",
+	companionStyle: "ascii",
+	campStyle: "ascii",
 	widgetExport: true,
 	studyEnabled: true,
 	studyNewPerDay: 10,
@@ -844,6 +850,19 @@ export class FolderHubSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Стиль сценки")
+			.setDesc("Та же сценка со спутником (и совой) — символами или пиксель-артом: ступенчатые тени с дизерингом и медленный блик по светлым местам. Росток и маленький костёр остаются символами. В заметке: строка «стиль: пиксель» в блоке ```obsorg-ascii```.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ ascii: "ASCII — символы", pixel: "Пиксель-арт" })
+					.setValue(s.companionStyle)
+					.onChange(async (v) => {
+						s.companionStyle = v as SceneStyle;
+						await save();
+					}),
+			);
+
+		new Setting(containerEl)
 			.setName("Эффект фраз")
 			.setDesc("Как появляются фразы под сценками (писарь и костёр тренировок). «Глюк» — текст проявляется из мусорных символов и иногда коротко сбоит. Без анимаций фраза показывается сразу.")
 			.addDropdown((d) =>
@@ -944,6 +963,19 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					await save();
 					document.querySelectorAll(".fh-stats").forEach((el) => el.dispatchEvent(new CustomEvent("fh-stats-rerender")));
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Стиль костра тренировок")
+			.setDesc("Лагерь с костром и тренирующимся — символами или пиксель-артом (пламя и отсветы своей огненной палитрой).")
+			.addDropdown((d) =>
+				d
+					.addOptions({ ascii: "ASCII — символы", pixel: "Пиксель-арт" })
+					.setValue(s.campStyle)
+					.onChange(async (v) => {
+						s.campStyle = v as SceneStyle;
+						await save();
+					}),
 			);
 
 		new Setting(containerEl)

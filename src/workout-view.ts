@@ -7,7 +7,7 @@ import type FolderHubPlugin from "./main";
 import { dailyConfig, ensureDaily, findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, SceneSource } from "./ascii-view";
-import { campScene } from "./camp";
+import { campPixels, campScene } from "./camp";
 import { mercuryRipple } from "./mercury";
 import { addDays, computeStreak, pluralRu } from "./words";
 import { renderDiet, renderWeight, terminalBody } from "./health-view";
@@ -303,6 +303,7 @@ export class WorkoutTracker {
 		smooth: true,
 		fireworks: true,
 		frame: (t, fw) => campScene(this.stats(), t, fw),
+		pixels: (t, fw) => campPixels(this.stats(), t, fw),
 		phrase: (seed) => {
 			const s = this.plugin.settings;
 			return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });

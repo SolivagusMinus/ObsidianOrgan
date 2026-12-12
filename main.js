@@ -240,6 +240,9 @@ var import_obsidian3 = require("obsidian");
 // src/raster.ts
 var ASPECT = 1 / 0.6;
 var RAMP = " .:-=+*#%@";
+function centred(text, col, row, cols) {
+  return { text, row, col: Math.max(0, Math.min(cols - text.length, col - Math.floor(text.length / 2))) };
+}
 var Raster = class {
   constructor(cols, rows) {
     this.cols = cols;
@@ -404,6 +407,25 @@ var Raster = class {
     }
     return out;
   }
+  /** Per sample: 1 where `a` and `b` (`b` = now when left out) differ. */
+  changedSamples(a, b = this.buf) {
+    const out = new Uint8Array(this.buf.length);
+    for (let k = 0; k < out.length; k++) if (a[k] !== b[k]) out[k] = 1;
+    return out;
+  }
+  /** The characters with `labels` stamped on top. */
+  asciiWith(labels) {
+    const rows = this.toString().split("\n");
+    for (const l of labels) {
+      const line2 = rows[l.row];
+      if (line2) rows[l.row] = line2.slice(0, l.col) + l.text + line2.slice(l.col + l.text.length);
+    }
+    return rows.join("\n");
+  }
+  /** The samples for the pixel-art look. */
+  pixelsWith(labels, layer) {
+    return { w: this.w, h: this.h, v: this.buf.slice(), layer, labels, cols: this.cols, rows: this.rows };
+  }
   toString() {
     const out = [];
     const n = this.sx * this.sy;
@@ -500,6 +522,14 @@ function owlMood(st) {
   return "wait";
 }
 function owlFrame(st, t, fw = -1) {
+  const { r, labels } = owlScene(st, t, fw);
+  return r.asciiWith(labels);
+}
+function owlPixels(st, t, fw = -1) {
+  const { r, labels } = owlScene(st, t, fw);
+  return r.pixelsWith(labels);
+}
+function owlScene(st, t, fw) {
   const r = new Raster(OWL_COLS, OWL_ROWS);
   r.scaleAround(OWL_COLS / 64, 0, 0);
   const p = progressOf(st);
@@ -580,9 +610,9 @@ function owlFrame(st, t, fw = -1) {
     for (let k = 0; k < 4; k++) r.capsule([wx - side * 1.4, 21.5 + k * 2.4 + wingUp], [wx + side * 0.6, 23 + k * 2.4 + wingUp], 0.18, 0.58);
   }
   r.ellipse(cx, 26.3, 4.7, 5.9, 0.38);
-  for (let row2 = 0; row2 < 4; row2++) {
-    const y = 22.6 + row2 * 2.3;
-    const n = row2 === 0 || row2 === 3 ? 2 : 3;
+  for (let row = 0; row < 4; row++) {
+    const y = 22.6 + row * 2.3;
+    const n = row === 0 || row === 3 ? 2 : 3;
     for (let k = 0; k < n; k++) {
       const x = cx + (k - (n - 1) / 2) * 2.4;
       r.line([[x - 0.8, y], [x, y + 0.8], [x + 0.8, y]], 0.17, 0.78);
@@ -622,14 +652,7 @@ function owlFrame(st, t, fw = -1) {
       r.text("Z", hx + 7 + ph * 0.45, 9 - ph * 0.55, pz, ph < 9 ? 0.95 : 0.55);
     }
   }
-  const rows = r.toString().split("\n");
-  const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
-  const row = rows[scrollRow];
-  if (row) {
-    const at = Math.max(0, Math.min(OWL_COLS - label.length, scrollCol - Math.floor(label.length / 2)));
-    rows[scrollRow] = row.slice(0, at) + label + row.slice(at + label.length);
-  }
-  return rows.join("\n");
+  return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, scrollCol, scrollRow, OWL_COLS)] };
 }
 function owl(st, t) {
   return owlFrame(st, t);
@@ -941,22 +964,24 @@ var STAGE = 64;
 var HH = OWL_ROWS * STAGE * ASPECT / OWL_COLS;
 function companionFrame(who, st, t, fw = -1) {
   if (who === "owl" || !DRAW[who]) return owlFrame(st, t, fw);
+  const { r, labels } = companionScene(who, st, t, fw);
+  return r.asciiWith(labels);
+}
+function companionPixels(who, st, t, fw = -1) {
+  if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
+  const { r, labels } = companionScene(who, st, t, fw);
+  return r.pixelsWith(labels);
+}
+function companionScene(who, st, t, fw) {
   const r = new Raster(OWL_COLS, OWL_ROWS);
   r.scaleAround(OWL_COLS / STAGE, 0, 0);
   const mood = fw >= 0 ? "happy" : owlMood(st);
   const p = progressOf(st);
   const sign = DRAW[who](r, { st, t, mood, p, fw });
   if (fw >= 0) fireworks(r, fw);
-  const rows = r.toString().split("\n");
-  const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
   const col = Math.round(sign[0] * OWL_COLS / STAGE);
   const row = Math.round(sign[1] * OWL_COLS / STAGE / ASPECT);
-  const line2 = rows[row];
-  if (line2) {
-    const at = Math.max(0, Math.min(OWL_COLS - label.length, col - Math.floor(label.length / 2)));
-    rows[row] = line2.slice(0, at) + label + line2.slice(at + label.length);
-  }
-  return rows.join("\n");
+  return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, col, row, OWL_COLS)] };
 }
 var rot = (pts, a, cx, cy) => {
   const c = Math.cos(a);
@@ -1786,6 +1811,105 @@ function companionMotivation(who, st, seed = 0) {
   return line2.replace("{w}", w(st.today)).replace("{rem}", w(rem)).replace("{s}", d(st.streak)).replace("{i}", Number.isFinite(st.idleDays) ? d(st.idleDays) : "\u043C\u043D\u043E\u0433\u043E \u0434\u043D\u0435\u0439");
 }
 
+// src/pixel-scene.ts
+var STEPS = 7;
+var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+var EMPTY = 0.02;
+var hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+var FIRE = ["#3d0f06", "#7a2109", "#b5420f", "#e2701b", "#f7a338", "#ffd471", "#fff5cf"].map(hex);
+var GLOW = FIRE.map((c) => c.map((v) => Math.round(v * 0.8)));
+function parseColor(css) {
+  const m = css.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+  if (m) return [+m[1], +m[2], +m[3]];
+  if (/^#[0-9a-f]{6}$/i.test(css)) return hex(css);
+  return [190, 190, 200];
+}
+function ramp(base) {
+  const out = [];
+  for (let k = 1; k <= STEPS; k++) {
+    const f = k / STEPS;
+    if (f <= 0.68) {
+      const a = 0.16 + 0.84 * f / 0.68;
+      out.push(base.map((c) => Math.round(c * a)));
+    } else {
+      const w = (f - 0.68) / 0.32 * 0.78;
+      out.push(base.map((c) => Math.round(c + (255 - c) * w)));
+    }
+  }
+  return out;
+}
+function stepOf(v, i, j) {
+  if (v <= EMPTY) return 0;
+  const q = v * STEPS + (BAYER[(j & 3) * 4 + (i & 3)] - 0.5) * 0.9;
+  return Math.max(1, Math.min(STEPS, Math.round(q)));
+}
+var PixelScene = class {
+  /** Made inside `parent`, right after `after` when given. */
+  constructor(parent, after) {
+    this.img = null;
+    this.colorKey = "";
+    this.palette = [];
+    this.labelKey = "";
+    this.el = parent.createDiv({ cls: "fh-pixel-scene", attr: { "aria-hidden": "true" } });
+    after?.after(this.el);
+    this.canvas = this.el.createEl("canvas", { cls: "fh-pixel-canvas" });
+    this.labelsEl = this.el.createDiv({ cls: "fh-pixel-labels" });
+  }
+  /** Draws `f` in shades of `color` (CSS); `sheen` = seconds for the moving glint, or null for none. */
+  draw(f, color, sheen) {
+    const c = this.canvas;
+    if (c.width !== f.w || c.height !== f.h) {
+      c.width = f.w;
+      c.height = f.h;
+      this.img = null;
+    }
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    if (!this.img) this.img = ctx.createImageData(f.w, f.h);
+    if (color !== this.colorKey) {
+      this.colorKey = color;
+      this.palette = ramp(parseColor(color));
+    }
+    const d = this.img.data;
+    const band2 = sheen === null ? -1e9 : sheen * 26 % (f.w + f.h + 160) - 40;
+    for (let j = 0; j < f.h; j++) {
+      for (let i = 0; i < f.w; i++) {
+        const k = j * f.w + i;
+        const o = k * 4;
+        let s = stepOf(f.v[k], i, j);
+        if (!s) {
+          d[o + 3] = 0;
+          continue;
+        }
+        const layer = f.layer ? f.layer[k] : 0;
+        const pal = layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette;
+        if (!layer && s >= 3) {
+          const dist = Math.abs(i + j * 0.9 - band2);
+          if (dist < 2.5) s = Math.min(STEPS, s + (dist < 1.2 ? 2 : 1));
+        }
+        const col = pal[s - 1];
+        d[o] = col[0];
+        d[o + 1] = col[1];
+        d[o + 2] = col[2];
+        d[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(this.img, 0, 0);
+    this.labels(f);
+  }
+  labels(f) {
+    const key2 = f.labels.map((l) => `${l.col},${l.row},${l.text}`).join("|");
+    if (key2 === this.labelKey) return;
+    this.labelKey = key2;
+    this.labelsEl.empty();
+    for (const l of f.labels) {
+      const s = this.labelsEl.createSpan({ cls: "fh-pixel-label", text: l.text.trim() });
+      s.style.left = `${(l.col + l.text.length / 2) / f.cols * 100}%`;
+      s.style.top = `${(l.row + 0.5) / f.rows * 100}%`;
+    }
+  }
+};
+
 // src/ascii-view.ts
 var ASCII_BLOCK = "obsorg-ascii";
 var FINE_MS = 125;
@@ -1843,6 +1967,12 @@ var WHO = {
 function parseCompanion(v) {
   return v ? WHO[v.trim().toLowerCase()] : void 0;
 }
+function parseStyle(v) {
+  const k = v.trim().toLowerCase();
+  if (/^(пиксел|pixel)/u.test(k)) return "pixel";
+  if (/^(ascii|аски|символ|текст|text)/u.test(k)) return "ascii";
+  return void 0;
+}
 function parseScene(v) {
   return v ? SCENES[v.trim().toLowerCase()] : void 0;
 }
@@ -1869,6 +1999,8 @@ var AsciiPlayer = class {
     /** Columns of the last frame: refit the font when they change. */
     this.cols = 0;
     this.fitObs = null;
+    /** The pixel-art canvas, made on first use. */
+    this.px = null;
     this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
     this.pre = this.el.createEl("pre", { cls: "fh-ascii-scene", attr: { "aria-hidden": "true" } });
     const line2 = this.el.createDiv({ cls: "fh-ascii-line" });
@@ -1901,7 +2033,7 @@ var AsciiPlayer = class {
   fit() {
     const pre = this.pre;
     const avail = this.el.clientWidth;
-    if (!avail || !this.el.isConnected) return;
+    if (!avail || !this.el.isConnected || this.el.hasClass("is-pixel")) return;
     pre.style.fontSize = "";
     const need = pre.scrollWidth;
     if (need > avail + 0.5) {
@@ -1939,32 +2071,44 @@ var AsciiPlayer = class {
       return;
     }
     const st = this.scenes.state();
-    let frame;
     const kind = src ? null : this.kind(st);
     const who = this.options.companion ?? this.scenes.companion;
     const fireworks2 = this.fw >= 0;
     const t = anim ? this.tick : 0;
-    if (fireworks2 && (kind === "owl" || src?.fireworks)) {
-      frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
-    } else if (fireworks2) {
-      frame = fireworkFrame(this.fw, src ? "\u0420\u0415\u041A\u041E\u0420\u0414!" : void 0);
-    } else if (src) {
-      frame = src.frame(t);
+    const inScene = kind === "owl" || !!src?.fireworks;
+    const style = this.options.style ?? this.scenes.style(src ? src.name : "companion");
+    const pixel = style === "pixel" && (src ? !!src.pixels : kind === "owl") && (!fireworks2 || inScene);
+    this.el.toggleClass("is-pixel", pixel);
+    if (pixel) {
+      const fwIn = fireworks2 ? this.fw : -1;
+      const f = src ? src.pixels(t, fwIn) : companionPixels(who, st, t, fwIn);
+      if (!this.px) this.px = new PixelScene(this.el, this.pre);
+      this.px.draw(f, getComputedStyle(this.pre).color, anim ? Date.now() / 1e3 : null);
+      this.lastFrame = "";
+      this.cols = 0;
     } else {
-      frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind, st, t);
-    }
-    if (fireworks2 && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
-    if (frame !== this.lastFrame) {
-      this.pre.textContent = frame;
-      this.lastFrame = frame;
-      const nl = frame.indexOf("\n");
-      const cols = nl < 0 ? frame.length : nl;
-      if (cols !== this.cols) {
-        this.cols = cols;
-        this.fit();
+      let frame;
+      if (fireworks2 && inScene) {
+        frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
+      } else if (fireworks2) {
+        frame = fireworkFrame(this.fw, src ? "\u0420\u0415\u041A\u041E\u0420\u0414!" : void 0);
+      } else if (src) {
+        frame = src.frame(t);
+      } else {
+        frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind, st, t);
+      }
+      if (frame !== this.lastFrame) {
+        this.pre.textContent = frame;
+        this.lastFrame = frame;
+        const nl = frame.indexOf("\n");
+        const cols = nl < 0 ? frame.length : nl;
+        if (cols !== this.cols) {
+          this.cols = cols;
+          this.fit();
+        }
       }
     }
-    const inScene = kind === "owl" || !!src?.fireworks;
+    if (fireworks2 && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
     this.el.dataset.scene = fireworks2 && !inScene ? "fireworks" : src ? src.name : kind;
     if (kind === "owl") this.el.dataset.who = who;
     else delete this.el.dataset.who;
@@ -2023,6 +2167,11 @@ var AsciiScenes = class {
   }
   get companion() {
     return this.plugin.settings.companion ?? "owl";
+  }
+  /** Look of a scene: the campfire ("camp") or the writing companion. */
+  style(name) {
+    const s = this.plugin.settings;
+    return (name === "camp" ? s.campStyle : s.companionStyle) ?? "ascii";
   }
   get phraseFx() {
     return this.plugin.settings.phraseFx ?? "glitch";
@@ -2101,12 +2250,15 @@ var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
       companion = parseCompanion(v);
       scene = companion ? "owl" : parseScene(v);
     };
+    let style;
     for (const line2 of this.src.split("\n")) {
       const m = line2.match(/^\s*(?:сцена|scene)\s*:\s*(.+?)\s*$/iu);
-      if (m) take(m[1]);
+      const st = line2.match(/^\s*(?:стиль|style)\s*:\s*(.+?)\s*$/iu);
+      if (st) style = parseStyle(st[1]);
+      else if (m) take(m[1]);
       else if (line2.trim() && !scene) take(line2);
     }
-    new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, cls: "fh-ascii-block" });
+    new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, style, cls: "fh-ascii-block" });
   }
   onunload() {
     this.containerEl.empty();
@@ -2679,7 +2831,41 @@ var ZOOM = 1.25;
 function campScene(st, t, fw = -1) {
   return campLayers(st, t, fw).text;
 }
+var CAMP_FIRE = 1;
+var CAMP_GLOW = 2;
+function campPixels(st, t, fw = -1) {
+  const d = campDraw(st, t, fw);
+  const { r } = d;
+  const glow = r.changedSamples(d.g0, d.g1);
+  const fire2 = r.changedSamples(d.f0, d.f1);
+  const glowOver = r.changedSamples(d.g1);
+  const fireOver = r.changedSamples(d.f1);
+  const layer = new Uint8Array(glow.length);
+  for (let k = 0; k < layer.length; k++) layer[k] = fire2[k] && !fireOver[k] ? CAMP_FIRE : glow[k] && !glowOver[k] ? CAMP_GLOW : 0;
+  return r.pixelsWith(d.labels, layer);
+}
 function campLayers(st, t, fw = -1) {
+  const d = campDraw(st, t, fw);
+  const { r } = d;
+  const glow = r.changed(d.g0, d.g1);
+  const fire2 = r.changed(d.f0, d.f1);
+  const glowOver = r.changed(d.g1);
+  const fireOver = r.changed(d.f1);
+  const masks = [];
+  for (let row = 0; row < OWL_ROWS; row++) {
+    let m = "";
+    for (let col = 0; col < OWL_COLS; col++) {
+      const k = row * OWL_COLS + col;
+      m += fire2[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
+    }
+    masks.push(m);
+  }
+  for (const l of d.labels) {
+    if (masks[l.row]) masks[l.row] = masks[l.row].slice(0, l.col) + ".".repeat(l.text.length) + masks[l.row].slice(l.col + l.text.length);
+  }
+  return { text: r.asciiWith(d.labels), mask: masks.join("\n") };
+}
+function campDraw(st, t, fw) {
   const r = new Raster(OWL_COLS, OWL_ROWS);
   r.scaleAround(OWL_COLS / STAGE2, 0, 0);
   r.scaleAround(ZOOM, 32, 39);
@@ -2712,35 +2898,18 @@ function campLayers(st, t, fw = -1) {
   stones(r, s, level, false);
   trainee(r, st, s, level);
   if (fw >= 0) fireworks(r, fw);
-  const glow = r.changed(g0, g1);
-  const fire2 = r.changed(f0, f1);
-  const glowOver = r.changed(g1);
-  const fireOver = r.changed(f1);
-  const masks = [];
-  for (let row = 0; row < OWL_ROWS; row++) {
-    let m = "";
-    for (let col = 0; col < OWL_COLS; col++) {
-      const k = row * OWL_COLS + col;
-      m += fire2[k] && !fireOver[k] ? "f" : glow[k] && !glowOver[k] ? "g" : ".";
-    }
-    masks.push(m);
-  }
-  const rows = r.toString().split("\n");
+  const labels = [];
   const put = (text, at) => {
     const x = 32 + (at[0] - 32) * ZOOM;
     const y = 39 + (at[1] - 39) * ZOOM;
-    const col = Math.round(x * OWL_COLS / STAGE2);
     const row = Math.round(y * OWL_COLS / STAGE2 / ASPECT);
-    const line2 = rows[row];
-    if (!line2) return;
-    const c0 = Math.max(0, Math.min(OWL_COLS - text.length, col - Math.floor(text.length / 2)));
-    rows[row] = line2.slice(0, c0) + text + line2.slice(c0 + text.length);
-    masks[row] = masks[row].slice(0, c0) + ".".repeat(text.length) + masks[row].slice(c0 + text.length);
+    if (row < 0 || row >= OWL_ROWS) return;
+    labels.push(centred(text, Math.round(x * OWL_COLS / STAGE2), row, OWL_COLS));
   };
   put(st.streak ? ` \u0441\u0435\u0440\u0438\u044F ${st.streak} ` : " \u043E\u0433\u043E\u043D\u044C \u043F\u043E\u0433\u0430\u0441 ", [sign[0], sign[1] - 1]);
   put(` \u043C\u0430\u043A\u0441 ${Math.max(st.bestStreak, st.streak)} `, [sign[0], sign[1] + 1.3]);
   if (st.records.length && (fw >= 0 || Math.floor(s * 1.5) % 3 !== 2)) put(" \u0420\u0415\u041A\u041E\u0420\u0414! ", [TX, 21]);
-  return { text: rows.join("\n"), mask: masks.join("\n") };
+  return { r, labels, g0, g1, f0, f1 };
 }
 function sky(r, st, s, level) {
   const n = level === 0 ? 22 : Math.max(6, 18 - level * 2);
@@ -2907,11 +3076,11 @@ function surface(x, y, t, drops) {
   return h;
 }
 var SILVER = ["#1f1a19", "#3a302e", "#5e4f4c", "#8a7470", "#b99c95", "#e9c6bb", "#fff0ea"];
-var FIRE = ["#2a1407", "#56290f", "#8c4718", "#c66c27", "#e99a4f", "#fcc88c", "#fff2dc"];
-var STEPS = SILVER.length;
+var FIRE2 = ["#2a1407", "#56290f", "#8c4718", "#c66c27", "#e99a4f", "#fcc88c", "#fff2dc"];
+var STEPS2 = SILVER.length;
 var rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 var MIX = [0, 0.4, 0.62, 0.82, 1];
-var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE[i])[j] - c) * k))));
+var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE2[i])[j] - c) * k))));
 var len = (v) => Math.hypot(v[0], v[1], v[2]);
 var LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
 var HALF = [LIGHT[0], LIGHT[1], LIGHT[2] + 1].map((c, _, a) => c / len(a));
@@ -2926,7 +3095,7 @@ function shadeIndex(x, y, u, v, t, drops) {
   const diff = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / l);
   const spec = Math.pow(Math.max(0, (n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]) / l), 14);
   const val = 0.08 + 0.62 * diff + 0.55 * spec;
-  return Math.max(0, Math.min(STEPS - 1, Math.round(val * (STEPS - 1))));
+  return Math.max(0, Math.min(STEPS2 - 1, Math.round(val * (STEPS2 - 1))));
 }
 var rnd = (a, b, c) => {
   const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
@@ -3536,6 +3705,7 @@ var WorkoutTracker = class {
       smooth: true,
       fireworks: true,
       frame: (t, fw) => campScene(this.stats(), t, fw),
+      pixels: (t, fw) => campPixels(this.stats(), t, fw),
       phrase: (seed) => {
         const s = this.plugin.settings;
         return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });
@@ -11223,8 +11393,8 @@ function stepBubbles(bubbles, dt, o) {
 }
 
 // src/graph.ts
-var hexToRgb = (hex) => {
-  const h = hex.replace("#", "");
+var hexToRgb = (hex2) => {
+  const h = hex2.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
   return parseInt(full, 16) || 0;
 };
@@ -12609,8 +12779,8 @@ var MAX_RAYS = [60, 180, 400];
 var MAX_FLOW = [250, 700, 1500];
 var DPR_CAP = import_obsidian17.Platform.isMobile ? 1 : 1.5;
 var SPREAD = 0.85;
-function parseHex(hex) {
-  const h = hex.replace("#", "");
+function parseHex(hex2) {
+  const h = hex2.replace("#", "");
   const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
   const n = parseInt(full, 16);
   if (Number.isNaN(n)) return [229, 165, 10];
@@ -12859,8 +13029,8 @@ var GraphFx = class {
     };
     return layer.lists;
   }
-  rgbaFn(hex) {
-    const h = hex.replace("#", "");
+  rgbaFn(hex2) {
+    const h = hex2.replace("#", "");
     const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
     const n = parseInt(full, 16);
     const [r, g, b] = Number.isNaN(n) ? [57, 135, 229] : [n >> 16 & 255, n >> 8 & 255, n & 255];
@@ -13752,6 +13922,8 @@ var DEFAULT_SETTINGS = {
   asciiScene: "auto",
   companion: "owl",
   phraseFx: "glitch",
+  companionStyle: "ascii",
+  campStyle: "ascii",
   widgetExport: true,
   studyEnabled: true,
   studyNewPerDay: 10,
@@ -14137,6 +14309,12 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
         await save();
       })
     );
+    new import_obsidian19.Setting(containerEl).setName("\u0421\u0442\u0438\u043B\u044C \u0441\u0446\u0435\u043D\u043A\u0438").setDesc("\u0422\u0430 \u0436\u0435 \u0441\u0446\u0435\u043D\u043A\u0430 \u0441\u043E \u0441\u043F\u0443\u0442\u043D\u0438\u043A\u043E\u043C (\u0438 \u0441\u043E\u0432\u043E\u0439) \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u0430\u043C\u0438 \u0438\u043B\u0438 \u043F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442\u043E\u043C: \u0441\u0442\u0443\u043F\u0435\u043D\u0447\u0430\u0442\u044B\u0435 \u0442\u0435\u043D\u0438 \u0441 \u0434\u0438\u0437\u0435\u0440\u0438\u043D\u0433\u043E\u043C \u0438 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0439 \u0431\u043B\u0438\u043A \u043F\u043E \u0441\u0432\u0435\u0442\u043B\u044B\u043C \u043C\u0435\u0441\u0442\u0430\u043C. \u0420\u043E\u0441\u0442\u043E\u043A \u0438 \u043C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u043A\u043E\u0441\u0442\u0451\u0440 \u043E\u0441\u0442\u0430\u044E\u0442\u0441\u044F \u0441\u0438\u043C\u0432\u043E\u043B\u0430\u043C\u0438. \u0412 \u0437\u0430\u043C\u0435\u0442\u043A\u0435: \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u0441\u0442\u0438\u043B\u044C: \u043F\u0438\u043A\u0441\u0435\u043B\u044C\xBB \u0432 \u0431\u043B\u043E\u043A\u0435 ```obsorg-ascii```.").addDropdown(
+      (d) => d.addOptions({ ascii: "ASCII \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u044B", pixel: "\u041F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442" }).setValue(s.companionStyle).onChange(async (v) => {
+        s.companionStyle = v;
+        await save();
+      })
+    );
     new import_obsidian19.Setting(containerEl).setName("\u042D\u0444\u0444\u0435\u043A\u0442 \u0444\u0440\u0430\u0437").setDesc("\u041A\u0430\u043A \u043F\u043E\u044F\u0432\u043B\u044F\u044E\u0442\u0441\u044F \u0444\u0440\u0430\u0437\u044B \u043F\u043E\u0434 \u0441\u0446\u0435\u043D\u043A\u0430\u043C\u0438 (\u043F\u0438\u0441\u0430\u0440\u044C \u0438 \u043A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A). \xAB\u0413\u043B\u044E\u043A\xBB \u2014 \u0442\u0435\u043A\u0441\u0442 \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0443\u0441\u043E\u0440\u043D\u044B\u0445 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432 \u0438 \u0438\u043D\u043E\u0433\u0434\u0430 \u043A\u043E\u0440\u043E\u0442\u043A\u043E \u0441\u0431\u043E\u0438\u0442. \u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0439 \u0444\u0440\u0430\u0437\u0430 \u043F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.").addDropdown(
       (d) => d.addOptions({ glitch: "\u0413\u043B\u044E\u043A", type: "\u041F\u0435\u0447\u0430\u0442\u043D\u0430\u044F \u043C\u0430\u0448\u0438\u043D\u043A\u0430", none: "\u0421\u0440\u0430\u0437\u0443" }).setValue(s.phraseFx).onChange(async (v) => {
         s.phraseFx = v;
@@ -14199,6 +14377,12 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
         s.workoutMercury = v;
         await save();
         document.querySelectorAll(".fh-stats").forEach((el) => el.dispatchEvent(new CustomEvent("fh-stats-rerender")));
+      })
+    );
+    new import_obsidian19.Setting(containerEl).setName("\u0421\u0442\u0438\u043B\u044C \u043A\u043E\u0441\u0442\u0440\u0430 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A").setDesc("\u041B\u0430\u0433\u0435\u0440\u044C \u0441 \u043A\u043E\u0441\u0442\u0440\u043E\u043C \u0438 \u0442\u0440\u0435\u043D\u0438\u0440\u0443\u044E\u0449\u0438\u043C\u0441\u044F \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u0430\u043C\u0438 \u0438\u043B\u0438 \u043F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442\u043E\u043C (\u043F\u043B\u0430\u043C\u044F \u0438 \u043E\u0442\u0441\u0432\u0435\u0442\u044B \u0441\u0432\u043E\u0435\u0439 \u043E\u0433\u043D\u0435\u043D\u043D\u043E\u0439 \u043F\u0430\u043B\u0438\u0442\u0440\u043E\u0439).").addDropdown(
+      (d) => d.addOptions({ ascii: "ASCII \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u044B", pixel: "\u041F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442" }).setValue(s.campStyle).onChange(async (v) => {
+        s.campStyle = v;
+        await save();
       })
     );
     new import_obsidian19.Setting(containerEl).setName("\u041A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441 \u043A\u043E\u0441\u0442\u0440\u043E\u043C \u0441\u0435\u0440\u0438\u0438, \u0444\u0440\u0430\u0437\u043E\u0439 \u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F. \u0414\u043D\u0438 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0432 \u043B\u044E\u0431\u043E\u043C \u0441\u043B\u0443\u0447\u0430\u0435 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0432 \u0441\u0435\u0442\u043A\u0435 \u043C\u0435\u0441\u044F\u0446\u0430.").addToggle(

@@ -4,7 +4,9 @@
 import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
 import type FolderHubPlugin from "./main";
 import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, sceneFrame } from "./ascii";
-import { Companion, companionFrame, companionMotivation } from "./companions";
+import { Companion, companionFrame, companionMotivation, companionPixels } from "./companions";
+import { PixelScene, SceneStyle } from "./pixel-scene";
+import type { PixelFrame } from "./raster";
 import { todayKey } from "./tracker";
 import { computeStreak, idleDays } from "./words";
 
@@ -55,6 +57,14 @@ export function parseCompanion(v: string | undefined): Companion | undefined {
 	return v ? WHO[v.trim().toLowerCase()] : undefined;
 }
 
+/** "пиксель" / "pixel" / "ascii" / "символы" → a style; unknown → undefined. */
+export function parseStyle(v: string): SceneStyle | undefined {
+	const k = v.trim().toLowerCase();
+	if (/^(пиксел|pixel)/u.test(k)) return "pixel";
+	if (/^(ascii|аски|символ|текст|text)/u.test(k)) return "ascii";
+	return undefined;
+}
+
 /** Parses a scene name in Russian or English; unknown → undefined. */
 export function parseScene(v: string | undefined): SceneKind | "auto" | undefined {
 	return v ? SCENES[v.trim().toLowerCase()] : undefined;
@@ -71,6 +81,8 @@ export interface SceneSource {
 	smooth?: boolean;
 	/** Draws fireworks inside its own scene. */
 	fireworks?: boolean;
+	/** The same frame for the pixel-art look. */
+	pixels?(tick: number, fw?: number): PixelFrame;
 }
 
 export interface PlayerOptions {
@@ -84,6 +96,8 @@ export interface PlayerOptions {
 	cls?: string;
 	/** Players re-created under the same key carry on where the last one stopped. */
 	key?: string;
+	/** Overrides the style setting (block option). */
+	style?: SceneStyle;
 }
 
 interface Memo {
@@ -128,6 +142,8 @@ export class AsciiPlayer {
 	/** Columns of the last frame: refit the font when they change. */
 	private cols = 0;
 	private fitObs: ResizeObserver | null = null;
+	/** The pixel-art canvas, made on first use. */
+	private px: PixelScene | null = null;
 
 	constructor(parent: HTMLElement, private scenes: AsciiScenes, private options: PlayerOptions = {}) {
 		this.el = parent.createDiv({ cls: "fh-ascii" + (options.cls ? ` ${options.cls}` : "") });
@@ -168,7 +184,7 @@ export class AsciiPlayer {
 	private fit() {
 		const pre = this.pre;
 		const avail = this.el.clientWidth;
-		if (!avail || !this.el.isConnected) return;
+		if (!avail || !this.el.isConnected || this.el.hasClass("is-pixel")) return;
 		pre.style.fontSize = "";
 		const need = pre.scrollWidth;
 		if (need > avail + 0.5) {
@@ -211,33 +227,46 @@ export class AsciiPlayer {
 		}
 		const st = this.scenes.state();
 
-		let frame: string;
 		const kind = src ? null : this.kind(st);
 		const who = this.options.companion ?? this.scenes.companion;
 		const fireworks = this.fw >= 0;
 		const t = anim ? this.tick : 0;
-		if (fireworks && (kind === "owl" || src?.fireworks)) {
-			// These celebrate inside their own (larger) scene, so the card keeps its size.
-			frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
-		} else if (fireworks) {
-			frame = fireworkFrame(this.fw, src ? "РЕКОРД!" : undefined);
-		} else if (src) {
-			frame = src.frame(t);
+		const inScene = kind === "owl" || !!src?.fireworks;
+		const style = this.options.style ?? this.scenes.style(src ? src.name : "companion");
+		// Pixels for scenes that have them; the small symbol scenes stay ASCII.
+		const pixel = style === "pixel" && (src ? !!src.pixels : kind === "owl") && (!fireworks || inScene);
+		this.el.toggleClass("is-pixel", pixel);
+		if (pixel) {
+			const fwIn = fireworks ? this.fw : -1;
+			const f = src ? src.pixels!(t, fwIn) : companionPixels(who, st, t, fwIn);
+			if (!this.px) this.px = new PixelScene(this.el, this.pre);
+			this.px.draw(f, getComputedStyle(this.pre).color, anim ? Date.now() / 1000 : null);
+			this.lastFrame = "";
+			this.cols = 0; // refit when the text comes back
 		} else {
-			frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind!, st, t);
-		}
-		if (fireworks && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
-		if (frame !== this.lastFrame) {
-			this.pre.textContent = frame;
-			this.lastFrame = frame;
-			const nl = frame.indexOf("\n");
-			const cols = nl < 0 ? frame.length : nl;
-			if (cols !== this.cols) {
-				this.cols = cols;
-				this.fit();
+			let frame: string;
+			if (fireworks && inScene) {
+				// These celebrate inside their own (larger) scene, so the card keeps its size.
+				frame = src ? src.frame(t, this.fw) : companionFrame(who, st, t, this.fw);
+			} else if (fireworks) {
+				frame = fireworkFrame(this.fw, src ? "РЕКОРД!" : undefined);
+			} else if (src) {
+				frame = src.frame(t);
+			} else {
+				frame = kind === "owl" ? companionFrame(who, st, t) : sceneFrame(kind!, st, t);
+			}
+			if (frame !== this.lastFrame) {
+				this.pre.textContent = frame;
+				this.lastFrame = frame;
+				const nl = frame.indexOf("\n");
+				const cols = nl < 0 ? frame.length : nl;
+				if (cols !== this.cols) {
+					this.cols = cols;
+					this.fit();
+				}
 			}
 		}
-		const inScene = kind === "owl" || !!src?.fireworks;
+		if (fireworks && moving && major && ++this.fw >= FIREWORK_FRAMES) this.fw = -1;
 		this.el.dataset.scene = fireworks && !inScene ? "fireworks" : src ? src.name : kind!;
 		if (kind === "owl") this.el.dataset.who = who;
 		else delete this.el.dataset.who;
@@ -304,6 +333,12 @@ export class AsciiScenes {
 
 	get companion(): Companion {
 		return this.plugin.settings.companion ?? "owl";
+	}
+
+	/** Look of a scene: the campfire ("camp") or the writing companion. */
+	style(name: string): SceneStyle {
+		const s = this.plugin.settings;
+		return (name === "camp" ? s.campStyle : s.companionStyle) ?? "ascii";
 	}
 
 	get phraseFx(): "glitch" | "type" | "none" {
@@ -393,12 +428,15 @@ class AsciiBlock extends MarkdownRenderChild {
 			companion = parseCompanion(v);
 			scene = companion ? "owl" : parseScene(v);
 		};
+		let style: SceneStyle | undefined;
 		for (const line of this.src.split("\n")) {
 			const m = line.match(/^\s*(?:сцена|scene)\s*:\s*(.+?)\s*$/iu);
-			if (m) take(m[1]);
+			const st = line.match(/^\s*(?:стиль|style)\s*:\s*(.+?)\s*$/iu);
+			if (st) style = parseStyle(st[1]);
+			else if (m) take(m[1]);
 			else if (line.trim() && !scene) take(line);
 		}
-		new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, cls: "fh-ascii-block" });
+		new AsciiPlayer(this.containerEl, this.scenes, { scene, companion, style, cls: "fh-ascii-block" });
 	}
 
 	onunload() {

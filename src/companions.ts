@@ -6,8 +6,8 @@
 // follows the day (waiting, watching you type, asleep, happy at the goal).
 // Original drawings and words in the spirit of a dark-fantasy RPG.
 
-import { OWL_COLS, OWL_ROWS, WriteState, noise, owlFrame, owlMood, owlMotivation, progressOf } from "./ascii";
-import { ASPECT, Pt, Raster } from "./raster";
+import { OWL_COLS, OWL_ROWS, WriteState, noise, owlFrame, owlMood, owlMotivation, owlPixels, progressOf } from "./ascii";
+import { ASPECT, Label, PixelFrame, Pt, Raster, centred } from "./raster";
 import { Figure, Mat, ball, limb, panel, shadow, tube } from "./shade3d";
 import { pluralRu } from "./words";
 
@@ -33,22 +33,27 @@ type Mood = "wait" | "watch" | "sleep" | "happy";
 /** Draws a companion's scene; `fw` ≥ 0 adds fireworks frame `fw`. */
 export function companionFrame(who: Companion, st: WriteState, t: number, fw = -1): string {
 	if (who === "owl" || !DRAW[who]) return owlFrame(st, t, fw);
+	const { r, labels } = companionScene(who, st, t, fw);
+	return r.asciiWith(labels);
+}
+
+/** The same scene for the pixel-art look. */
+export function companionPixels(who: Companion, st: WriteState, t: number, fw = -1): PixelFrame {
+	if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
+	const { r, labels } = companionScene(who, st, t, fw);
+	return r.pixelsWith(labels);
+}
+
+function companionScene(who: Companion, st: WriteState, t: number, fw: number): { r: Raster; labels: Label[] } {
 	const r = new Raster(OWL_COLS, OWL_ROWS);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
 	const mood: Mood = fw >= 0 ? "happy" : owlMood(st);
 	const p = progressOf(st);
 	const sign = DRAW[who]!(r, { st, t, mood, p, fw });
 	if (fw >= 0) fireworks(r, fw);
-	const rows = r.toString().split("\n");
-	const label = ` ${Math.round(Math.min(1, p) * 100)}% `;
 	const col = Math.round((sign[0] * OWL_COLS) / STAGE);
 	const row = Math.round((sign[1] * OWL_COLS) / STAGE / ASPECT);
-	const line = rows[row];
-	if (line) {
-		const at = Math.max(0, Math.min(OWL_COLS - label.length, col - Math.floor(label.length / 2)));
-		rows[row] = line.slice(0, at) + label + line.slice(at + label.length);
-	}
-	return rows.join("\n");
+	return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, col, row, OWL_COLS)] };
 }
 
 interface Ctx {

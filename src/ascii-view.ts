@@ -240,7 +240,7 @@ export class AsciiPlayer {
 			const fwIn = fireworks ? this.fw : -1;
 			const f = src ? src.pixels!(t, fwIn) : companionPixels(who, st, t, fwIn);
 			if (!this.px) this.px = new PixelScene(this.el, this.pre);
-			this.px.draw(f, getComputedStyle(this.pre).color, anim ? Date.now() / 1000 : null);
+			this.px.draw(f, getComputedStyle(this.pre).color);
 			this.lastFrame = "";
 			this.cols = 0; // refit when the text comes back
 		} else {

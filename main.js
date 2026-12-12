@@ -900,8 +900,8 @@ function limb(r, pts, radii, m) {
 function panel(r, pts, n, m, ripple) {
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
-  const len = Math.hypot(n[0], n[1], n[2]) || 1;
-  const base = lit(n[0] / len, n[1] / len, n[2] / len, m);
+  const len2 = Math.hypot(n[0], n[1], n[2]) || 1;
+  const base = lit(n[0] / len2, n[1] / len2, n[2] / len2, m);
   r.shade(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (x, y) => {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -967,18 +967,30 @@ function companionFrame(who, st, t, fw = -1) {
   const { r, labels } = companionScene(who, st, t, fw);
   return r.asciiWith(labels);
 }
+var PIXEL_ZOOM = {
+  mage: [1.26, 30, 40.5],
+  scavenger: [1.25, 36, 41]
+};
 function companionPixels(who, st, t, fw = -1) {
   if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
-  const { r, labels } = companionScene(who, st, t, fw);
+  const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who]);
   return r.pixelsWith(labels);
 }
-function companionScene(who, st, t, fw) {
+function companionScene(who, st, t, fw, zoom) {
   const r = new Raster(OWL_COLS, OWL_ROWS);
   r.scaleAround(OWL_COLS / STAGE, 0, 0);
+  if (zoom) r.scaleAround(zoom[0], zoom[1], zoom[2]);
   const mood = fw >= 0 ? "happy" : owlMood(st);
   const p = progressOf(st);
-  const sign = DRAW[who](r, { st, t, mood, p, fw });
-  if (fw >= 0) fireworks(r, fw);
+  let sign = DRAW[who](r, { st, t, mood, p, fw });
+  if (zoom) sign = [zoom[1] + (sign[0] - zoom[1]) * zoom[0], zoom[2] + (sign[1] - zoom[2]) * zoom[0]];
+  if (fw >= 0) {
+    if (zoom) {
+      r.resetTransform();
+      r.scaleAround(OWL_COLS / STAGE, 0, 0);
+    }
+    fireworks(r, fw);
+  }
   const col = Math.round(sign[0] * OWL_COLS / STAGE);
   const row = Math.round(sign[1] * OWL_COLS / STAGE / ASPECT);
   return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, col, row, OWL_COLS)] };
@@ -1260,9 +1272,9 @@ var harpy = (r, { st, t, mood, p }) => {
   const hy = sh - 4.4;
   for (let k = 0; k < 8; k++) {
     const a = -1.3 + k * 0.37;
-    const len = 3.6 + noise(k, 4, 9) * 2;
+    const len2 = 3.6 + noise(k, 4, 9) * 2;
     const swy = Math.sin(t / 2 + k) * 0.35;
-    r.line([[hx + Math.sin(a) * 2, hy - 2], [hx + Math.sin(a) * 4 + swy, hy + len - 1.2]], 0.36, 0.7);
+    r.line([[hx + Math.sin(a) * 2, hy - 2], [hx + Math.sin(a) * 4 + swy, hy + len2 - 1.2]], 0.36, 0.7);
   }
   r.ellipse(hx, hy, 2.6, 3.1, 0.88);
   r.ellipse(hx, hy + 0.6, 1.9, 2.1, 0.5);
@@ -1812,36 +1824,79 @@ function companionMotivation(who, st, seed = 0) {
 }
 
 // src/pixel-scene.ts
-var STEPS = 7;
-var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-var EMPTY = 0.02;
+var STEPS = 5;
+var K = 2;
+var EMPTY = 0.045;
 var hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-var FIRE = ["#3d0f06", "#7a2109", "#b5420f", "#e2701b", "#f7a338", "#ffd471", "#fff5cf"].map(hex);
-var GLOW = FIRE.map((c) => c.map((v) => Math.round(v * 0.8)));
+var FIRE = ["#6e1a08", "#b83c0e", "#ec7a1c", "#ffc04a", "#fff3c4"].map(hex);
+var GLOW = ["#3a1006", "#5e1c08", "#82300d", "#a8461a", "#c86428"].map(hex);
 function parseColor(css) {
   const m = css.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
   if (m) return [+m[1], +m[2], +m[3]];
   if (/^#[0-9a-f]{6}$/i.test(css)) return hex(css);
   return [190, 190, 200];
 }
-function ramp(base) {
-  const out = [];
-  for (let k = 1; k <= STEPS; k++) {
-    const f = k / STEPS;
-    if (f <= 0.68) {
-      const a = 0.16 + 0.84 * f / 0.68;
-      out.push(base.map((c) => Math.round(c * a)));
-    } else {
-      const w = (f - 0.68) / 0.32 * 0.78;
-      out.push(base.map((c) => Math.round(c + (255 - c) * w)));
-    }
-  }
-  return out;
+function toHsl([r, g, b]) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
 }
-function stepOf(v, i, j) {
+function fromHsl(h, s, l) {
+  h = (h % 360 + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(h / 60 % 2 - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [r, g, b].map((v) => Math.round((v + m) * 255));
+}
+var towards = (h, to, deg) => {
+  const d = (to - h + 540) % 360 - 180;
+  return h + Math.sign(d) * Math.min(Math.abs(d), deg);
+};
+function ramp(base) {
+  const [h, s0] = toHsl(base);
+  const s = Math.max(0.35, s0);
+  const L2 = [0.12, 0.25, 0.42, 0.63, 0.86];
+  const shift = [26, 14, 0, -12, -22];
+  const sat = [0.42, 0.68, 0.95, 0.95, 0.72];
+  return L2.map((l, k) => fromHsl(shift[k] >= 0 ? towards(h, 240, shift[k]) : towards(h, 55, -shift[k]), Math.min(1, s * sat[k]), l));
+}
+function coarsen(f) {
+  const w = Math.floor(f.w / K);
+  const h = Math.floor(f.h / K);
+  const v = new Float32Array(w * h);
+  const layer = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let max = 0;
+      let sum = 0;
+      let fire2 = 0;
+      let glow = 0;
+      for (let j = 0; j < K; j++)
+        for (let i = 0; i < K; i++) {
+          const k = (y * K + j) * f.w + x * K + i;
+          const s = f.v[k];
+          max = Math.max(max, s);
+          sum += s;
+          if (f.layer?.[k] === 1) fire2++;
+          else if (f.layer?.[k] === 2) glow++;
+        }
+      v[y * w + x] = max * 0.7 + sum / (K * K) * 0.3;
+      layer[y * w + x] = fire2 ? 1 : glow * 2 >= K * K ? 2 : 0;
+    }
+  return { w, h, v, layer };
+}
+function stepOf(v) {
   if (v <= EMPTY) return 0;
-  const q = v * STEPS + (BAYER[(j & 3) * 4 + (i & 3)] - 0.5) * 0.9;
-  return Math.max(1, Math.min(STEPS, Math.round(q)));
+  return Math.max(1, Math.min(STEPS, Math.round(v * STEPS + 0.15)));
 }
 var PixelScene = class {
   /** Made inside `parent`, right after `after` when given. */
@@ -1849,51 +1904,55 @@ var PixelScene = class {
     this.img = null;
     this.colorKey = "";
     this.palette = [];
+    this.outline = [0, 0, 0];
     this.labelKey = "";
     this.el = parent.createDiv({ cls: "fh-pixel-scene", attr: { "aria-hidden": "true" } });
     after?.after(this.el);
     this.canvas = this.el.createEl("canvas", { cls: "fh-pixel-canvas" });
     this.labelsEl = this.el.createDiv({ cls: "fh-pixel-labels" });
   }
-  /** Draws `f` in shades of `color` (CSS); `sheen` = seconds for the moving glint, or null for none. */
-  draw(f, color, sheen) {
+  /** Draws `f` in tones of `color` (CSS). */
+  draw(f, color) {
+    const g = coarsen(f);
     const c = this.canvas;
-    if (c.width !== f.w || c.height !== f.h) {
-      c.width = f.w;
-      c.height = f.h;
+    if (c.width !== g.w || c.height !== g.h) {
+      c.width = g.w;
+      c.height = g.h;
       this.img = null;
     }
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    if (!this.img) this.img = ctx.createImageData(f.w, f.h);
+    if (!this.img) this.img = ctx.createImageData(g.w, g.h);
     if (color !== this.colorKey) {
       this.colorKey = color;
       this.palette = ramp(parseColor(color));
+      const [h] = toHsl(parseColor(color));
+      this.outline = fromHsl(towards(h, 240, 30), 0.45, 0.07);
     }
     const d = this.img.data;
-    const band2 = sheen === null ? -1e9 : sheen * 26 % (f.w + f.h + 160) - 40;
-    for (let j = 0; j < f.h; j++) {
-      for (let i = 0; i < f.w; i++) {
-        const k = j * f.w + i;
+    const steps = new Uint8Array(g.w * g.h);
+    for (let k = 0; k < steps.length; k++) steps[k] = stepOf(g.v[k]);
+    const lit2 = (x, y) => x >= 0 && y >= 0 && x < g.w && y < g.h && steps[y * g.w + x] >= 2;
+    for (let y = 0; y < g.h; y++)
+      for (let x = 0; x < g.w; x++) {
+        const k = y * g.w + x;
         const o = k * 4;
-        let s = stepOf(f.v[k], i, j);
-        if (!s) {
-          d[o + 3] = 0;
-          continue;
+        const s = steps[k];
+        let col = null;
+        const layer = g.layer[k];
+        const brighter = (x2, y2) => x2 >= 0 && y2 >= 0 && x2 < g.w && y2 < g.h && !g.layer[y2 * g.w + x2] && steps[y2 * g.w + x2] - s >= 2;
+        if (s && !layer && s <= 2 && (brighter(x - 1, y) || brighter(x + 1, y) || brighter(x, y - 1) || brighter(x, y + 1))) {
+          col = this.outline;
+        } else if (s) {
+          col = (layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette)[s - 1];
+        } else if (lit2(x - 1, y) || lit2(x + 1, y) || lit2(x, y - 1) || lit2(x, y + 1)) {
+          col = this.outline;
         }
-        const layer = f.layer ? f.layer[k] : 0;
-        const pal = layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette;
-        if (!layer && s >= 3) {
-          const dist = Math.abs(i + j * 0.9 - band2);
-          if (dist < 2.5) s = Math.min(STEPS, s + (dist < 1.2 ? 2 : 1));
-        }
-        const col = pal[s - 1];
-        d[o] = col[0];
-        d[o + 1] = col[1];
-        d[o + 2] = col[2];
-        d[o + 3] = 255;
+        d[o] = col ? col[0] : 0;
+        d[o + 1] = col ? col[1] : 0;
+        d[o + 2] = col ? col[2] : 0;
+        d[o + 3] = col ? 255 : 0;
       }
-    }
     ctx.putImageData(this.img, 0, 0);
     this.labels(f);
   }
@@ -1919,11 +1978,11 @@ var TYPE_CHARS = 3;
 var GLITCH_CHARS = 2;
 var GLITCH_FRONT = 6;
 var NOISE = "!<>-_\\/[]{}=+*^?#%&@$~\u2591\u2592\u2593";
-function scramble(text, count = Infinity, rnd = Math.random) {
+function scramble(text, count = Infinity, rnd2 = Math.random) {
   const chars = [...text];
   const spots = chars.map((c, i) => c.trim() ? i : -1).filter((i) => i >= 0);
-  const pick = count >= spots.length ? spots : spots.sort(() => rnd() - 0.5).slice(0, count);
-  for (const i of pick) chars[i] = NOISE[Math.floor(rnd() * NOISE.length)];
+  const pick = count >= spots.length ? spots : spots.sort(() => rnd2() - 0.5).slice(0, count);
+  for (const i of pick) chars[i] = NOISE[Math.floor(rnd2() * NOISE.length)];
   return chars.join("");
 }
 var SCENES = {
@@ -2083,7 +2142,7 @@ var AsciiPlayer = class {
       const fwIn = fireworks2 ? this.fw : -1;
       const f = src ? src.pixels(t, fwIn) : companionPixels(who, st, t, fwIn);
       if (!this.px) this.px = new PixelScene(this.el, this.pre);
-      this.px.draw(f, getComputedStyle(this.pre).color, anim ? Date.now() / 1e3 : null);
+      this.px.draw(f, getComputedStyle(this.pre).color);
       this.lastFrame = "";
       this.cols = 0;
     } else {
@@ -3075,78 +3134,41 @@ function surface(x, y, t, drops) {
   }
   return h;
 }
-var SILVER = ["#141011", "#3a3132", "#5f5455", "#8e8384", "#bdb2b0", "#e9dfdc", "#ffffff"];
-var GOLD = ["#221005", "#5c2b0c", "#97521a", "#d0802c", "#f2ae52", "#ffe2a3", "#fffbea"];
+var SILVER = ["#1f1a19", "#3a302e", "#5e4f4c", "#8a7470", "#b99c95", "#e9c6bb", "#fff0ea"];
+var FIRE2 = ["#2a1407", "#56290f", "#8c4718", "#c66c27", "#e99a4f", "#fcc88c", "#fff2dc"];
+var STEPS2 = SILVER.length;
 var rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-var MIX = [0, 0.5, 0.7, 0.86, 1];
-var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(GOLD[i])[j] - c) * k))));
-var SHAPES = {
-  big: ["..####..", ".######.", "########", "########", "########", "########", ".######.", "..####.."],
-  bigFlat: ["........", "..####..", ".######.", "########", "########", "########", ".######.", "..####.."],
-  small: ["........", "..####..", ".######.", ".######.", ".######.", ".######.", "..####..", "........"],
-  smallFlat: ["........", "........", "..####..", ".######.", ".######.", ".######.", "..####..", "........"]
+var MIX = [0, 0.4, 0.62, 0.82, 1];
+var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE2[i])[j] - c) * k))));
+var len = (v) => Math.hypot(v[0], v[1], v[2]);
+var LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
+var HALF = [LIGHT[0], LIGHT[1], LIGHT[2] + 1].map((c, _, a) => c / len(a));
+function shadeIndex(x, y, u, v, t, drops) {
+  const e = 0.2;
+  const X = x + 0.5 + u;
+  const Y = y + 0.5 + v;
+  const dx = (surface(X + e, Y, t, drops) - surface(X - e, Y, t, drops)) / (2 * e);
+  const dy = (surface(X, Y + e, t, drops) - surface(X, Y - e, t, drops)) / (2 * e);
+  const n = [u * 2.1 + dx * 0.9, v * 2.1 + dy * 0.9, 1];
+  const l = len(n);
+  const diff = Math.max(0, (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) / l);
+  const spec = Math.pow(Math.max(0, (n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]) / l), 14);
+  const val = 0.08 + 0.62 * diff + 0.55 * spec;
+  return Math.max(0, Math.min(STEPS2 - 1, Math.round(val * (STEPS2 - 1))));
+}
+var rnd = (a, b, c) => {
+  const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+  return s - Math.floor(s);
 };
-var HOP = 0.28;
-var FLASH = 0.5;
-function beadPixels(big, h, gx = 0, gy = 0) {
-  const rows = big ? h < -HOP ? SHAPES.bigFlat : SHAPES.big : h < -HOP ? SHAPES.smallFlat : SHAPES.small;
-  const inside = (i, j) => i >= 0 && j >= 0 && i < N && j < N && rows[j][i] === "#";
-  let sx = 0;
-  let sy = 0;
-  let n = 0;
-  let top = N;
-  let bottom = 0;
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++)
-      if (inside(i, j)) {
-        sx += i + 0.5;
-        sy += j + 0.5;
-        n++;
-        top = Math.min(top, j);
-        bottom = Math.max(bottom, j + 1);
-      }
-  const cx = sx / n;
-  const cy = sy / n;
-  const rx = big ? 4 : 3;
-  const ry = (bottom - top) / 2;
-  const out = new Array(N * N).fill(-1);
+function beadMask(cx, cy) {
+  const m = [];
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
-      if (!inside(i, j)) continue;
-      const edge = !inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1);
-      if (edge) {
-        out[j * N + i] = 0;
-        continue;
-      }
-      const nx = (i + 0.5 - cx) / rx;
-      const ny = (j + 0.5 - cy) / ry;
-      const d = Math.max(-1, Math.min(1, -(nx + ny) * 0.8));
-      let tone = 1 + Math.round((d + 1) / 2 * 3);
-      const rim = !inside(i + 1, j + 1) || !inside(i + 1, j) || !inside(i, j + 1);
-      if (rim && nx + ny > 0.55) tone = 3;
-      out[j * N + i] = tone;
+      const edge = i === 0 || j === 0 || i === N - 1 || j === N - 1;
+      const corner = (i === 0 || i === N - 1) && (j === 0 || j === N - 1);
+      m.push(!corner && !(edge && rnd(cx * N + i, cy * N + j, 3) < 0.18));
     }
-  const gi = Math.round(cx - rx * 0.45 - 0.5 + gx);
-  const gj = Math.round(cy - ry * 0.45 - 0.5 + gy);
-  const put = (i, j, v) => {
-    if (out[j * N + i] > 0 && i >= 0 && j >= 0 && i < N && j < N) out[j * N + i] = Math.max(out[j * N + i], v);
-  };
-  if (big) {
-    put(gi, gj, 6);
-    put(gi + 1, gj, 5);
-    put(gi, gj + 1, 5);
-    put(gi + 1, gj + 1, 5);
-  } else {
-    put(gi, gj, 6);
-    put(gi + 1, gj, 5);
-  }
-  if (h > FLASH) {
-    put(gi - 1, gj, 6);
-    put(gi + 1, gj, 6);
-    put(gi, gj - 1, 6);
-    put(gi, gj + 1, 6);
-  }
-  return out;
+  return m;
 }
 function mercuryRipple(grid, cells, origin) {
   const drops = [];
@@ -3172,36 +3194,32 @@ function mercuryRipple(grid, cells, origin) {
       cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
       const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
       const ctx = canvas.getContext("2d");
-      return { canvas, ctx, img: ctx?.createImageData(N, N), pal: PALETTES[Math.min(4, level)], big: true, last: "" };
+      return { ctx, img: ctx?.createImageData(N, N), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "" };
     })
   );
   const draw = (t) => {
     beads.forEach(
       (col, x) => col.forEach((b, y) => {
         if (!b.ctx || !b.img) return;
-        const cx = x + 0.5;
-        const cy = y + 0.5;
-        const h = surface(cx, cy, t, drops);
-        const e = 0.25;
-        const dx = (surface(cx + e, cy, t, drops) - surface(cx - e, cy, t, drops)) / (2 * e);
-        const dy = (surface(cx, cy + e, t, drops) - surface(cx, cy - e, t, drops)) / (2 * e);
-        const gx = Math.max(-1, Math.min(1, Math.round(dx * 2.2)));
-        const gy = Math.max(-1, Math.min(1, Math.round(dy * 2.2)));
-        const hop = h > HOP;
-        const key2 = `${gx}${gy}${hop ? 1 : h < -HOP ? -1 : 0}${h > 0.5 ? 1 : 0}`;
+        const d = b.img.data;
+        let key2 = "";
+        for (let j = 0, k = 0; j < N; j++)
+          for (let i = 0; i < N; i++, k++) {
+            if (!b.mask[k]) {
+              d[k * 4 + 3] = 0;
+              continue;
+            }
+            const s = shadeIndex(x, y, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, t, drops);
+            key2 += s;
+            const c = b.pal[s];
+            d[k * 4] = c[0];
+            d[k * 4 + 1] = c[1];
+            d[k * 4 + 2] = c[2];
+            d[k * 4 + 3] = 255;
+          }
         if (key2 === b.last) return;
         b.last = key2;
-        const px = beadPixels(b.big, h, gx, gy);
-        const d = b.img.data;
-        for (let k = 0; k < px.length; k++) {
-          const c = px[k] < 0 ? null : b.pal[px[k]];
-          d[k * 4] = c ? c[0] : 0;
-          d[k * 4 + 1] = c ? c[1] : 0;
-          d[k * 4 + 2] = c ? c[2] : 0;
-          d[k * 4 + 3] = c ? 255 : 0;
-        }
         b.ctx.putImageData(b.img, 0, 0);
-        b.canvas.style.transform = hop ? "translateY(-12.5%)" : "";
       })
     );
   };
@@ -11024,10 +11042,10 @@ function moduleOutline(points, shape, pad3, minRadius) {
     return circlePoints(c, r, 48);
   }
   const cloud = [];
-  const K = 10;
+  const K2 = 10;
   for (const p of points) {
-    for (let k = 0; k < K; k++) {
-      const a = k / K * Math.PI * 2;
+    for (let k = 0; k < K2; k++) {
+      const a = k / K2 * Math.PI * 2;
       cloud.push({ x: p.x + Math.cos(a) * pad3, y: p.y + Math.sin(a) * pad3 });
     }
   }
@@ -11087,9 +11105,9 @@ function normals(pts) {
     const b = pts[(i + 1) % n];
     let nx = -(b.y - a.y);
     let ny = b.x - a.x;
-    const len = Math.hypot(nx, ny) || 1;
-    nx /= len;
-    ny /= len;
+    const len2 = Math.hypot(nx, ny) || 1;
+    nx /= len2;
+    ny /= len2;
     if (nx * (p.x - c.x) + ny * (p.y - c.y) < 0) {
       nx = -nx;
       ny = -ny;
@@ -11154,12 +11172,12 @@ function drawBoundary(ctx, outline, b) {
       const pts = resampleClosed(outline, 9);
       const nrm = normals(pts);
       let s = Math.floor(t * 12) * 9973 + b.seed * 7919 >>> 0;
-      const rnd = () => {
+      const rnd2 = () => {
         s = s * 1664525 + 1013904223 >>> 0;
         return s / 4294967296;
       };
       const el = pts.map((p, i) => {
-        const o = (rnd() * 2 - 1) * 3.2 * w;
+        const o = (rnd2() * 2 - 1) * 3.2 * w;
         return { x: p.x + nrm[i].x * o, y: p.y + nrm[i].y * o };
       });
       ctx.strokeStyle = b.color(0.22);
@@ -12658,8 +12676,8 @@ function rng(seed) {
 }
 var WHITE = (a) => `rgba(255,255,255,${a < 0 ? 0 : a > 1 ? 1 : a.toFixed(3)})`;
 function drawRay(ctx, a, b, p) {
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (len < 2 || p.alpha <= 0.01 || p.head <= 0) return;
+  const len2 = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len2 < 2 || p.alpha <= 0.01 || p.head <= 0) return;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   switch (p.style) {
@@ -12667,10 +12685,10 @@ function drawRay(ctx, a, b, p) {
       drawBeam(ctx, a, b, p);
       break;
     case "energy":
-      drawEnergy(ctx, a, b, len, p);
+      drawEnergy(ctx, a, b, len2, p);
       break;
     case "lightning":
-      drawLightning(ctx, a, b, len, p);
+      drawLightning(ctx, a, b, len2, p);
       break;
     default:
       drawSpark(ctx, a, b, p);
@@ -12718,13 +12736,13 @@ function drawBeam(ctx, a, b, p) {
     dot(ctx, hx, hy, 2.2 * p.width, WHITE(alpha));
   }
 }
-function drawEnergy(ctx, a, b, len, p) {
+function drawEnergy(ctx, a, b, len2, p) {
   const q = p.quality ?? 2;
-  const ux = (b.x - a.x) / len;
-  const uy = (b.y - a.y) / len;
+  const ux = (b.x - a.x) / len2;
+  const uy = (b.y - a.y) / len2;
   const amp = 3.6 * p.width;
-  const steps = Math.min(q === 2 ? 36 : q === 1 ? 24 : 14, Math.max(8, Math.round(len * p.head / 9)));
-  const wave = (s, shift) => amp * Math.sin(Math.PI * Math.min(1, s)) * Math.sin(s * len / 9 - p.t * 7 + p.seed + shift);
+  const steps = Math.min(q === 2 ? 36 : q === 1 ? 24 : 14, Math.max(8, Math.round(len2 * p.head / 9)));
+  const wave = (s, shift) => amp * Math.sin(Math.PI * Math.min(1, s)) * Math.sin(s * len2 / 9 - p.t * 7 + p.seed + shift);
   const strand = (shift, width, style) => {
     ctx.strokeStyle = style;
     ctx.lineWidth = width;
@@ -12732,8 +12750,8 @@ function drawEnergy(ctx, a, b, len, p) {
     for (let i = 0; i <= steps; i++) {
       const s = i / steps * p.head;
       const off = wave(s, shift);
-      const x = a.x + ux * s * len - uy * off;
-      const y = a.y + uy * s * len + ux * off;
+      const x = a.x + ux * s * len2 - uy * off;
+      const y = a.y + uy * s * len2 + ux * off;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -12747,13 +12765,13 @@ function drawEnergy(ctx, a, b, len, p) {
     const s = (p.t * 0.7 + j / 3 + p.seed * 0.171) % 1;
     if (s > p.head) continue;
     const off = wave(s, 0);
-    const x = a.x + ux * s * len - uy * off;
-    const y = a.y + uy * s * len + ux * off;
+    const x = a.x + ux * s * len2 - uy * off;
+    const y = a.y + uy * s * len2 + ux * off;
     dot(ctx, x, y, 5 * p.width, p.color(0.3 * p.alpha));
     dot(ctx, x, y, 2 * p.width, WHITE(0.9 * p.alpha));
   }
 }
-function drawLightning(ctx, a, b, len, p) {
+function drawLightning(ctx, a, b, len2, p) {
   const q = p.quality ?? 2;
   const r = rng(Math.floor(p.t * 18) * 9973 + p.seed * 7919);
   const ex = a.x + (b.x - a.x) * p.head;
@@ -12763,7 +12781,7 @@ function drawLightning(ctx, a, b, len, p) {
   const ux = (ex - a.x) / segLen;
   const uy = (ey - a.y) / segLen;
   const n = Math.min(q === 2 ? 18 : q === 1 ? 12 : 7, Math.max(4, Math.round(segLen / 14)));
-  const jitter = Math.min(14, len * 0.08) * (0.7 + 0.3 * p.width);
+  const jitter = Math.min(14, len2 * 0.08) * (0.7 + 0.3 * p.width);
   const xs = new Array(n + 1);
   const ys = new Array(n + 1);
   for (let i = 0; i <= n; i++) {

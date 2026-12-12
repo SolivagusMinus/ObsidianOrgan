@@ -1,24 +1,27 @@
 // The pixel-art look for the companion and campfire scenes: the same vector
-// drawing as the ASCII version, but every sample becomes a pixel on a small
-// canvas, shaded in a few hard palette steps with ordered dithering (like the
-// mercury beads). Bright metal gets a slow sheen; the campfire's flame and
-// glow use a fire palette of their own. Labels stay real text on top.
+// drawing as the ASCII version, turned into big square pixels (72×45 — one
+// pixel per character column) in a few flat tones, like hand-made pixel art.
+// Thin details are thickened rather than lost, every shape gets a dark
+// outline against the night so the silhouettes read at a glance, and the
+// tones shift in hue (cool shadows, warm light) instead of only getting
+// darker. The campfire's flame and glow use a fire palette of their own.
+// Labels stay real text on top.
 
 import type { PixelFrame } from "./raster";
 
 export type SceneStyle = "ascii" | "pixel";
 
-/** Palette steps above "empty". */
-export const STEPS = 7;
-/** 4×4 Bayer thresholds in 0..1. */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-/** Samples darker than this stay transparent (the card shows through). */
-const EMPTY = 0.02;
+/** Flat tones above "empty". */
+export const STEPS = 5;
+/** Samples per pixel side (the raster has 2×3 per character cell → 2×2 is about square). */
+const K = 2;
+/** Pixels darker than this stay empty (the card shows through). */
+const EMPTY = 0.045;
 
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const FIRE = ["#3d0f06", "#7a2109", "#b5420f", "#e2701b", "#f7a338", "#ffd471", "#fff5cf"].map(hex);
-/** Glow on the ground: the fire palette, dimmer. */
-const GLOW = FIRE.map((c) => c.map((v) => Math.round(v * 0.8)));
+const FIRE = ["#6e1a08", "#b83c0e", "#ec7a1c", "#ffc04a", "#fff3c4"].map(hex);
+/** Glow on the ground: dim embers. */
+const GLOW = ["#3a1006", "#5e1c08", "#82300d", "#a8461a", "#c86428"].map(hex);
 
 /** "rgb(1, 2, 3)" / "#rrggbb" → [r, g, b]; anything else → a soft grey. */
 export function parseColor(css: string): number[] {
@@ -28,27 +31,84 @@ export function parseColor(css: string): number[] {
 	return [190, 190, 200];
 }
 
-/** STEPS colours from deep shade through `base` to almost white. */
-export function ramp(base: number[]): number[][] {
-	const out: number[][] = [];
-	for (let k = 1; k <= STEPS; k++) {
-		const f = k / STEPS;
-		if (f <= 0.68) {
-			const a = 0.16 + (0.84 * f) / 0.68;
-			out.push(base.map((c) => Math.round(c * a)));
-		} else {
-			const w = ((f - 0.68) / 0.32) * 0.78;
-			out.push(base.map((c) => Math.round(c + (255 - c) * w)));
-		}
-	}
-	return out;
+function toHsl([r, g, b]: number[]): number[] {
+	r /= 255;
+	g /= 255;
+	b /= 255;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const l = (max + min) / 2;
+	if (max === min) return [0, 0, l];
+	const d = max - min;
+	const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+	const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+	return [h * 60, s, l];
 }
 
-/** Palette step (1..STEPS) of a sample with ink `v` at pixel (i, j); 0 = empty. */
-export function stepOf(v: number, i: number, j: number): number {
+function fromHsl(h: number, s: number, l: number): number[] {
+	h = ((h % 360) + 360) % 360;
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+	const m = l - c / 2;
+	const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+	return [r, g, b].map((v) => Math.round((v + m) * 255));
+}
+
+/** Turns hue `h` toward `to` by up to `deg` degrees (the short way round). */
+const towards = (h: number, to: number, deg: number) => {
+	const d = ((to - h + 540) % 360) - 180;
+	return h + Math.sign(d) * Math.min(Math.abs(d), deg);
+};
+
+/** STEPS tones around `base`: shadows cooler (toward blue), light warmer (toward yellow), then almost white. */
+export function ramp(base: number[]): number[][] {
+	const [h, s0] = toHsl(base);
+	const s = Math.max(0.35, s0);
+	const L = [0.12, 0.25, 0.42, 0.63, 0.86];
+	const shift = [26, 14, 0, -12, -22];
+	const sat = [0.42, 0.68, 0.95, 0.95, 0.72];
+	return L.map((l, k) => fromHsl(shift[k] >= 0 ? towards(h, 240, shift[k]) : towards(h, 55, -shift[k]), Math.min(1, s * sat[k]), l));
+}
+
+/** Big pixels: value per pixel (0..1) and layer, from the raster's samples. */
+export interface Coarse {
+	w: number;
+	h: number;
+	v: Float32Array;
+	layer: Uint8Array;
+}
+
+/** 2×2 samples → one pixel. Takes mostly the brightest sample, so thin lines thicken instead of fading. */
+export function coarsen(f: PixelFrame): Coarse {
+	const w = Math.floor(f.w / K);
+	const h = Math.floor(f.h / K);
+	const v = new Float32Array(w * h);
+	const layer = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) {
+			let max = 0;
+			let sum = 0;
+			let fire = 0;
+			let glow = 0;
+			for (let j = 0; j < K; j++)
+				for (let i = 0; i < K; i++) {
+					const k = (y * K + j) * f.w + x * K + i;
+					const s = f.v[k];
+					max = Math.max(max, s);
+					sum += s;
+					if (f.layer?.[k] === 1) fire++;
+					else if (f.layer?.[k] === 2) glow++;
+				}
+			v[y * w + x] = max * 0.7 + (sum / (K * K)) * 0.3;
+			layer[y * w + x] = fire ? 1 : glow * 2 >= K * K ? 2 : 0;
+		}
+	return { w, h, v, layer };
+}
+
+/** Flat tone (1..STEPS) of a pixel with ink `v`; 0 = empty. */
+export function stepOf(v: number): number {
 	if (v <= EMPTY) return 0;
-	const q = v * STEPS + (BAYER[(j & 3) * 4 + (i & 3)] - 0.5) * 0.9;
-	return Math.max(1, Math.min(STEPS, Math.round(q)));
+	return Math.max(1, Math.min(STEPS, Math.round(v * STEPS + 0.15)));
 }
 
 /** A canvas + label layer inside a player. */
@@ -59,6 +119,7 @@ export class PixelScene {
 	private img: ImageData | null = null;
 	private colorKey = "";
 	private palette: number[][] = [];
+	private outline: number[] = [0, 0, 0];
 	private labelKey = "";
 
 	/** Made inside `parent`, right after `after` when given. */
@@ -69,46 +130,51 @@ export class PixelScene {
 		this.labelsEl = this.el.createDiv({ cls: "fh-pixel-labels" });
 	}
 
-	/** Draws `f` in shades of `color` (CSS); `sheen` = seconds for the moving glint, or null for none. */
-	draw(f: PixelFrame, color: string, sheen: number | null) {
+	/** Draws `f` in tones of `color` (CSS). */
+	draw(f: PixelFrame, color: string) {
+		const g = coarsen(f);
 		const c = this.canvas;
-		if (c.width !== f.w || c.height !== f.h) {
-			c.width = f.w;
-			c.height = f.h;
+		if (c.width !== g.w || c.height !== g.h) {
+			c.width = g.w;
+			c.height = g.h;
 			this.img = null;
 		}
 		const ctx = c.getContext("2d");
 		if (!ctx) return;
-		if (!this.img) this.img = ctx.createImageData(f.w, f.h);
+		if (!this.img) this.img = ctx.createImageData(g.w, g.h);
 		if (color !== this.colorKey) {
 			this.colorKey = color;
 			this.palette = ramp(parseColor(color));
+			const [h] = toHsl(parseColor(color));
+			this.outline = fromHsl(towards(h, 240, 30), 0.45, 0.07);
 		}
 		const d = this.img.data;
-		// A diagonal band of light that sweeps across now and then.
-		const band = sheen === null ? -1e9 : ((sheen * 26) % (f.w + f.h + 160)) - 40;
-		for (let j = 0; j < f.h; j++) {
-			for (let i = 0; i < f.w; i++) {
-				const k = j * f.w + i;
+		const steps = new Uint8Array(g.w * g.h);
+		for (let k = 0; k < steps.length; k++) steps[k] = stepOf(g.v[k]);
+		const lit = (x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h && steps[y * g.w + x] >= 2;
+		for (let y = 0; y < g.h; y++)
+			for (let x = 0; x < g.w; x++) {
+				const k = y * g.w + x;
 				const o = k * 4;
-				let s = stepOf(f.v[k], i, j);
-				if (!s) {
-					d[o + 3] = 0;
-					continue;
+				const s = steps[k];
+				let col: number[] | null = null;
+				const layer = g.layer[k];
+				const brighter = (x2: number, y2: number) =>
+					x2 >= 0 && y2 >= 0 && x2 < g.w && y2 < g.h && !g.layer[y2 * g.w + x2] && steps[y2 * g.w + x2] - s >= 2;
+				if (s && !layer && s <= 2 && (brighter(x - 1, y) || brighter(x + 1, y) || brighter(x, y - 1) || brighter(x, y + 1))) {
+					// A dark seam where a bright shape meets a dim background (a figure against a wall).
+					col = this.outline;
+				} else if (s) {
+					col = (layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette)[s - 1];
+				} else if (lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1)) {
+					// A dark outline around every shape, so silhouettes stand out.
+					col = this.outline;
 				}
-				const layer = f.layer ? f.layer[k] : 0;
-				const pal = layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette;
-				if (!layer && s >= 3) {
-					const dist = Math.abs(i + j * 0.9 - band);
-					if (dist < 2.5) s = Math.min(STEPS, s + (dist < 1.2 ? 2 : 1));
-				}
-				const col = pal[s - 1];
-				d[o] = col[0];
-				d[o + 1] = col[1];
-				d[o + 2] = col[2];
-				d[o + 3] = 255;
+				d[o] = col ? col[0] : 0;
+				d[o + 1] = col ? col[1] : 0;
+				d[o + 2] = col ? col[2] : 0;
+				d[o + 3] = col ? 255 : 0;
 			}
-		}
 		ctx.putImageData(this.img, 0, 0);
 		this.labels(f);
 	}

@@ -37,20 +37,37 @@ export function companionFrame(who: Companion, st: WriteState, t: number, fw = -
 	return r.asciiWith(labels);
 }
 
+/**
+ * Pixel art is coarser than characters, so small figures get closer:
+ * zoom k around a stage point (the floor stays where it was).
+ */
+export const PIXEL_ZOOM: Partial<Record<Companion, [number, number, number]>> = {
+	mage: [1.26, 30, 40.5],
+	scavenger: [1.25, 36, 41],
+};
+
 /** The same scene for the pixel-art look. */
 export function companionPixels(who: Companion, st: WriteState, t: number, fw = -1): PixelFrame {
 	if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
-	const { r, labels } = companionScene(who, st, t, fw);
+	const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who]);
 	return r.pixelsWith(labels);
 }
 
-function companionScene(who: Companion, st: WriteState, t: number, fw: number): { r: Raster; labels: Label[] } {
+function companionScene(who: Companion, st: WriteState, t: number, fw: number, zoom?: [number, number, number]): { r: Raster; labels: Label[] } {
 	const r = new Raster(OWL_COLS, OWL_ROWS);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
+	if (zoom) r.scaleAround(zoom[0], zoom[1], zoom[2]);
 	const mood: Mood = fw >= 0 ? "happy" : owlMood(st);
 	const p = progressOf(st);
-	const sign = DRAW[who]!(r, { st, t, mood, p, fw });
-	if (fw >= 0) fireworks(r, fw);
+	let sign = DRAW[who]!(r, { st, t, mood, p, fw });
+	if (zoom) sign = [zoom[1] + (sign[0] - zoom[1]) * zoom[0], zoom[2] + (sign[1] - zoom[2]) * zoom[0]];
+	if (fw >= 0) {
+		if (zoom) {
+			r.resetTransform();
+			r.scaleAround(OWL_COLS / STAGE, 0, 0);
+		}
+		fireworks(r, fw);
+	}
 	const col = Math.round((sign[0] * OWL_COLS) / STAGE);
 	const row = Math.round((sign[1] * OWL_COLS) / STAGE / ASPECT);
 	return { r, labels: [centred(` ${Math.round(Math.min(1, p) * 100)}% `, col, row, OWL_COLS)] };

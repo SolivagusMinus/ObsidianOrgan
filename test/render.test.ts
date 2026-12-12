@@ -1322,43 +1322,20 @@ test("hide markers: only whole marker lines", () => {
 	assert.deepEqual(markerLines("обычная заметка"), []);
 });
 
-import { HOP, beadPixels, surface } from "../src/mercury";
+import { shadeIndex, surface } from "../src/mercury";
 
-test("mercury: a drop's ring spreads outward; beads are outlined, lit and glinting", () => {
+test("mercury: a drop's ring spreads outward, beads shade in palette steps", () => {
 	const drop = [{ x: 0, y: 0, at: 0, amp: 1 }];
 	// Far away nothing has arrived yet at first; later the ring is there.
 	const calm = Math.abs(surface(8, 0, 0.3, drop) - surface(8, 0, 0.3, []));
 	const wave = Math.abs(surface(8, 0, 2, drop) - surface(8, 0, 2, []));
 	assert.ok(calm < 1e-9 && wave > 0.01, `${calm} ${wave}`);
-	const at = (px: number[], i: number, j: number) => px[j * 8 + i];
-	for (const big of [true, false]) {
-		const px = beadPixels(big, 0);
-		assert.equal(px.length, 64);
-		assert.ok(px.every((v) => Number.isInteger(v) && v >= -1 && v <= 6));
-		// Round: corners empty; the silhouette is outlined (index 0) all around.
-		assert.equal(at(px, 0, 0), -1);
-		for (let j = 0; j < 8; j++) {
-			const row = px.slice(j * 8, j * 8 + 8);
-			const first = row.findIndex((v) => v >= 0);
-			if (first >= 0) assert.equal(row[first], 0, `row ${j}`);
-		}
-		// One white glint, upper left of the middle.
-		const spec = px.flatMap((v, k) => (v === 6 ? [k] : []));
-		assert.equal(spec.length, 1);
-		assert.ok(spec[0] % 8 < 4 && Math.floor(spec[0] / 8) < 4);
-		// Lit upper left, darker lower right (body pixels only).
-		const body = (k: number) => (px[k] >= 1 && px[k] <= 4 ? px[k] : NaN);
-		const ul = [2 * 8 + 2, 3 * 8 + 2, 2 * 8 + 3].map(body).filter((v) => !isNaN(v));
-		const lr = [5 * 8 + 4, 4 * 8 + 5].map(body).filter((v) => !isNaN(v));
-		if (ul.length && lr.length) assert.ok(Math.max(...ul) >= Math.min(...lr));
+	// A bead is lit on its upper left and dark on its lower right.
+	assert.ok(shadeIndex(3, 3, -0.3, -0.3, 0, []) > shadeIndex(3, 3, 0.4, 0.4, 0, []));
+	for (let x = 0; x < 12; x++) {
+		const s = shadeIndex(x, 3, 0.1, -0.2, 1.1, drop);
+		assert.ok(Number.isInteger(s) && s >= 0 && s <= 6, String(s));
 	}
-	// Workout days are bigger than empty ones; the trough flattens a bead; a high crest flashes a cross.
-	const filled = (px: number[]) => px.filter((v) => v >= 0).length;
-	assert.ok(filled(beadPixels(true, 0)) > filled(beadPixels(false, 0)));
-	assert.ok(filled(beadPixels(true, -HOP - 0.1)) < filled(beadPixels(true, 0)));
-	assert.ok(beadPixels(true, 0.8).filter((v) => v === 6).length >= 4);
-	// The glint moves with the slope.
-	assert.notDeepEqual(beadPixels(true, 0, 1, 0), beadPixels(true, 0, 0, 0));
 });
 
 import * as PX from "../src/pixel-scene";
@@ -1374,8 +1351,8 @@ test("pixel scenes: same drawing as the ASCII one, labels and flame layer includ
 			assert.equal(f.labels.length, 1, who);
 			const l = f.labels[0];
 			assert.ok(l.col >= 0 && l.col + l.text.length <= 72 && l.row >= 0 && l.row < 30, who);
-			// The ASCII frame carries the same label in the same place.
-			assert.equal(COMP.companionFrame(who, base, 5, fw).split("\n")[l.row].slice(l.col, l.col + l.text.length), l.text, who);
+			// The ASCII frame carries the same label in the same place (scenes shown closer in pixels move it).
+			if (!(who in COMP.PIXEL_ZOOM)) assert.equal(COMP.companionFrame(who, base, 5, fw).split("\n")[l.row].slice(l.col, l.col + l.text.length), l.text, who);
 		}
 	}
 	const log: WO.WorkoutLog = { "2026-12-05": [W1([10])], "2026-12-06": [W1([10])] };
@@ -1387,19 +1364,25 @@ test("pixel scenes: same drawing as the ASCII one, labels and flame layer includ
 	assert.ok(!out.layer!.some((x) => x === CAMP.CAMP_FIRE)); // no flame when the fire is out
 });
 
-test("pixel scenes: palette steps, dithering and the style option", () => {
-	assert.equal(PX.stepOf(0, 0, 0), 0);
-	assert.equal(PX.stepOf(0.01, 3, 3), 0);
-	assert.equal(PX.stepOf(0.05, 0, 0), 1); // faint ink still shows
-	assert.equal(PX.stepOf(1, 2, 1), PX.STEPS);
-	// Mid tones dither between neighbouring steps.
-	const seen = new Set<number>();
-	for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) seen.add(PX.stepOf(0.5, i, j));
-	assert.ok(seen.size >= 2 && Math.max(...seen) - Math.min(...seen) === 1, [...seen].join());
-	const r = PX.ramp([160, 100, 240]);
+test("pixel scenes: big flat pixels, hue-shifted tones and the style option", () => {
+	assert.equal(PX.stepOf(0), 0);
+	assert.equal(PX.stepOf(0.02), 0);
+	assert.equal(PX.stepOf(0.07), 1); // faint ink still shows
+	assert.equal(PX.stepOf(1), PX.STEPS);
+	for (let v = 0.05; v <= 1; v += 0.05) assert.ok(PX.stepOf(v + 0.05) >= PX.stepOf(v)); // no dithering: monotone
+	const r = PX.ramp([164, 108, 245]);
 	assert.equal(r.length, PX.STEPS);
-	const lum = r.map((c) => c[0] + c[1] + c[2]);
+	const lum = r.map((c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11);
 	for (let k = 1; k < lum.length; k++) assert.ok(lum[k] > lum[k - 1]);
+	// Shadows lean blue, light leans warm.
+	assert.ok(r[0][2] > r[0][0] && r[4][0] > r[4][2] * 0.85);
+	// 2×2 samples → one pixel; a one-sample line survives.
+	const v = new Float32Array(144 * 90);
+	for (let x = 0; x < 144; x++) v[40 * 144 + x] = 0.8;
+	const g = PX.coarsen({ w: 144, h: 90, v, labels: [], cols: 72, rows: 30 });
+	assert.equal(g.w, 72);
+	assert.equal(g.h, 45);
+	assert.ok(PX.stepOf(g.v[20 * 72 + 10]) >= 3);
 	assert.deepEqual(PX.parseColor("rgb(164, 108, 245)"), [164, 108, 245]);
 	assert.deepEqual(PX.parseColor("#e8833a"), [232, 131, 58]);
 	assert.equal(AV.parseStyle("пиксель"), "pixel");

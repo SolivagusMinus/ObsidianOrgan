@@ -111,6 +111,8 @@ export interface FolderHubSettings {
 	workoutHeading: string;
 	/** Rest days allowed between workouts before the campfire goes out. */
 	workoutRest: number;
+	/** Mercury ripple over the activity grid. */
+	workoutMercury: boolean;
 	/** Campfire card in the calendar. */
 	workoutCalendar: boolean;
 	/** Own lines for a burning campfire / for laziness, one per line. */
@@ -260,6 +262,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	workoutsEnabled: true,
 	workoutHeading: "Тренировка",
 	workoutRest: 2,
+	workoutMercury: true,
 	workoutCalendar: true,
 	workoutGood: "",
 	workoutLazy: "",
@@ -927,6 +930,20 @@ export class FolderHubSettingTab extends PluginSettingTab {
 						s.workoutRest = v;
 						await save();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Ртутная рябь в «Активности»")
+			.setDesc(
+				"Сетка активности в статистике тренировок — лужица ртути: в клетки падают капли, кольца ряби расходятся и " +
+					"переливаются пиксельными бликами (наведите курсор — тоже капнет). Выключается и общим выключателем анимаций.",
+			)
+			.addToggle((t) =>
+				t.setValue(s.workoutMercury).onChange(async (v) => {
+					s.workoutMercury = v;
+					await save();
+					document.querySelectorAll(".fh-stats").forEach((el) => el.dispatchEvent(new CustomEvent("fh-stats-rerender")));
+				}),
 			);
 
 		new Setting(containerEl)

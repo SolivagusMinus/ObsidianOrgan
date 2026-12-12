@@ -8,6 +8,7 @@ import { dailyConfig, ensureDaily, findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, SceneSource } from "./ascii-view";
 import { campScene } from "./camp";
+import { mercuryRipple } from "./mercury";
 import { addDays, computeStreak, pluralRu } from "./words";
 import { renderDiet, renderWeight, terminalBody } from "./health-view";
 import { DayHealth, DietStats, HealthLog, WeightStats, dietStats, emptyDay, parseHealth, setWeightLine, weightStats } from "./health";
@@ -703,19 +704,28 @@ function renderTrain(root: HTMLElement, p: FolderHubPlugin, anim: boolean) {
 	const weeks = 12;
 	const start = moment().startOf("isoWeek").subtract(weeks - 1, "weeks");
 	const todayK = todayKey();
+	const cells: HTMLElement[][] = [];
+	let origin: [number, number] | undefined;
 	for (let w = 0, i = 0; w < weeks; w++) {
 		const col = grid.createDiv({ cls: "fh-act-col" });
+		cells.push([]);
 		for (let d = 0; d < 7; d++, i++) {
 			const k = start.clone().add(w * 7 + d, "days").format(KEY);
 			const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log[k])}` });
+			cells[w].push(cell);
 			cell.style.setProperty("--i", String(i));
 			if (k > todayK) cell.addClass("is-future");
-			if (k === todayK) cell.addClass("is-today");
+			if (k === todayK) {
+				cell.addClass("is-today");
+				origin = [w, d];
+			}
 			const entries = log[k];
 			setTooltip(cell, `${moment(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " — отдых"}`);
 			if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
 		}
 	}
+	// Pixel mercury ripple over the grid (stops by itself when the view re-renders).
+	if (p.settings.workoutMercury && p.settings.animations && !p.motionReduced()) mercuryRipple(grid, cells, origin);
 
 	// --- exercises
 	const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });

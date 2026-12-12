@@ -1623,3 +1623,25 @@
 }
 
 .fh-reduce-motion .fh-level-fill, .fh-reduce-motion .fh-level-fill::after { animation: none !important; }
+
+/* ===================================================================
+   Pixel mercury over the activity grid (mercury.ts sets --fh-m, -1..1)
+   =================================================================== */
+
+.fh-mercury .fh-act-cell {
+	--fh-up: calc(max(0, var(--fh-m, 0)) * 78%);
+	--fh-dn: calc(max(0, -1 * var(--fh-m, 0)) * 72%);
+	--fh-metal: #5b6069;
+	--fh-base: var(--fh-metal);
+	background: color-mix(in srgb, #f6f8fc var(--fh-up), color-mix(in srgb, #08090c var(--fh-dn), var(--fh-base)));
+	border-radius: 2px; /* crisper pixels */
+	animation: none;
+}
+.fh-mercury .fh-act-cell.fh-act-1 { --fh-base: color-mix(in srgb, var(--fh-fire) 35%, var(--fh-metal)); }
+.fh-mercury .fh-act-cell.fh-act-2 { --fh-base: color-mix(in srgb, var(--fh-fire) 58%, var(--fh-metal)); }
+.fh-mercury .fh-act-cell.fh-act-3 { --fh-base: color-mix(in srgb, var(--fh-fire) 80%, var(--fh-metal)); }
+.fh-mercury .fh-act-cell.fh-act-4 { --fh-base: var(--fh-fire); }
+.fh-mercury .fh-act-cell.fh-act-1,
+.fh-mercury .fh-act-cell.fh-act-2,
+.fh-mercury .fh-act-cell.fh-act-3,
+.fh-mercury .fh-act-cell.fh-act-4 { --fh-up: calc(max(0, var(--fh-m, 0)) * 55%); }

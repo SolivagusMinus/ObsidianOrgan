@@ -1321,3 +1321,17 @@ test("hide markers: only whole marker lines", () => {
 	assert.deepEqual(markerLines(t).map(([a, b]) => t.slice(a, b).trim()), ["%% folder-hub:start %%", "%% folder-hub:end %%"]);
 	assert.deepEqual(markerLines("обычная заметка"), []);
 });
+
+import { shadeAt, surface } from "../src/mercury";
+
+test("mercury: a drop's ring spreads outward, shades come in pixel steps", () => {
+	const drop = [{ x: 0, y: 0, at: 0, amp: 1 }];
+	// Far away nothing has arrived yet at first; later the ring is there.
+	const calm = Math.abs(surface(8, 0, 0.3, drop) - surface(8, 0, 0.3, []));
+	const wave = Math.abs(surface(8, 0, 2, drop) - surface(8, 0, 2, []));
+	assert.ok(calm < 1e-9 && wave > 0.01, `${calm} ${wave}`);
+	for (let x = 0; x < 12; x++) {
+		const m = shadeAt(x, 3, 1.1, drop);
+		assert.ok(m >= -1 && m <= 1 && Number.isInteger(m * 3), String(m));
+	}
+});

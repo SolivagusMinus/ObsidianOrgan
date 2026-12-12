@@ -2890,6 +2890,85 @@ function trainee(r, st, s, level) {
   r.scaleAround(ZOOM, 32, 39);
 }
 
+// src/mercury.ts
+var STEPS = 7;
+var FPS = 14;
+function surface(x, y, t, drops) {
+  let h = 0.12 * Math.sin(x * 0.9 + t * 1.3) * Math.sin(y * 1.1 - t * 0.9) + 0.06 * Math.sin((x + y) * 0.7 - t * 2.1);
+  for (const d of drops) {
+    const age = t - d.at;
+    if (age < 0) continue;
+    const r = Math.hypot(x - d.x, y - d.y);
+    const front = age * 4.2;
+    const behind = front - r;
+    if (behind < -0.8) continue;
+    const env = Math.exp(-age * 0.9) * Math.exp(-Math.max(0, behind) * 0.35) / (1 + r * 0.25);
+    h += d.amp * env * Math.cos(behind * 2.1);
+  }
+  return h;
+}
+function shadeAt(x, y, t, drops) {
+  const e = 0.5;
+  const dx = surface(x + e, y, t, drops) - surface(x - e, y, t, drops);
+  const dy = surface(x, y + e, t, drops) - surface(x, y - e, t, drops);
+  const s = (-dx - dy) * 1.6 + surface(x, y, t, drops) * 0.4;
+  const q = Math.max(-1, Math.min(1, s));
+  return Math.round(q * ((STEPS - 1) / 2)) / ((STEPS - 1) / 2);
+}
+function mercuryRipple(grid, cells, origin) {
+  const drops = [];
+  const t0 = performance.now();
+  const now = () => (performance.now() - t0) / 1e3;
+  let raf = 0;
+  let last = -1;
+  let nextRain = 0.4;
+  let nextToday = 1.2;
+  let stopped = false;
+  const shown = cells.map((c) => c.map(() => NaN));
+  grid.addClass("fh-mercury");
+  const drop = (x, y, amp = 1) => {
+    drops.push({ x, y, at: now(), amp });
+    if (drops.length > 12) drops.shift();
+  };
+  cells.forEach(
+    (col, x) => col.forEach((cell, y) => {
+      cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
+    })
+  );
+  const frame = () => {
+    if (stopped) return;
+    if (!grid.isConnected) return stop();
+    raf = requestAnimationFrame(frame);
+    const t = now();
+    if (t - last < 1 / FPS || document.hidden) return;
+    last = t;
+    if (t > nextRain) {
+      drop(Math.random() * cells.length, Math.random() * (cells[0]?.length ?? 7), 0.6 + Math.random() * 0.5);
+      nextRain = t + 1.2 + Math.random() * 2.2;
+    }
+    if (origin && t > nextToday) {
+      drop(origin[0], origin[1], 1);
+      nextToday = t + 5 + Math.random() * 3;
+    }
+    while (drops.length && t - drops[0].at > 6) drops.shift();
+    cells.forEach(
+      (col, x) => col.forEach((cell, y) => {
+        const m = shadeAt(x, y, t, drops);
+        if (m === shown[x][y]) return;
+        shown[x][y] = m;
+        cell.style.setProperty("--fh-m", m.toFixed(2));
+      })
+    );
+  };
+  const stop = () => {
+    stopped = true;
+    cancelAnimationFrame(raf);
+    grid.removeClass("fh-mercury");
+  };
+  raf = requestAnimationFrame(frame);
+  return stop;
+}
+
 // src/health-view.ts
 var import_obsidian4 = require("obsidian");
 var KEY = "YYYY-MM-DD";
@@ -3971,19 +4050,27 @@ function renderTrain(root, p, anim) {
   const weeks = 12;
   const start = (0, import_obsidian5.moment)().startOf("isoWeek").subtract(weeks - 1, "weeks");
   const todayK = todayKey();
+  const cells = [];
+  let origin;
   for (let w2 = 0, i = 0; w2 < weeks; w2++) {
     const col = grid.createDiv({ cls: "fh-act-col" });
+    cells.push([]);
     for (let d = 0; d < 7; d++, i++) {
       const k = start.clone().add(w2 * 7 + d, "days").format(KEY2);
       const cell = col.createDiv({ cls: `fh-act-cell fh-act-${heatOf(log2[k])}` });
+      cells[w2].push(cell);
       cell.style.setProperty("--i", String(i));
       if (k > todayK) cell.addClass("is-future");
-      if (k === todayK) cell.addClass("is-today");
+      if (k === todayK) {
+        cell.addClass("is-today");
+        origin = [w2, d];
+      }
       const entries = log2[k];
       (0, import_obsidian5.setTooltip)(cell, `${(0, import_obsidian5.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
       if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
     }
   }
+  if (p.settings.workoutMercury && p.settings.animations && !p.motionReduced()) mercuryRipple(grid, cells, origin);
   const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
   ex.createDiv({ cls: "fh-title", text: `\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F${st.exercises.length ? ` \xB7 ${st.exercises.length}` : ""}` });
   if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u043E\u0439 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438." });
@@ -13619,6 +13706,7 @@ var DEFAULT_SETTINGS = {
   workoutsEnabled: true,
   workoutHeading: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430",
   workoutRest: 2,
+  workoutMercury: true,
   workoutCalendar: true,
   workoutGood: "",
   workoutLazy: "",
@@ -14047,6 +14135,15 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
       (sl) => sl.setLimits(0, 6, 1).setValue(s.workoutRest).setDynamicTooltip().onChange(async (v) => {
         s.workoutRest = v;
         await save();
+      })
+    );
+    new import_obsidian19.Setting(containerEl).setName("\u0420\u0442\u0443\u0442\u043D\u0430\u044F \u0440\u044F\u0431\u044C \u0432 \xAB\u0410\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u0438\xBB").setDesc(
+      "\u0421\u0435\u0442\u043A\u0430 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0441\u0442\u0438 \u0432 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0435 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u2014 \u043B\u0443\u0436\u0438\u0446\u0430 \u0440\u0442\u0443\u0442\u0438: \u0432 \u043A\u043B\u0435\u0442\u043A\u0438 \u043F\u0430\u0434\u0430\u044E\u0442 \u043A\u0430\u043F\u043B\u0438, \u043A\u043E\u043B\u044C\u0446\u0430 \u0440\u044F\u0431\u0438 \u0440\u0430\u0441\u0445\u043E\u0434\u044F\u0442\u0441\u044F \u0438 \u043F\u0435\u0440\u0435\u043B\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043F\u0438\u043A\u0441\u0435\u043B\u044C\u043D\u044B\u043C\u0438 \u0431\u043B\u0438\u043A\u0430\u043C\u0438 (\u043D\u0430\u0432\u0435\u0434\u0438\u0442\u0435 \u043A\u0443\u0440\u0441\u043E\u0440 \u2014 \u0442\u043E\u0436\u0435 \u043A\u0430\u043F\u043D\u0435\u0442). \u0412\u044B\u043A\u043B\u044E\u0447\u0430\u0435\u0442\u0441\u044F \u0438 \u043E\u0431\u0449\u0438\u043C \u0432\u044B\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u0435\u043C \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0439."
+    ).addToggle(
+      (t) => t.setValue(s.workoutMercury).onChange(async (v) => {
+        s.workoutMercury = v;
+        await save();
+        document.querySelectorAll(".fh-stats").forEach((el) => el.dispatchEvent(new CustomEvent("fh-stats-rerender")));
       })
     );
     new import_obsidian19.Setting(containerEl).setName("\u041A\u043E\u0441\u0442\u0451\u0440 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435").setDesc("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441 \u043A\u043E\u0441\u0442\u0440\u043E\u043C \u0441\u0435\u0440\u0438\u0438, \u0444\u0440\u0430\u0437\u043E\u0439 \u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F. \u0414\u043D\u0438 \u0441 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u043E\u0439 \u0432 \u043B\u044E\u0431\u043E\u043C \u0441\u043B\u0443\u0447\u0430\u0435 \u043E\u0442\u043C\u0435\u0447\u0430\u044E\u0442\u0441\u044F \u0432 \u0441\u0435\u0442\u043A\u0435 \u043C\u0435\u0441\u044F\u0446\u0430.").addToggle(

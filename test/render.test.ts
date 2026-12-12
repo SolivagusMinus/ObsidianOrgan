@@ -1322,20 +1322,43 @@ test("hide markers: only whole marker lines", () => {
 	assert.deepEqual(markerLines("обычная заметка"), []);
 });
 
-import { shadeIndex, surface } from "../src/mercury";
+import { HOP, beadPixels, surface } from "../src/mercury";
 
-test("mercury: a drop's ring spreads outward, beads shade in palette steps", () => {
+test("mercury: a drop's ring spreads outward; beads are outlined, lit and glinting", () => {
 	const drop = [{ x: 0, y: 0, at: 0, amp: 1 }];
 	// Far away nothing has arrived yet at first; later the ring is there.
 	const calm = Math.abs(surface(8, 0, 0.3, drop) - surface(8, 0, 0.3, []));
 	const wave = Math.abs(surface(8, 0, 2, drop) - surface(8, 0, 2, []));
 	assert.ok(calm < 1e-9 && wave > 0.01, `${calm} ${wave}`);
-	// A bead is lit on its upper left and dark on its lower right.
-	assert.ok(shadeIndex(3, 3, -0.3, -0.3, 0, []) > shadeIndex(3, 3, 0.4, 0.4, 0, []));
-	for (let x = 0; x < 12; x++) {
-		const s = shadeIndex(x, 3, 0.1, -0.2, 1.1, drop);
-		assert.ok(Number.isInteger(s) && s >= 0 && s <= 6, String(s));
+	const at = (px: number[], i: number, j: number) => px[j * 8 + i];
+	for (const big of [true, false]) {
+		const px = beadPixels(big, 0);
+		assert.equal(px.length, 64);
+		assert.ok(px.every((v) => Number.isInteger(v) && v >= -1 && v <= 6));
+		// Round: corners empty; the silhouette is outlined (index 0) all around.
+		assert.equal(at(px, 0, 0), -1);
+		for (let j = 0; j < 8; j++) {
+			const row = px.slice(j * 8, j * 8 + 8);
+			const first = row.findIndex((v) => v >= 0);
+			if (first >= 0) assert.equal(row[first], 0, `row ${j}`);
+		}
+		// One white glint, upper left of the middle.
+		const spec = px.flatMap((v, k) => (v === 6 ? [k] : []));
+		assert.equal(spec.length, 1);
+		assert.ok(spec[0] % 8 < 4 && Math.floor(spec[0] / 8) < 4);
+		// Lit upper left, darker lower right (body pixels only).
+		const body = (k: number) => (px[k] >= 1 && px[k] <= 4 ? px[k] : NaN);
+		const ul = [2 * 8 + 2, 3 * 8 + 2, 2 * 8 + 3].map(body).filter((v) => !isNaN(v));
+		const lr = [5 * 8 + 4, 4 * 8 + 5].map(body).filter((v) => !isNaN(v));
+		if (ul.length && lr.length) assert.ok(Math.max(...ul) >= Math.min(...lr));
 	}
+	// Workout days are bigger than empty ones; the trough flattens a bead; a high crest flashes a cross.
+	const filled = (px: number[]) => px.filter((v) => v >= 0).length;
+	assert.ok(filled(beadPixels(true, 0)) > filled(beadPixels(false, 0)));
+	assert.ok(filled(beadPixels(true, -HOP - 0.1)) < filled(beadPixels(true, 0)));
+	assert.ok(beadPixels(true, 0.8).filter((v) => v === 6).length >= 4);
+	// The glint moves with the slope.
+	assert.notDeepEqual(beadPixels(true, 0, 1, 0), beadPixels(true, 0, 0, 0));
 });
 
 import * as PX from "../src/pixel-scene";

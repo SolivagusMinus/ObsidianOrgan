@@ -3,6 +3,7 @@ import type FolderHubPlugin from "./main";
 import { findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer } from "./ascii-view";
+import { BeakerChart, PX, beakerGeometry, liquidTube, rainbow } from "./liquid";
 import { StatsPanel, renderDayWorkouts, renderTrainCard, summarize } from "./workout-view";
 import { renderDayHealth } from "./health-view";
 
@@ -35,6 +36,7 @@ export class CalendarView extends ItemView {
 	private goalEl!: HTMLElement;
 	private metaEl!: HTMLElement;
 	private weekEl!: HTMLElement;
+	private beakers: BeakerChart | null = null;
 	private gridWrap!: HTMLElement;
 	private detailsEl!: HTMLElement;
 	private branchesEl: HTMLElement | null = null;
@@ -284,6 +286,7 @@ export class CalendarView extends ItemView {
 			head.createDiv({ cls: "fh-muted fh-week-total" });
 			const plot = this.weekEl.createDiv({ cls: "fh-bars" });
 			if (goal > 0) plot.createDiv({ cls: "fh-goal-line" });
+			plot.toggleClass("is-beakers", this.plugin.settings.weekBeakers);
 			const labels = this.weekEl.createDiv({ cls: "fh-bar-labels" });
 			keys.forEach((k, i) => {
 				const col = plot.createDiv({ cls: "fh-bar-col" + (k === today ? " is-today" : "") });
@@ -295,12 +298,16 @@ export class CalendarView extends ItemView {
 					text: moment(k, KEY).format("dd"),
 				});
 			});
+			this.beakers = this.plugin.settings.weekBeakers ? new BeakerChart(Array.from(plot.querySelectorAll<HTMLElement>(".fh-bar-col")), this.animated) : null;
 		}
 
 		this.weekEl.querySelector(".fh-week-total")?.setText(`${total.toLocaleString()} ${pluralRu(total, WORDS)}`);
 		const line = this.weekEl.querySelector<HTMLElement>(".fh-goal-line");
+		const plot = this.weekEl.querySelector<HTMLElement>(".fh-bars");
 		if (line) {
-			line.style.bottom = `${(goal / max) * 100}%`;
+			// Beakers: the line sits on the beaker's own scale (its glass foot and rim take some height).
+			const geo = this.beakers && plot ? beakerGeometry(plot.clientHeight) : null;
+			line.style.bottom = geo ? `${(geo.base + (goal / max) * geo.inner) * PX}px` : `${(goal / max) * 100}%`;
 			setTooltip(line, `Цель: ${goal.toLocaleString()}`);
 		}
 		this.weekEl.querySelectorAll<HTMLElement>(".fh-bar-col").forEach((col, i) => {
@@ -310,6 +317,21 @@ export class CalendarView extends ItemView {
 			bar.toggleClass("is-done", goal > 0 && v >= goal);
 			setTooltip(col, `${moment(keys[i], KEY).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS)}`);
 		});
+		if (this.beakers && plot) {
+			const set = this.plugin.settings;
+			let colors = keys.map(() => set.liquidColor);
+			if (set.liquidRainbow) {
+				// Rotate from the chosen colour (or the accent, read from CSS); today keeps it.
+				const base = set.liquidColor || getComputedStyle(plot).color;
+				const hues = rainbow(base, 7);
+				colors = keys.map((_, i) => hues[(i + 1) % 7]);
+			}
+			this.beakers.update(
+				values.map((v) => v / max),
+				values.map((v) => goal > 0 && v >= goal),
+				colors,
+			);
+		}
 	}
 
 	/** Top-level branches with their level and XP bar. */
@@ -334,6 +356,7 @@ export class CalendarView extends ItemView {
 			mid.createDiv({ cls: "fh-branch-name", text: b.folder.name });
 			const fill = mid.createDiv({ cls: "fh-level-bar is-small" }).createDiv({ cls: "fh-level-fill" });
 			const pct = `${Math.round(b.info.progress * 100)}%`;
+			if (this.plugin.settings.levelBarFx === "liquid") liquidTube(fill.parentElement!, b.info.progress, this.animated, this.plugin.settings.liquidColor);
 			if (initial && this.animated) {
 				fill.style.width = "0%";
 				window.requestAnimationFrame(() => window.requestAnimationFrame(() => (fill.style.width = pct)));

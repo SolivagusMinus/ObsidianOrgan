@@ -549,7 +549,7 @@ export default class FolderHubPlugin extends Plugin {
 	}
 	private calendarSignature(): string {
 		const s = this.settings;
-		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar, s.healthEnabled]);
+		return JSON.stringify([s.dailyGoal, s.animations, s.dailyFolder, s.dailyFormat, s.tag, s.indexName, s.asciiScene, s.workoutsEnabled, s.workoutCalendar, s.healthEnabled, s.weekBeakers, s.liquidColor, s.liquidRainbow]);
 	}
 
 	// ------------------------------------------------------------ modules

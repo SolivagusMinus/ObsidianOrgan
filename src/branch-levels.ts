@@ -2,6 +2,7 @@ import { MarkdownPostProcessorContext, MarkdownRenderChild, Notice, TFile, TFold
 import type FolderHubPlugin from "./main";
 import { LevelInfo, branchXp, levelFromXp } from "./levels";
 import { pluralRu } from "./words";
+import { liquidTube } from "./liquid";
 
 export interface BranchStats {
 	folder: TFolder;
@@ -42,7 +43,7 @@ class LevelCard extends MarkdownRenderChild {
 		const el = this.containerEl;
 		const set = this.levels.plugin.settings;
 		el.toggleClass("fh-no-anim", !set.animations);
-		for (const fx of ["energy", "ripple", "shine", "none"]) el.toggleClass(`fh-bar-${fx}`, set.levelBarFx === fx);
+		for (const fx of ["energy", "ripple", "shine", "liquid", "none"]) el.toggleClass(`fh-bar-${fx}`, set.levelBarFx === fx);
 		if (!folder || folder.isRoot()) {
 			el.empty();
 			return;
@@ -79,6 +80,9 @@ class LevelCard extends MarkdownRenderChild {
 		} else {
 			fill.style.width = pct;
 		}
+		const liquid = set.levelBarFx === "liquid";
+		const animated = set.animations && !this.levels.plugin.motionReduced();
+		if (liquid) liquidTube(fill.parentElement!, st.info.progress, animated, set.liquidColor);
 		const toNext = st.info.next - st.info.xp;
 		el.querySelector(".fh-level-meta")!.setText(
 			st.complete
@@ -98,6 +102,7 @@ class LevelCard extends MarkdownRenderChild {
 			row.createSpan({ cls: "fh-level-sub-name", text: sub.folder.name });
 			const bar = row.createDiv({ cls: "fh-level-bar is-small" }).createDiv({ cls: "fh-level-fill" });
 			bar.style.width = `${Math.round(sub.info.progress * 100)}%`;
+			if (liquid) liquidTube(bar.parentElement!, sub.info.progress, animated, set.liquidColor);
 		});
 	}
 }

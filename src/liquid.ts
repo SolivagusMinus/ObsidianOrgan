@@ -22,6 +22,12 @@ export interface Bubble {
 
 type RGB = number[];
 
+/** Beaker height in art pixels for a box `boxPx` CSS px tall; `base` = rows below the liquid, `inner` = rows it can fill. */
+export function beakerGeometry(boxPx: number): { H: number; base: number; inner: number } {
+	const H = Math.max(14, Math.floor(boxPx / PX));
+	return { H, base: 3, inner: H - 5 };
+}
+
 /** RGBA buffer helper. */
 class Canvas {
 	readonly d: Uint8ClampedArray<ArrayBuffer>;
@@ -129,13 +135,17 @@ export function tube(W: number, H: number, fill: number, t: number, amp: number,
 	const x0 = 1;
 	const x1 = W - 3;
 	const xL = fill > 0 ? x0 + Math.round(Math.max(0, Math.min(1, fill)) * (x1 - x0)) : x0 - 1;
+	const tall = H >= 7;
 	for (let x = x0; x <= xL; x++) {
-		let ys = y0 + (wave(x, t, amp) > 0 ? 1 : 0);
+		// Tall tubes ripple on top; thin ones keep a flat surface.
+		let ys = y0 + (tall && wave(x, t, amp) > 0 ? 1 : 0);
 		if (x === xL && xL > x0) ys = Math.min(y1, ys + 1); // the front leans
+		// A glint drifts along the surface.
+		const glint = (((x - t * 10) % 22) + 22) % 22 < 2;
 		for (let y = ys; y <= y1; y++) {
 			let tone = 2;
 			if (y === y1) tone = 1;
-			if (y === ys) tone = wave(x, t, amp) < 0 ? 4 : 3;
+			if (y === ys) tone = glint ? 4 : 3;
 			c.set(x, y, pal[tone]);
 		}
 	}
@@ -206,6 +216,7 @@ class Vessel implements Item {
 	private g: Glass | null = null;
 	private colorKey = "";
 	private nextBubble = 0;
+	private stillKey = "";
 
 	constructor(
 		parent: HTMLElement,
@@ -225,7 +236,7 @@ class Vessel implements Item {
 		const box = this.canvas.parentElement!;
 		if (this.kind === "beaker") {
 			const w = Math.max(9, Math.min(16, Math.floor(box.clientWidth / PX) - 2));
-			return [w, Math.max(14, Math.floor(box.clientHeight / PX))];
+			return [w, beakerGeometry(box.clientHeight).H];
 		}
 		return [Math.max(12, Math.floor(box.clientWidth / PX)), Math.max(5, Math.floor(box.clientHeight / PX))];
 	}
@@ -263,6 +274,10 @@ class Vessel implements Item {
 		} else {
 			this.level = this.target;
 		}
+		// Still pictures only redraw when something they show changed (size, colour, level).
+		const still = `${W}x${H}|${this.colorKey}|${this.level}|${this.done}`;
+		if (!this.animated && still === this.stillKey) return;
+		this.stillKey = this.animated ? "" : still;
 		const amp = this.animated ? this.amp : 0;
 		const d = this.kind === "beaker" ? beaker(W, H, this.level, t, amp, this.bubbles, this.g, this.done) : tube(W, H, this.level, t, amp, this.bubbles, this.g);
 		this.ctx.putImageData(new ImageData(d, W, H), 0, 0);
@@ -284,8 +299,9 @@ class Vessel implements Item {
 
 	/** Draws once now (and keeps animating when allowed). */
 	start() {
+		this.stillKey = "";
 		this.tick(performance.now() / 1000, 0);
-		if (this.animated) run(this);
+		run(this);
 	}
 }
 

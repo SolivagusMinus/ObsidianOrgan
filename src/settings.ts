@@ -73,7 +73,11 @@ export interface FolderHubSettings {
 	// Branch levels
 	branchLevels: boolean;
 	/** Animation of the level bar. */
-	levelBarFx: "energy" | "ripple" | "shine" | "none";
+	levelBarFx: "energy" | "ripple" | "shine" | "liquid" | "none";
+	/** "Last 7 days" as pixel beakers; liquid colour ("" = Obsidian accent); a hue per day. */
+	weekBeakers: boolean;
+	liquidColor: string;
+	liquidRainbow: boolean;
 	/** Hide the "%% folder-hub:start/end %%" lines in Live Preview. */
 	hideMarkers: boolean;
 
@@ -245,6 +249,9 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 
 	branchLevels: true,
 	levelBarFx: "energy",
+	weekBeakers: true,
+	liquidColor: "",
+	liquidRainbow: false,
 	hideMarkers: true,
 
 	ownerName: "Владелец",
@@ -810,6 +817,48 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					await save();
 				});
 			});
+
+		new Setting(containerEl)
+			.setName("Мензурки в «Последних 7 днях»")
+			.setDesc("Вместо столбиков — пиксельные стеклянные мензурки с делениями: жидкость налита по числу слов за день, по ней идёт рябь, поднимаются пузырьки; когда цель дня выполнена — пена и больше пузырьков. Наведите курсор — жидкость плеснёт.")
+			.addToggle((t) =>
+				t.setValue(s.weekBeakers).onChange(async (v) => {
+					s.weekBeakers = v;
+					await save();
+				}),
+			);
+
+		const colorSetting = new Setting(containerEl)
+			.setName("Цвет жидкости")
+			.setDesc("Для мензурок и пробирок уровня веток. По умолчанию — главный (акцентный) цвет Obsidian; кнопка ↺ возвращает его.");
+		colorSetting.addColorPicker((c) =>
+			c.setValue(s.liquidColor || "#8a5cf5").onChange(async (v) => {
+				s.liquidColor = v;
+				await save();
+				this.plugin.levels.refreshViews();
+			}),
+		);
+		colorSetting.addExtraButton((b) =>
+			b
+				.setIcon("rotate-ccw")
+				.setTooltip("Цвет Obsidian")
+				.onClick(async () => {
+					s.liquidColor = "";
+					await save();
+					this.plugin.levels.refreshViews();
+					this.display();
+				}),
+		);
+
+		new Setting(containerEl)
+			.setName("Разные цвета по дням")
+			.setDesc("У каждого дня своя жидкость: цвет поворачивается по кругу оттенков от выбранного, у сегодняшнего — сам выбранный.")
+			.addToggle((t) =>
+				t.setValue(s.liquidRainbow).onChange(async (v) => {
+					s.liquidRainbow = v;
+					await save();
+				}),
+			);
 
 		new Setting(containerEl)
 			.setName("Показывать в строке состояния")
@@ -1387,10 +1436,10 @@ export class FolderHubSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Анимация полосы уровня")
-			.setDesc("Энергия течёт к краю полосы, рябь бежит по ней волнами, блик изредка пробегает. Без анимации — спокойная полоса.")
+			.setDesc("Энергия течёт к краю полосы, рябь бежит по ней волнами, блик изредка пробегает. «Пиксельная жидкость» — полоса становится стеклянной пробиркой с жидкостью, рябью и пузырьками (цвет — как у мензурок в календаре). Без анимации — спокойная полоса.")
 			.addDropdown((d) =>
 				d
-					.addOptions({ energy: "Энергия", ripple: "Рябь", shine: "Блик", none: "Без анимации" })
+					.addOptions({ energy: "Энергия", ripple: "Рябь", shine: "Блик", liquid: "Пиксельная жидкость (пробирки)", none: "Без анимации" })
 					.setValue(s.levelBarFx)
 					.onChange(async (v) => {
 						s.levelBarFx = v as typeof s.levelBarFx;

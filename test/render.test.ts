@@ -1390,3 +1390,40 @@ test("pixel scenes: big flat pixels, hue-shifted tones and the style option", ()
 	assert.equal(AV.parseStyle("символы"), "ascii");
 	assert.equal(AV.parseStyle("что-то"), undefined);
 });
+
+import * as LQ from "../src/liquid";
+
+test("liquid: beakers fill from the bottom, keep their glass, tubes fill from the left", () => {
+	const g = { pal: PX.ramp([124, 58, 237]), glass: [150, 150, 150] };
+	const isLiquid = (d: Uint8ClampedArray, k: number) => d[k * 4 + 3] === 255 && g.pal.some((c) => c[0] === d[k * 4] && c[1] === d[k * 4 + 1] && c[2] === d[k * 4 + 2]);
+	const W = 14;
+	const H = 36;
+	const rows = (d: Uint8ClampedArray) => {
+		const out: number[] = [];
+		for (let y = 0; y < H; y++) for (let x = 2; x <= W - 3; x++) if (isLiquid(d, y * W + x) && x === 6) out.push(y);
+		return out;
+	};
+	const empty = LQ.beaker(W, H, 0, 0, 0, [], g);
+	assert.equal(rows(empty).length, 0);
+	// The glass is there even when empty: walls and the rim.
+	assert.ok(empty[(10 * W + 1) * 4 + 3] > 0 && empty[(1 * W + 5) * 4 + 3] > 0);
+	const geo = LQ.beakerGeometry(72);
+	assert.equal(geo.H, H);
+	for (const f of [0.25, 0.5, 1]) {
+		const r = rows(LQ.beaker(W, H, f, 0, 0, [], g));
+		assert.equal(r.length, Math.round(f * geo.inner), String(f)); // still liquid: exactly its share of the inside
+		assert.equal(Math.max(...r), H - 4); // resting on the bottom
+	}
+	// Ripples move the surface over time.
+	assert.notDeepEqual(LQ.beaker(W, H, 0.5, 0, 1.5, [], g), LQ.beaker(W, H, 0.5, 0.4, 1.5, [], g));
+	// Tube: liquid from the left up to its share.
+	const T = LQ.tube(60, 5, 0.5, 0, 0, [], g);
+	const cols = new Set<number>();
+	for (let x = 0; x < 60; x++) for (let y = 0; y < 5; y++) if (isLiquid(T, y * 60 + x)) cols.add(x);
+	assert.ok(cols.has(1) && cols.has(28) && !cols.has(40), [...cols].join());
+	// Rainbow: the first colour is the base, the rest differ.
+	const rb = LQ.rainbow("rgb(124, 58, 237)", 7);
+	assert.equal(rb.length, 7);
+	assert.deepEqual(PX.parseColor(rb[0]), [124, 58, 237]);
+	assert.equal(new Set(rb).size, 7);
+});

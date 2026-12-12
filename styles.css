@@ -1654,3 +1654,20 @@
 .fh-ascii.is-glitch .fh-pixel-scene { animation: fh-glitch-scene 0.24s steps(3, end) 1; }
 .fh-reduce-motion .fh-ascii.is-glitch .fh-pixel-scene { animation: none !important; filter: none; }
 @media (prefers-reduced-motion: reduce) { .fh-ascii.is-glitch .fh-pixel-scene { animation: none !important; } }
+
+/* Pixel glassware: beakers for "last 7 days", test tubes for the level bars. */
+.fh-liquid {
+	display: block;
+	flex: none;
+	image-rendering: pixelated;
+	image-rendering: crisp-edges;
+	color: var(--fh-liquid, var(--interactive-accent));
+	border-color: var(--text-muted);
+	pointer-events: none;
+}
+.fh-bars.is-beakers { color: var(--interactive-accent); border-bottom: none; }
+.fh-bars.is-beakers .fh-bar { display: none; }
+.fh-bars.is-beakers .fh-goal-line { z-index: 2; }
+.fh-level-bar.is-liquid { height: 14px; background: none; border-radius: 0; overflow: visible; box-shadow: none; }
+.fh-level-bar.is-small.is-liquid { height: 10px; }
+.fh-level-bar.is-liquid .fh-level-fill { display: none; }

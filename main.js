@@ -27,67 +27,40 @@ module.exports = __toCommonJS(main_exports);
 var import_obsidian21 = require("obsidian");
 
 // src/calendar-view.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
-// src/daily.ts
+// src/branch-levels.ts
 var import_obsidian = require("obsidian");
-function dailyConfig(app, s) {
-  let core = {};
-  try {
-    core = app.internalPlugins?.getPluginById?.("daily-notes")?.instance?.options ?? {};
-  } catch {
-  }
-  return {
-    folder: (s.dailyFolder.trim() || core.folder || "").replace(/^\/+|\/+$/g, ""),
-    format: s.dailyFormat.trim() || core.format || "YYYY-MM-DD",
-    template: s.dailyTemplate.trim() || core.template || ""
-  };
-}
-function dailyPath(app, s, key2) {
-  const cfg = dailyConfig(app, s);
-  const name = (0, import_obsidian.moment)(key2, "YYYY-MM-DD").format(cfg.format);
-  return (0, import_obsidian.normalizePath)(cfg.folder ? `${cfg.folder}/${name}.md` : `${name}.md`);
-}
-function findDaily(app, s, key2) {
-  const f = app.vault.getAbstractFileByPath(dailyPath(app, s, key2));
-  return f instanceof import_obsidian.TFile ? f : null;
-}
-async function ensureFolder(app, path) {
-  const parts = path.split("/").slice(0, -1);
-  let cur = "";
-  for (const part of parts) {
-    cur = cur ? `${cur}/${part}` : part;
-    if (!(app.vault.getAbstractFileByPath(cur) instanceof import_obsidian.TFolder)) {
-      await app.vault.createFolder(cur).catch(() => void 0);
-    }
-  }
-}
-async function readTemplate(app, template) {
-  if (!template) return "";
-  const file = app.vault.getAbstractFileByPath((0, import_obsidian.normalizePath)(template)) ?? app.vault.getAbstractFileByPath((0, import_obsidian.normalizePath)(template + ".md")) ?? app.metadataCache.getFirstLinkpathDest(template, "");
-  return file instanceof import_obsidian.TFile ? app.vault.read(file) : "";
-}
-async function openDaily(app, s, key2) {
-  const file = await ensureDaily(app, s, key2);
-  await app.workspace.getLeaf(false).openFile(file);
-  return file;
-}
-async function ensureDaily(app, s, key2) {
-  let file = findDaily(app, s, key2);
-  if (!file) {
-    const cfg = dailyConfig(app, s);
-    const path = dailyPath(app, s, key2);
-    const date = (0, import_obsidian.moment)(key2, "YYYY-MM-DD");
-    const title = path.split("/").pop().replace(/\.md$/, "");
-    const content = (await readTemplate(app, cfg.template)).replace(/\{\{date:([^}]+)\}\}/g, (_, f) => date.format(f.trim())).replace(/\{\{time:([^}]+)\}\}/g, (_, f) => (0, import_obsidian.moment)().format(f.trim())).replace(/\{\{date\}\}/g, date.format(cfg.format)).replace(/\{\{time\}\}/g, (0, import_obsidian.moment)().format("HH:mm")).replace(/\{\{title\}\}/g, title);
-    await ensureFolder(app, path);
-    file = await app.vault.create(path, content);
-  }
-  return file;
-}
 
-// src/tracker.ts
-var import_obsidian2 = require("obsidian");
+// src/levels.ts
+var XP_PER_NOTE = 25;
+function branchXp(words3, notes) {
+  return Math.max(0, Math.round(words3)) + Math.max(0, notes) * XP_PER_NOTE;
+}
+function xpForLevel(level) {
+  return 100 * level * (level + 1);
+}
+function levelFromXp(xp) {
+  const safe = Math.max(0, xp);
+  let level = Math.floor((-1 + Math.sqrt(1 + safe / 25)) / 2);
+  while (xpForLevel(level + 1) <= safe) level++;
+  while (level > 0 && xpForLevel(level) > safe) level--;
+  const floor = xpForLevel(level);
+  const next = xpForLevel(level + 1);
+  return { level, xp: safe, floor, next, progress: (safe - floor) / (next - floor) };
+}
+var LEVEL_FENCE = ["```folder-hub-level", "```"];
+function stripLevelFence(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() === LEVEL_FENCE[0] && lines[i + 1]?.trim() === LEVEL_FENCE[1]) {
+      i++;
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  return out;
+}
 
 // src/words.ts
 var CJK = /[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]/g;
@@ -146,8 +119,676 @@ function idleDays(stats, todayKey2) {
   return Math.max(0, Math.round((fromKey(todayKey2).getTime() - fromKey(last2).getTime()) / 864e5));
 }
 
+// src/pixel-scene.ts
+var STEPS = 5;
+var K = 2;
+var EMPTY = 0.045;
+var hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+var FIRE = ["#6e1a08", "#b83c0e", "#ec7a1c", "#ffc04a", "#fff3c4"].map(hex);
+var GLOW = ["#3a1006", "#5e1c08", "#82300d", "#a8461a", "#c86428"].map(hex);
+function parseColor(css) {
+  const m = css.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+  if (m) return [+m[1], +m[2], +m[3]];
+  if (/^#[0-9a-f]{6}$/i.test(css)) return hex(css);
+  return [190, 190, 200];
+}
+function toHsl([r, g, b]) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function fromHsl(h, s, l) {
+  h = (h % 360 + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(h / 60 % 2 - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [r, g, b].map((v) => Math.round((v + m) * 255));
+}
+var towards = (h, to, deg) => {
+  const d = (to - h + 540) % 360 - 180;
+  return h + Math.sign(d) * Math.min(Math.abs(d), deg);
+};
+function ramp(base) {
+  const [h, s0] = toHsl(base);
+  const s = Math.max(0.35, s0);
+  const L2 = [0.12, 0.25, 0.42, 0.63, 0.86];
+  const shift = [26, 14, 0, -12, -22];
+  const sat = [0.42, 0.68, 0.95, 0.95, 0.72];
+  return L2.map((l, k) => fromHsl(shift[k] >= 0 ? towards(h, 240, shift[k]) : towards(h, 55, -shift[k]), Math.min(1, s * sat[k]), l));
+}
+function coarsen(f) {
+  const w = Math.floor(f.w / K);
+  const h = Math.floor(f.h / K);
+  const v = new Float32Array(w * h);
+  const layer = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      let max = 0;
+      let sum = 0;
+      let fire2 = 0;
+      let glow = 0;
+      for (let j = 0; j < K; j++)
+        for (let i = 0; i < K; i++) {
+          const k = (y * K + j) * f.w + x * K + i;
+          const s = f.v[k];
+          max = Math.max(max, s);
+          sum += s;
+          if (f.layer?.[k] === 1) fire2++;
+          else if (f.layer?.[k] === 2) glow++;
+        }
+      v[y * w + x] = max * 0.7 + sum / (K * K) * 0.3;
+      layer[y * w + x] = fire2 ? 1 : glow * 2 >= K * K ? 2 : 0;
+    }
+  return { w, h, v, layer };
+}
+function stepOf(v) {
+  if (v <= EMPTY) return 0;
+  return Math.max(1, Math.min(STEPS, Math.round(v * STEPS + 0.15)));
+}
+var PixelScene = class {
+  /** Made inside `parent`, right after `after` when given. */
+  constructor(parent, after) {
+    this.img = null;
+    this.colorKey = "";
+    this.palette = [];
+    this.outline = [0, 0, 0];
+    this.labelKey = "";
+    this.el = parent.createDiv({ cls: "fh-pixel-scene", attr: { "aria-hidden": "true" } });
+    after?.after(this.el);
+    this.canvas = this.el.createEl("canvas", { cls: "fh-pixel-canvas" });
+    this.labelsEl = this.el.createDiv({ cls: "fh-pixel-labels" });
+  }
+  /** Draws `f` in tones of `color` (CSS). */
+  draw(f, color) {
+    const g = coarsen(f);
+    const c = this.canvas;
+    if (c.width !== g.w || c.height !== g.h) {
+      c.width = g.w;
+      c.height = g.h;
+      this.img = null;
+    }
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    if (!this.img) this.img = ctx.createImageData(g.w, g.h);
+    if (color !== this.colorKey) {
+      this.colorKey = color;
+      this.palette = ramp(parseColor(color));
+      const [h] = toHsl(parseColor(color));
+      this.outline = fromHsl(towards(h, 240, 30), 0.45, 0.07);
+    }
+    const d = this.img.data;
+    const steps = new Uint8Array(g.w * g.h);
+    for (let k = 0; k < steps.length; k++) steps[k] = stepOf(g.v[k]);
+    const lit2 = (x, y) => x >= 0 && y >= 0 && x < g.w && y < g.h && steps[y * g.w + x] >= 2;
+    for (let y = 0; y < g.h; y++)
+      for (let x = 0; x < g.w; x++) {
+        const k = y * g.w + x;
+        const o = k * 4;
+        const s = steps[k];
+        let col = null;
+        const layer = g.layer[k];
+        const brighter = (x2, y2) => x2 >= 0 && y2 >= 0 && x2 < g.w && y2 < g.h && !g.layer[y2 * g.w + x2] && steps[y2 * g.w + x2] - s >= 2;
+        if (s && !layer && s <= 2 && (brighter(x - 1, y) || brighter(x + 1, y) || brighter(x, y - 1) || brighter(x, y + 1))) {
+          col = this.outline;
+        } else if (s) {
+          col = (layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette)[s - 1];
+        } else if (lit2(x - 1, y) || lit2(x + 1, y) || lit2(x, y - 1) || lit2(x, y + 1)) {
+          col = this.outline;
+        }
+        d[o] = col ? col[0] : 0;
+        d[o + 1] = col ? col[1] : 0;
+        d[o + 2] = col ? col[2] : 0;
+        d[o + 3] = col ? 255 : 0;
+      }
+    ctx.putImageData(this.img, 0, 0);
+    this.labels(f);
+  }
+  labels(f) {
+    const key2 = f.labels.map((l) => `${l.col},${l.row},${l.text}`).join("|");
+    if (key2 === this.labelKey) return;
+    this.labelKey = key2;
+    this.labelsEl.empty();
+    for (const l of f.labels) {
+      const s = this.labelsEl.createSpan({ cls: "fh-pixel-label", text: l.text.trim() });
+      s.style.left = `${(l.col + l.text.length / 2) / f.cols * 100}%`;
+      s.style.top = `${(l.row + 0.5) / f.rows * 100}%`;
+    }
+  }
+};
+
+// src/liquid.ts
+var PX = 2;
+var FPS = 15;
+function beakerGeometry(boxPx) {
+  const H3 = Math.max(14, Math.floor(boxPx / PX));
+  return { H: H3, base: 3, inner: H3 - 5 };
+}
+var Canvas = class {
+  constructor(w, h) {
+    this.w = w;
+    this.h = h;
+    this.d = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
+  }
+  set(x, y, c, a = 1) {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const o = (y * this.w + x) * 4;
+    this.d[o] = c[0];
+    this.d[o + 1] = c[1];
+    this.d[o + 2] = c[2];
+    this.d[o + 3] = Math.round(a * 255);
+  }
+  alpha(x, y) {
+    return this.d[(y * this.w + x) * 4 + 3];
+  }
+};
+function wave(x, t, amp) {
+  return Math.round(amp * Math.sin(x * 0.9 + t * 3.1) + amp * 0.6 * Math.sin(x * 0.45 - t * 2.3 + 1.7));
+}
+function beaker(W2, H3, fill, t, amp, bubbles, g, done = false) {
+  const c = new Canvas(W2, H3);
+  const { pal, glass } = g;
+  const x0 = 2;
+  const x1 = W2 - 3;
+  const top = 2;
+  const yB = H3 - 4;
+  const IH = yB - top + 1;
+  const L2 = Math.round(Math.max(0, Math.min(1, fill)) * IH);
+  const surf = [];
+  for (let x = x0; x <= x1; x++) {
+    let y = yB - L2 + 1 + (L2 > 1 ? wave(x, t, amp) : 0);
+    if (L2 > 2 && (x === x0 || x === x1)) y -= 1;
+    surf[x] = L2 ? Math.max(top, Math.min(yB, y)) : yB + 1;
+  }
+  for (let x = x0; x <= x1; x++) {
+    for (let y = surf[x]; y <= yB; y++) {
+      let tone = 2;
+      if (y >= yB - 1 || x >= x1 - 1) tone = 1;
+      if (x === x0 + 1) tone = 3;
+      if (y === surf[x]) tone = done || wave(x, t, amp) < 0 ? 4 : 3;
+      c.set(x, y, pal[tone]);
+    }
+  }
+  for (const b of bubbles) {
+    const x = Math.round(b.x);
+    const y = Math.round(b.y);
+    if (x >= x0 && x <= x1 && y > surf[x] && y <= yB) c.set(x, y, pal[4]);
+  }
+  for (let y = top + 1; y < Math.min(surf[x0 + 1] ?? yB, yB) - 1; y++) c.set(x0 + 1, y, glass, 0.16);
+  for (let y = yB; y >= top + 1; y--) {
+    const k = yB - y;
+    if (k % 3 !== 2) continue;
+    const len2 = k % 15 === 14 ? 3 : 2;
+    for (let i = 0; i < len2; i++) {
+      const x = x1 - i;
+      if (c.alpha(x, y)) c.set(x, y, pal[3]);
+      else c.set(x, y, glass, 0.45);
+    }
+  }
+  for (let y = top; y <= yB; y++) {
+    c.set(1, y, glass, 0.7);
+    c.set(W2 - 2, y, glass, 0.7);
+  }
+  for (let x = 0; x < W2; x++) c.set(x, 1, glass, 0.9);
+  c.set(0, 0, glass, 0.85);
+  for (let x = 1; x <= W2 - 2; x++) c.set(x, H3 - 3, glass, 0.8);
+  for (let x = 0; x < W2; x++) c.set(x, H3 - 2, glass, 0.7);
+  for (let x = 1; x <= W2 - 2; x++) c.set(x, H3 - 1, glass, 0.3);
+  return c.d;
+}
+function tube(W2, H3, fill, t, amp, bubbles, g) {
+  const c = new Canvas(W2, H3);
+  const { pal, glass } = g;
+  const y0 = 1;
+  const y1 = H3 - 2;
+  const x0 = 1;
+  const x1 = W2 - 3;
+  const xL = fill > 0 ? x0 + Math.round(Math.max(0, Math.min(1, fill)) * (x1 - x0)) : x0 - 1;
+  const tall = H3 >= 7;
+  for (let x = x0; x <= xL; x++) {
+    let ys = y0 + (tall && wave(x, t, amp) > 0 ? 1 : 0);
+    if (x === xL && xL > x0) ys = Math.min(y1, ys + 1);
+    const glint = ((x - t * 10) % 22 + 22) % 22 < 2;
+    for (let y = ys; y <= y1; y++) {
+      let tone = 2;
+      if (y === y1) tone = 1;
+      if (y === ys) tone = glint ? 4 : 3;
+      c.set(x, y, pal[tone]);
+    }
+  }
+  for (const b of bubbles) {
+    const x = Math.round(b.x);
+    const y = Math.round(b.y);
+    if (x >= x0 && x < xL && y > y0 && y < y1) c.set(x, y, pal[4]);
+  }
+  for (let x = Math.max(x0 + 1, xL + 2); x < x1; x++) c.set(x, y0, glass, 0.16);
+  for (let x = 1; x <= W2 - 2; x++) {
+    c.set(x, 0, glass, 0.75);
+    c.set(x, H3 - 1, glass, 0.75);
+  }
+  for (let y = 1; y <= H3 - 2; y++) c.set(0, y, glass, 0.75);
+  for (let y = 0; y < H3; y++) c.set(W2 - 1, y, glass, 0.95);
+  return c.d;
+}
+var items = /* @__PURE__ */ new Set();
+var raf = 0;
+var last = 0;
+function loop(now) {
+  raf = 0;
+  const t = now / 1e3;
+  const dt = Math.min(0.2, t - last);
+  if (dt >= 1 / FPS || !last) {
+    last = t;
+    if (!document.hidden) {
+      for (const it of items) {
+        if (!it.alive()) items.delete(it);
+        else it.tick(t, dt);
+      }
+    }
+  }
+  if (items.size) raf = requestAnimationFrame(loop);
+}
+function run(it) {
+  items.add(it);
+  if (!raf) raf = requestAnimationFrame(loop);
+}
+function colorsOf(el) {
+  const cs = getComputedStyle(el);
+  return { pal: ramp(parseColor(cs.color)), glass: parseColor(cs.borderTopColor) };
+}
+var Vessel = class {
+  constructor(parent, kind, animated) {
+    this.kind = kind;
+    this.animated = animated;
+    this.level = 0;
+    this.target = 0;
+    this.amp = 0.6;
+    this.done = false;
+    this.bubbles = [];
+    this.g = null;
+    this.colorKey = "";
+    this.nextBubble = 0;
+    this.stillKey = "";
+    this.canvas = parent.createEl("canvas", { cls: `fh-liquid fh-liquid-${kind}` });
+    this.ctx = this.canvas.getContext("2d");
+  }
+  alive() {
+    return this.canvas.isConnected;
+  }
+  /** Size in art pixels from the box the canvas sits in. */
+  size() {
+    const box = this.canvas.parentElement;
+    if (this.kind === "beaker") {
+      const w = Math.max(9, Math.min(16, Math.floor(box.clientWidth / PX) - 2));
+      return [w, beakerGeometry(box.clientHeight).H];
+    }
+    return [Math.max(12, Math.floor(box.clientWidth / PX)), Math.max(5, Math.floor(box.clientHeight / PX))];
+  }
+  /** Colour changed (setting, theme): read it again. */
+  recolor(css) {
+    this.canvas.style.setProperty("--fh-liquid", css || null);
+    this.colorKey = "";
+  }
+  splash(k = 1.6) {
+    this.amp = Math.min(3, this.amp + k);
+  }
+  tick(t, dt) {
+    const [W2, H3] = this.size();
+    if (!W2 || !H3 || !this.ctx) return;
+    const c = this.canvas;
+    if (c.width !== W2 || c.height !== H3) {
+      c.width = W2;
+      c.height = H3;
+      c.style.width = `${W2 * PX}px`;
+      c.style.height = `${H3 * PX}px`;
+    }
+    const key2 = getComputedStyle(c).color + this.canvas.style.getPropertyValue("--fh-liquid");
+    if (!this.g || key2 !== this.colorKey) {
+      this.g = colorsOf(c);
+      this.colorKey = key2;
+    }
+    if (this.animated) {
+      this.level += (this.target - this.level) * Math.min(1, dt * 4);
+      if (Math.abs(this.target - this.level) < 2e-3) this.level = this.target;
+      this.amp = 0.6 + (this.amp - 0.6) * Math.exp(-dt * 1.8);
+      this.stepBubbles(t, dt, W2, H3);
+    } else {
+      this.level = this.target;
+    }
+    const still = `${W2}x${H3}|${this.colorKey}|${this.level}|${this.done}`;
+    if (!this.animated && still === this.stillKey) return;
+    this.stillKey = this.animated ? "" : still;
+    const amp = this.animated ? this.amp : 0;
+    const d = this.kind === "beaker" ? beaker(W2, H3, this.level, t, amp, this.bubbles, this.g, this.done) : tube(W2, H3, this.level, t, amp, this.bubbles, this.g);
+    this.ctx.putImageData(new ImageData(d, W2, H3), 0, 0);
+  }
+  stepBubbles(t, dt, W2, H3) {
+    const beakerKind = this.kind === "beaker";
+    for (const b of this.bubbles) {
+      if (beakerKind) b.y -= b.v * dt;
+      else b.x += b.v * dt;
+    }
+    this.bubbles = this.bubbles.filter((b) => beakerKind ? b.y > 1 : b.x < W2 - 3);
+    if (this.level <= 0.04 || t < this.nextBubble) return;
+    const rate = this.done ? 2.4 : 0.7;
+    this.nextBubble = t + (0.4 + Math.random()) / rate;
+    if (beakerKind) this.bubbles.push({ x: 3 + Math.random() * (W2 - 7), y: H3 - 4, v: 4 + Math.random() * 5 });
+    else this.bubbles.push({ x: 1, y: 2 + Math.floor(Math.random() * Math.max(1, H3 - 4)), v: 6 + Math.random() * 8 });
+  }
+  /** Draws once now (and keeps animating when allowed). */
+  start() {
+    this.stillKey = "";
+    this.tick(performance.now() / 1e3, 0);
+    run(this);
+  }
+};
+var BeakerChart = class {
+  constructor(cols, animated) {
+    this.vessels = cols.map((col) => {
+      const v = new Vessel(col, "beaker", animated);
+      col.addEventListener("pointerenter", () => v.splash());
+      return v;
+    });
+  }
+  /** Fills (0..1), goal reached per day, liquid colour per day ("" = accent). */
+  update(fills, done, colors) {
+    this.vessels.forEach((v, i) => {
+      if (fills[i] > v.target + 0.01) v.splash(1);
+      v.target = fills[i];
+      v.done = done[i];
+      v.recolor(colors[i] ?? "");
+      v.start();
+    });
+  }
+};
+var tubes = /* @__PURE__ */ new WeakMap();
+function liquidTube(bar, progress, animated, color = "") {
+  bar.addClass("is-liquid");
+  let v = tubes.get(bar);
+  if (!v || !v.alive()) {
+    v = new Vessel(bar, "tube", animated);
+    tubes.set(bar, v);
+    bar.addEventListener("pointerenter", () => v.splash());
+  }
+  v.animated = animated;
+  v.target = progress;
+  v.recolor(color);
+  v.start();
+}
+function dropTube(bar) {
+  if (!bar.hasClass("is-liquid")) return;
+  bar.removeClass("is-liquid");
+  tubes.get(bar)?.canvas.remove();
+  tubes.delete(bar);
+}
+function rainbow(base, n) {
+  const [r, g, b] = parseColor(base);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2 * Math.PI / n;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const k = 1 / 3;
+    const sq = Math.sqrt(k);
+    const m = [
+      [cos + (1 - cos) * k, k * (1 - cos) - sq * sin, k * (1 - cos) + sq * sin],
+      [k * (1 - cos) + sq * sin, cos + k * (1 - cos), k * (1 - cos) - sq * sin],
+      [k * (1 - cos) - sq * sin, k * (1 - cos) + sq * sin, cos + k * (1 - cos)]
+    ];
+    const c = m.map((row) => Math.round(Math.max(0, Math.min(255, row[0] * r + row[1] * g + row[2] * b))));
+    out.push(`rgb(${c[0]}, ${c[1]}, ${c[2]})`);
+  }
+  return out;
+}
+
+// src/branch-levels.ts
+var BAR_FX = {
+  energy: "\u042D\u043D\u0435\u0440\u0433\u0438\u044F",
+  ripple: "\u0420\u044F\u0431\u044C",
+  shine: "\u0411\u043B\u0438\u043A",
+  liquid: "\u041F\u0438\u043A\u0441\u0435\u043B\u044C\u043D\u0430\u044F \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C (\u043F\u0440\u043E\u0431\u0438\u0440\u043A\u0438)",
+  none: "\u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438"
+};
+function applyBarFx(el, fx) {
+  for (const k of Object.keys(BAR_FX)) el.toggleClass(`fh-bar-${k}`, fx === k);
+}
+var NOTES = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
+var WORDS = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var LevelCard = class extends import_obsidian.MarkdownRenderChild {
+  constructor(el, levels, sourcePath) {
+    super(el);
+    this.levels = levels;
+    this.sourcePath = sourcePath;
+    this.shownLevel = -1;
+  }
+  onload() {
+    this.levels.cards.add(this);
+    this.update();
+  }
+  onunload() {
+    this.levels.cards.delete(this);
+  }
+  update() {
+    const file = this.levels.plugin.app.vault.getAbstractFileByPath(this.sourcePath);
+    const folder = file instanceof import_obsidian.TFile ? file.parent : null;
+    const el = this.containerEl;
+    const set = this.levels.plugin.settings;
+    el.toggleClass("fh-no-anim", !set.animations);
+    applyBarFx(el, set.levelBarFx);
+    if (!folder || folder.isRoot()) {
+      el.empty();
+      return;
+    }
+    const st = this.levels.stats(folder);
+    const levelChanged = this.shownLevel !== -1 && st.info.level !== this.shownLevel;
+    const first = this.shownLevel === -1;
+    this.shownLevel = st.info.level;
+    if (first || !el.querySelector(".fh-level-card")) {
+      el.empty();
+      const card = el.createDiv({ cls: "fh-level-card" });
+      card.createDiv({ cls: "fh-level-badge" });
+      const body = card.createDiv({ cls: "fh-level-body" });
+      body.createDiv({ cls: "fh-level-title" });
+      body.createDiv({ cls: "fh-level-bar" }).createDiv({ cls: "fh-level-fill" });
+      body.createDiv({ cls: "fh-level-meta" });
+      el.createDiv({ cls: "fh-level-subs" });
+    }
+    const badge = el.querySelector(".fh-level-badge");
+    badge.setText(String(st.info.level));
+    if (levelChanged) {
+      badge.removeClass("fh-level-up");
+      void badge.offsetWidth;
+      badge.addClass("fh-level-up");
+    }
+    el.querySelector(".fh-level-title").setText(`\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${st.info.level} \xB7 ${folder.name}`);
+    const fill = el.querySelector(".fh-level-fill");
+    const pct = `${Math.round(st.info.progress * 100)}%`;
+    if (first) {
+      fill.style.width = "0%";
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => fill.style.width = pct));
+    } else {
+      fill.style.width = pct;
+    }
+    const liquid = set.levelBarFx === "liquid";
+    const animated = set.animations && !this.levels.plugin.motionReduced();
+    if (liquid) liquidTube(fill.parentElement, st.info.progress, animated, set.liquidColor);
+    else dropTube(fill.parentElement);
+    const toNext = st.info.next - st.info.xp;
+    el.querySelector(".fh-level-meta").setText(
+      st.complete ? `${st.info.xp.toLocaleString()} / ${st.info.next.toLocaleString()} XP \xB7 \u0434\u043E ${st.info.level + 1}-\u0433\u043E: ${toNext.toLocaleString()} \xB7 ${st.notes} ${pluralRu(st.notes, NOTES)} \xB7 ${st.words.toLocaleString()} ${pluralRu(st.words, WORDS)}` : "\u041F\u043E\u0434\u0441\u0447\u0451\u0442 \u0441\u043B\u043E\u0432\u2026"
+    );
+    const subsEl = el.querySelector(".fh-level-subs");
+    subsEl.empty();
+    const subs = this.levels.subBranches(folder);
+    subs.forEach((sub, i) => {
+      const row = subsEl.createDiv({ cls: "fh-level-sub" });
+      row.style.setProperty("--i", String(i));
+      row.createSpan({ cls: "fh-level-sub-badge", text: String(sub.info.level) });
+      row.createSpan({ cls: "fh-level-sub-name", text: sub.folder.name });
+      const bar = row.createDiv({ cls: "fh-level-bar is-small" }).createDiv({ cls: "fh-level-fill" });
+      bar.style.width = `${Math.round(sub.info.progress * 100)}%`;
+      if (liquid) liquidTube(bar.parentElement, sub.info.progress, animated, set.liquidColor);
+    });
+  }
+};
+var BranchLevels = class {
+  constructor(plugin) {
+    this.plugin = plugin;
+    this.cards = /* @__PURE__ */ new Set();
+    this.lastLevels = /* @__PURE__ */ new Map();
+    this.updateTimer = null;
+  }
+  start() {
+    this.plugin.registerMarkdownCodeBlockProcessor(
+      "folder-hub-level",
+      (_src, el, ctx) => {
+        if (!this.plugin.settings.branchLevels) return;
+        ctx.addChild(new LevelCard(el, this, ctx.sourcePath));
+      }
+    );
+  }
+  stats(folder) {
+    let words3 = 0;
+    let notes = 0;
+    let complete = this.plugin.tracker.ready;
+    const walk = (dir) => {
+      for (const child of dir.children) {
+        if (child instanceof import_obsidian.TFolder) {
+          if (!this.plugin.isExcluded(child)) walk(child);
+        } else if (child instanceof import_obsidian.TFile && child.extension === "md" && !this.plugin.isIndexNote(child)) {
+          notes++;
+          const w = this.plugin.tracker.wordsOf(child.path);
+          if (w === void 0) complete = false;
+          else words3 += w;
+        }
+      }
+    };
+    walk(folder);
+    return { folder, words: words3, notes, info: levelFromXp(branchXp(words3, notes)), complete };
+  }
+  /** Nearest descendant folders that have their own index note. */
+  subBranches(folder) {
+    const out = [];
+    const walk = (dir) => {
+      for (const child of dir.children) {
+        if (!(child instanceof import_obsidian.TFolder) || this.plugin.isExcluded(child)) continue;
+        if (this.plugin.findIndex(child)) out.push(this.stats(child));
+        else walk(child);
+      }
+    };
+    walk(folder);
+    return out.sort((a, b) => b.info.xp - a.info.xp);
+  }
+  /** Top-level branches (for the calendar panel). */
+  topBranches() {
+    return this.subBranches(this.plugin.app.vault.getRoot());
+  }
+  /** Called once the tracker has counted every note. */
+  onReady() {
+    for (const folder of this.indexFolders()) this.lastLevels.set(folder.path, this.stats(folder).info.level);
+    this.refreshViews();
+  }
+  /** Called after a note's word count changed. */
+  onWordsUpdated(file) {
+    if (!this.plugin.tracker.ready || !this.plugin.settings.branchLevels) return;
+    for (let dir = file.parent; dir && !dir.isRoot(); dir = dir.parent) {
+      const index = this.plugin.findIndex(dir);
+      if (!index) continue;
+      const level = this.stats(dir).info.level;
+      const prev = this.lastLevels.get(dir.path);
+      this.lastLevels.set(dir.path, level);
+      if (prev !== void 0 && level > prev) {
+        new import_obsidian.Notice(`\u2B06 \u0412\u0435\u0442\u043A\u0430 \xAB${dir.name}\xBB \u0434\u043E\u0441\u0442\u0438\u0433\u043B\u0430 ${level}-\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F!`, 6e3);
+        this.plugin.graphFx.burst(index.path);
+      }
+    }
+    this.scheduleRefresh();
+  }
+  scheduleRefresh() {
+    if (this.updateTimer !== null) window.clearTimeout(this.updateTimer);
+    this.updateTimer = window.setTimeout(() => {
+      this.updateTimer = null;
+      this.refreshViews();
+    }, 1200);
+  }
+  refreshViews() {
+    this.cards.forEach((c) => c.update());
+    this.plugin.calendarViews().forEach((v) => v.renderBranches());
+    this.plugin.profile.scheduleRefresh();
+  }
+  indexFolders() {
+    return this.plugin.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian.TFolder && !f.isRoot() && !!this.plugin.findIndex(f));
+  }
+};
+
+// src/daily.ts
+var import_obsidian2 = require("obsidian");
+function dailyConfig(app, s) {
+  let core = {};
+  try {
+    core = app.internalPlugins?.getPluginById?.("daily-notes")?.instance?.options ?? {};
+  } catch {
+  }
+  return {
+    folder: (s.dailyFolder.trim() || core.folder || "").replace(/^\/+|\/+$/g, ""),
+    format: s.dailyFormat.trim() || core.format || "YYYY-MM-DD",
+    template: s.dailyTemplate.trim() || core.template || ""
+  };
+}
+function dailyPath(app, s, key2) {
+  const cfg = dailyConfig(app, s);
+  const name = (0, import_obsidian2.moment)(key2, "YYYY-MM-DD").format(cfg.format);
+  return (0, import_obsidian2.normalizePath)(cfg.folder ? `${cfg.folder}/${name}.md` : `${name}.md`);
+}
+function findDaily(app, s, key2) {
+  const f = app.vault.getAbstractFileByPath(dailyPath(app, s, key2));
+  return f instanceof import_obsidian2.TFile ? f : null;
+}
+async function ensureFolder(app, path) {
+  const parts = path.split("/").slice(0, -1);
+  let cur = "";
+  for (const part of parts) {
+    cur = cur ? `${cur}/${part}` : part;
+    if (!(app.vault.getAbstractFileByPath(cur) instanceof import_obsidian2.TFolder)) {
+      await app.vault.createFolder(cur).catch(() => void 0);
+    }
+  }
+}
+async function readTemplate(app, template) {
+  if (!template) return "";
+  const file = app.vault.getAbstractFileByPath((0, import_obsidian2.normalizePath)(template)) ?? app.vault.getAbstractFileByPath((0, import_obsidian2.normalizePath)(template + ".md")) ?? app.metadataCache.getFirstLinkpathDest(template, "");
+  return file instanceof import_obsidian2.TFile ? app.vault.read(file) : "";
+}
+async function openDaily(app, s, key2) {
+  const file = await ensureDaily(app, s, key2);
+  await app.workspace.getLeaf(false).openFile(file);
+  return file;
+}
+async function ensureDaily(app, s, key2) {
+  let file = findDaily(app, s, key2);
+  if (!file) {
+    const cfg = dailyConfig(app, s);
+    const path = dailyPath(app, s, key2);
+    const date = (0, import_obsidian2.moment)(key2, "YYYY-MM-DD");
+    const title = path.split("/").pop().replace(/\.md$/, "");
+    const content = (await readTemplate(app, cfg.template)).replace(/\{\{date:([^}]+)\}\}/g, (_, f) => date.format(f.trim())).replace(/\{\{time:([^}]+)\}\}/g, (_, f) => (0, import_obsidian2.moment)().format(f.trim())).replace(/\{\{date\}\}/g, date.format(cfg.format)).replace(/\{\{time\}\}/g, (0, import_obsidian2.moment)().format("HH:mm")).replace(/\{\{title\}\}/g, title);
+    await ensureFolder(app, path);
+    file = await app.vault.create(path, content);
+  }
+  return file;
+}
+
 // src/tracker.ts
-var todayKey = () => (0, import_obsidian2.moment)().format("YYYY-MM-DD");
+var import_obsidian3 = require("obsidian");
+var todayKey = () => (0, import_obsidian3.moment)().format("YYYY-MM-DD");
 var WordTracker = class {
   constructor(plugin) {
     this.plugin = plugin;
@@ -162,7 +803,7 @@ var WordTracker = class {
     p.registerEvent(
       app.vault.on("create", async (f) => {
         await this.ensureBaseline(f);
-        if (f instanceof import_obsidian2.TFile) this.plugin.levels.onWordsUpdated(f);
+        if (f instanceof import_obsidian3.TFile) this.plugin.levels.onWordsUpdated(f);
       })
     );
     p.registerEvent(app.vault.on("modify", (f) => void this.onModify(f)));
@@ -180,7 +821,7 @@ var WordTracker = class {
       })
     );
     app.workspace.iterateAllLeaves((leaf) => {
-      if (leaf.view instanceof import_obsidian2.MarkdownView && leaf.view.file) void this.ensureBaseline(leaf.view.file);
+      if (leaf.view instanceof import_obsidian3.MarkdownView && leaf.view.file) void this.ensureBaseline(leaf.view.file);
     });
     window.setTimeout(() => void this.warmUp(), 1500);
   }
@@ -202,7 +843,7 @@ var WordTracker = class {
     return this.plugin.wordStats[todayKey()] ?? { added: 0, removed: 0 };
   }
   isMd(f) {
-    return f instanceof import_obsidian2.TFile && f.extension === "md";
+    return f instanceof import_obsidian3.TFile && f.extension === "md";
   }
   async ensureBaseline(f) {
     if (!this.isMd(f) || this.baselines.has(f.path)) return;
@@ -210,7 +851,7 @@ var WordTracker = class {
     if (!this.baselines.has(f.path)) this.baselines.set(f.path, n);
   }
   isOpenInEditor(f) {
-    return this.plugin.app.workspace.getLeavesOfType("markdown").some((l) => l.view instanceof import_obsidian2.MarkdownView && l.view.file?.path === f.path);
+    return this.plugin.app.workspace.getLeavesOfType("markdown").some((l) => l.view instanceof import_obsidian3.MarkdownView && l.view.file?.path === f.path);
   }
   async onModify(f) {
     var _a;
@@ -235,7 +876,7 @@ var WordTracker = class {
 };
 
 // src/ascii-view.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/raster.ts
 var ASPECT = 1 / 0.6;
@@ -481,7 +1122,7 @@ function noise(a, b, c) {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967295;
 }
-var Canvas = class {
+var Canvas2 = class {
   constructor(w = W, h = H) {
     this.w = w;
     this.h = h;
@@ -658,7 +1299,7 @@ function owl(st, t) {
   return owlFrame(st, t);
 }
 function plant(st, t) {
-  const c = new Canvas();
+  const c = new Canvas2();
   const p = progressOf(st);
   const stage = st.today === 0 ? 0 : Math.max(1, Math.min(5, Math.ceil(p * 5)));
   const cx = 14;
@@ -695,7 +1336,7 @@ function plant(st, t) {
   return c.toString();
 }
 function fire(st, t) {
-  const c = new Canvas();
+  const c = new Canvas2();
   const cx = 14;
   c.put(cx - 5, 7, "==\\\\=-=//==");
   c.put(cx - 5, 8, "==//=-=\\\\==");
@@ -732,7 +1373,7 @@ function fire(st, t) {
 }
 var FIREWORK_FRAMES = 16;
 function fireworkFrame(t, label) {
-  const c = new Canvas();
+  const c = new Canvas2();
   const bursts = [
     { x: 7, y: 3, at: 0 },
     { x: 21, y: 2, at: 4 },
@@ -757,12 +1398,12 @@ function fireworkFrame(t, label) {
   if (t >= 6) c.center(H - 1, t % 2 ? text.toUpperCase() : text.toLowerCase());
   return c.toString();
 }
-var WORDS = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var DAYS = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 function motivation(st, seed = 0) {
   const p = progressOf(st);
   const rem = Math.max(0, st.goal - st.today);
-  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS)}`;
+  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS2)}`;
   const pick = (list) => list[Math.abs(seed) % list.length];
   if (st.today === 0) {
     if (st.streak > 0) {
@@ -789,7 +1430,7 @@ function motivation(st, seed = 0) {
 function owlMotivation(st, seed = 0) {
   const p = progressOf(st);
   const rem = Math.max(0, st.goal - st.today);
-  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS)}`;
+  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS2)}`;
   const d = (n) => `${n} ${pluralRu(n, DAYS)}`;
   const pick = (list) => list[Math.abs(seed) % list.length];
   if (st.today === 0) {
@@ -872,7 +1513,7 @@ function ball(r, cx, cy, rx, ry, m, ang = 0, grow = 0) {
     return lit(nx, ny, nzz / n, m);
   });
 }
-function tube(r, a, b, ra, rb, m, grow = 0) {
+function tube2(r, a, b, ra, rb, m, grow = 0) {
   ra += grow;
   rb += grow;
   const R = Math.max(ra, rb);
@@ -895,7 +1536,7 @@ function tube(r, a, b, ra, rb, m, grow = 0) {
   });
 }
 function limb(r, pts, radii, m) {
-  for (let i = 1; i < pts.length; i++) tube(r, pts[i - 1], pts[i], radii[i - 1], radii[i], m);
+  for (let i = 1; i < pts.length; i++) tube2(r, pts[i - 1], pts[i], radii[i - 1], radii[i], m);
 }
 function panel(r, pts, n, m, ripple) {
   const xs = pts.map((p) => p[0]);
@@ -928,7 +1569,7 @@ var Figure = class {
     return this;
   }
   tube(a, b, ra, rb, m) {
-    this.parts.push((g) => tube(this.r, a, b, ra, rb, m, g));
+    this.parts.push((g) => tube2(this.r, a, b, ra, rb, m, g));
     return this;
   }
   limb(pts, radii, m) {
@@ -1141,11 +1782,11 @@ var raven = (r, { st, t, mood, p }) => {
   stars(r, st, t, (x, y) => y < 16 && !(x > 36 && x < 58));
   moon(r, 48, 11, 7.5, p, 0.42);
   r.poly([[-1, HH + 1], [-1, 39], [16, 37.5], [34, 38.6], [52, 37.6], [65, 38.5], [65, HH + 1]], 0.12);
-  tube(r, [5.5, 44], [5.5, 22], 1.8, 0.9, { v: 0.5 });
+  tube2(r, [5.5, 44], [5.5, 22], 1.8, 0.9, { v: 0.5 });
   limb(r, [[5.5, 26], [1, 20], [-1, 18]], [0.7, 0.45, 0.3], { v: 0.5 });
   limb(r, [[5.5, 24], [10, 17], [13, 15.5]], [0.7, 0.45, 0.3], { v: 0.5 });
-  tube(r, [10, 17], [9.5, 13], 0.4, 0.2, { v: 0.5 });
-  tube(r, [6, 30], [12, 27.5], 0.5, 0.25, { v: 0.5 });
+  tube2(r, [10, 17], [9.5, 13], 0.4, 0.2, { v: 0.5 });
+  tube2(r, [6, 30], [12, 27.5], 0.5, 0.25, { v: 0.5 });
   for (const [x, y, s] of [[17, 36.5, 0.8], [55, 35.5, 1], [61.5, 37.5, 0.7]]) {
     panel(r, [[x + 0.5 * s, y - 6 * s], [x + 1.1 * s, y - 6.4 * s], [x + 1.1 * s, y + 0.6], [x + 0.5 * s, y + 1]], [1, 0, 0.4], { v: 0.5 });
     r.rect(x - 0.5 * s, y - 6 * s, x + 0.5 * s, y + 1, 0.42);
@@ -1179,11 +1820,11 @@ var raven = (r, { st, t, mood, p }) => {
   const flap = Math.sin(t * 0.9);
   const sh = [cx + 0.6, by - 2.4];
   if (mood === "happy") wing(r, [sh[0] + 1, sh[1] - 0.3], 1, 0.72, flap, dark);
-  tube(r, [cx + 2.6, by + 2], [cx + 6.6, by + 8.4], 1.5, 1.1, feather);
+  tube2(r, [cx + 2.6, by + 2], [cx + 6.6, by + 8.4], 1.5, 1.1, feather);
   crease([[cx + 3.8, by + 4], [cx + 7.2, by + 8.8]]);
   crease([[cx + 4.6, by + 3.4], [cx + 7.7, by + 8]]);
   for (const [lx, m] of [[cx + 0.8, dark], [cx - 1.2, feather]]) {
-    tube(r, [lx, by + 2.4], [lx - 0.1, by + 5.9], 0.34, 0.26, m);
+    tube2(r, [lx, by + 2.4], [lx - 0.1, by + 5.9], 0.34, 0.26, m);
     limb(r, [[lx - 1.5, by + 6.2], [lx - 0.1, by + 5.9], [lx + 1, by + 6.2]], [0.18, 0.24, 0.18], m);
   }
   ball(r, cx, by, 5, 3.5, feather, 0.62);
@@ -1201,7 +1842,7 @@ var raven = (r, { st, t, mood, p }) => {
   ball(r, hx, hy, 2.75, 2.5, feather);
   crease([[hx + 1.6, hy + 2], [hx + 2.6, hy + 0.4]]);
   const B = (x, y) => rp(x, y, tilt, hx, hy);
-  tube(r, B(hx - 1.7, hy + 0.3), B(hx - 6.4, hy + 1.4), 1, 0.14, { v: 0.8, amb: 0.35, spec: 0.7 });
+  tube2(r, B(hx - 1.7, hy + 0.3), B(hx - 6.4, hy + 1.4), 1, 0.14, { v: 0.8, amb: 0.35, spec: 0.7 });
   r.line([B(hx - 6, hy + 1.3), B(hx - 2.1, hy + 0.9)], 0.09, 0.1);
   const [ex, ey] = B(hx - 0.6, hy - 0.6);
   eye(r, ex, ey, 0.7, mood, blinkAt(t, mood, 3), mood === "watch" ? -1 : 0);
@@ -1296,8 +1937,8 @@ function batWing(r, root, side, k, lift, bone, skin) {
   const outline = [root, elbow, wrist, tips[0], sag(tips[0], tips[1]), tips[1], sag(tips[1], tips[2]), tips[2], sag(tips[2], base), base];
   panel(r, outline, [side * 0.5, -0.2, 1], skin);
   limb(r, [root, elbow, wrist], [1.1 * k, 0.8 * k, 0.55 * k], bone);
-  for (const tip of tips) tube(r, wrist, tip, 0.45 * k, 0.12 * k, bone);
-  tube(r, wrist, P(14.5, -13.4), 0.42 * k, 0.1 * k, bone);
+  for (const tip of tips) tube2(r, wrist, tip, 0.45 * k, 0.12 * k, bone);
+  tube2(r, wrist, P(14.5, -13.4), 0.42 * k, 0.1 * k, bone);
 }
 var demon = (r, { st, t, mood, p }) => {
   void st;
@@ -1311,7 +1952,7 @@ var demon = (r, { st, t, mood, p }) => {
   for (let i = 0; i < 9; i++) {
     const x = 8 + i * 6 + noise(i, 3, 3) * 2;
     const h = 2 + noise(i, 4, 7) * 4;
-    tube(r, [x, -1], [x, h], 1.3, 0.15, { v: 0.4 });
+    tube2(r, [x, -1], [x, h], 1.3, 0.15, { v: 0.4 });
   }
   for (let i = 0; i < 4; i++) {
     const on = i < Math.round(p * 4);
@@ -1338,7 +1979,7 @@ var demon = (r, { st, t, mood, p }) => {
     const x = ccx + Math.cos(a) * RX;
     const y = ccy + Math.sin(a) * RY;
     if (y > ccy !== front) return;
-    tube(r, [x, y], [x, y - 2.2], 0.55, 0.5, { v: 0.85 });
+    tube2(r, [x, y], [x, y - 2.2], 0.55, 0.5, { v: 0.85 });
     const fl = noise(k, t, 5);
     if (mood !== "sleep" || fl > 0.5) ball(r, x + (fl - 0.5) * 0.3, y - 3.1 - fl * 0.3, 0.5, 0.95 + fl * 0.4, { v: 1, amb: 0.9 });
   };
@@ -1422,7 +2063,7 @@ var demon = (r, { st, t, mood, p }) => {
       r.ellipse(hx + 1.1 + look * 0.3, hy + 0.5, 0.42, 0.26, 0.9);
     }
     crease([[hx - 1.7, hy + 2.8], [hx + 0.9, hy + 2.8]], happy ? 0.26 : 0.11);
-    if (happy) for (const fx of [hx - 1.1, hx + 0.4]) tube(r, [fx, hy + 2.6], [fx, hy + 3.4], 0.18, 0.05, { v: 1 });
+    if (happy) for (const fx of [hx - 1.1, hx + 0.4]) tube2(r, [fx, hy + 2.6], [fx, hy + 3.4], 0.18, 0.05, { v: 1 });
   }).draw();
   r.resetTransform();
   r.scaleAround(OWL_COLS / STAGE, 0, 0);
@@ -1432,7 +2073,7 @@ var demon = (r, { st, t, mood, p }) => {
       const x = ccx - RX + 3 + k * ((2 * RX - 6) / 6);
       if (Math.abs(x - cx) < 6) continue;
       const h = 3 + noise(k, t, 11) * 4;
-      tube(r, [x, ccy], [x + (noise(k, t, 3) - 0.5) * 1.5, ccy - h], 1.1, 0.1, { v: 1, amb: 0.7 });
+      tube2(r, [x, ccy], [x + (noise(k, t, 3) - 0.5) * 1.5, ccy - h], 1.1, 0.1, { v: 1, amb: 0.7 });
     }
   }
   if (kneel) zzz(r, hx + 4, hy - 5, t);
@@ -1501,7 +2142,7 @@ var scavengers = (r, { st, t, mood, p }) => {
   for (let i = 0; i < 16; i++) {
     const x = 20 + i * 1.6;
     const h = 4 + noise(i, 1, 1) * 0.8;
-    tube(r, [x, 30.6], [x, 30.6 - h], 0.62, 0.5, { v: 0.4, amb: 0.5 });
+    tube2(r, [x, 30.6], [x, 30.6 - h], 0.62, 0.5, { v: 0.4, amb: 0.5 });
   }
   panel(r, [[46.5, 22], [47.6, 21.4], [47.6, 30.2], [46.5, 30.6]], [1, 0, 0.3], { v: 0.4 });
   r.rect(43.5, 22, 46.5, 30.6, 0.3);
@@ -1646,12 +2287,12 @@ var mage = (r, { st, t, mood, p }) => {
     r.text(k % 3 === 0 ? "*" : k % 3 === 1 ? "+" : "x", ccx + Math.cos(a) * (RX - 2.5), ccy + Math.sin(a) * (RY - 0.6), 0.55, on ? happy ? 0.9 + pulse * 0.1 : 0.95 : 0.3);
   }
   const cdx = 47;
-  tube(r, [cdx, F], [cdx, 24.5], 0.45, 0.35, { v: 0.6, amb: 0.5, spec: 0.4 });
+  tube2(r, [cdx, F], [cdx, 24.5], 0.45, 0.35, { v: 0.6, amb: 0.5, spec: 0.4 });
   ball(r, cdx, F - 0.3, 2, 0.6, { v: 0.5 });
   r.line([[cdx - 3, 23.2], [cdx - 2.6, 24.6], [cdx, 25], [cdx + 2.6, 24.6], [cdx + 3, 23.2]], 0.28, 0.6);
   [cdx - 3, cdx, cdx + 3].forEach((x, k) => {
     const top = k === 1 ? 20.2 : 21.2;
-    tube(r, [x, 23.3 - (k === 1 ? 1.2 : 0)], [x, top], 0.42, 0.4, { v: 0.85, amb: 0.6 });
+    tube2(r, [x, 23.3 - (k === 1 ? 1.2 : 0)], [x, top], 0.42, 0.4, { v: 0.85, amb: 0.6 });
     if (sleep) {
       const ph = (t + k * 3) % 8;
       r.disk(x + Math.sin(ph) * 0.4, top - 1 - ph * 0.6, 0.25, 0.4);
@@ -1662,7 +2303,7 @@ var mage = (r, { st, t, mood, p }) => {
   });
   skull(r, 54, F - 2.4, 1.8, -1, 0.66);
   const lx = 36;
-  tube(r, [lx, F], [lx, 27], 0.75, 0.6, { v: 0.55, amb: 0.5 });
+  tube2(r, [lx, F], [lx, 27], 0.75, 0.6, { v: 0.55, amb: 0.5 });
   ball(r, lx, F - 0.3, 2.4, 0.7, { v: 0.45 });
   const top0 = [lx - 5.4, 26.2];
   const top1 = [lx + 5.4, 23.6];
@@ -1737,7 +2378,7 @@ var mage = (r, { st, t, mood, p }) => {
   return sign;
 };
 var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
-var WORDS2 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var LINES = {
   wolf: {
@@ -1816,158 +2457,12 @@ function companionMotivation(who, st, seed = 0) {
   if (who === "owl" || !set) return owlMotivation(st, seed);
   const p = progressOf(st);
   const rem = Math.max(0, st.goal - st.today);
-  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS2)}`;
+  const w = (n) => `${n.toLocaleString("ru-RU")} ${pluralRu(n, WORDS3)}`;
   const d = (n) => `${n} ${pluralRu(n, DAYS2)}`;
   const list = st.today === 0 ? st.streak > 0 ? set.streakAtRisk : st.idleDays >= 3 && Number.isFinite(st.idleDays) ? set.idle : set.empty : st.goal <= 0 ? set.nogoal : p >= 1 ? st.today >= st.goal * 2 ? set.double : set.done : p >= 0.5 ? set.half : set.start;
   const line2 = list[Math.abs(seed) % list.length];
   return line2.replace("{w}", w(st.today)).replace("{rem}", w(rem)).replace("{s}", d(st.streak)).replace("{i}", Number.isFinite(st.idleDays) ? d(st.idleDays) : "\u043C\u043D\u043E\u0433\u043E \u0434\u043D\u0435\u0439");
 }
-
-// src/pixel-scene.ts
-var STEPS = 5;
-var K = 2;
-var EMPTY = 0.045;
-var hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-var FIRE = ["#6e1a08", "#b83c0e", "#ec7a1c", "#ffc04a", "#fff3c4"].map(hex);
-var GLOW = ["#3a1006", "#5e1c08", "#82300d", "#a8461a", "#c86428"].map(hex);
-function parseColor(css) {
-  const m = css.match(/rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/);
-  if (m) return [+m[1], +m[2], +m[3]];
-  if (/^#[0-9a-f]{6}$/i.test(css)) return hex(css);
-  return [190, 190, 200];
-}
-function toHsl([r, g, b]) {
-  r /= 255;
-  g /= 255;
-  b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s, l];
-}
-function fromHsl(h, s, l) {
-  h = (h % 360 + 360) % 360;
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(h / 60 % 2 - 1));
-  const m = l - c / 2;
-  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-  return [r, g, b].map((v) => Math.round((v + m) * 255));
-}
-var towards = (h, to, deg) => {
-  const d = (to - h + 540) % 360 - 180;
-  return h + Math.sign(d) * Math.min(Math.abs(d), deg);
-};
-function ramp(base) {
-  const [h, s0] = toHsl(base);
-  const s = Math.max(0.35, s0);
-  const L2 = [0.12, 0.25, 0.42, 0.63, 0.86];
-  const shift = [26, 14, 0, -12, -22];
-  const sat = [0.42, 0.68, 0.95, 0.95, 0.72];
-  return L2.map((l, k) => fromHsl(shift[k] >= 0 ? towards(h, 240, shift[k]) : towards(h, 55, -shift[k]), Math.min(1, s * sat[k]), l));
-}
-function coarsen(f) {
-  const w = Math.floor(f.w / K);
-  const h = Math.floor(f.h / K);
-  const v = new Float32Array(w * h);
-  const layer = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      let max = 0;
-      let sum = 0;
-      let fire2 = 0;
-      let glow = 0;
-      for (let j = 0; j < K; j++)
-        for (let i = 0; i < K; i++) {
-          const k = (y * K + j) * f.w + x * K + i;
-          const s = f.v[k];
-          max = Math.max(max, s);
-          sum += s;
-          if (f.layer?.[k] === 1) fire2++;
-          else if (f.layer?.[k] === 2) glow++;
-        }
-      v[y * w + x] = max * 0.7 + sum / (K * K) * 0.3;
-      layer[y * w + x] = fire2 ? 1 : glow * 2 >= K * K ? 2 : 0;
-    }
-  return { w, h, v, layer };
-}
-function stepOf(v) {
-  if (v <= EMPTY) return 0;
-  return Math.max(1, Math.min(STEPS, Math.round(v * STEPS + 0.15)));
-}
-var PixelScene = class {
-  /** Made inside `parent`, right after `after` when given. */
-  constructor(parent, after) {
-    this.img = null;
-    this.colorKey = "";
-    this.palette = [];
-    this.outline = [0, 0, 0];
-    this.labelKey = "";
-    this.el = parent.createDiv({ cls: "fh-pixel-scene", attr: { "aria-hidden": "true" } });
-    after?.after(this.el);
-    this.canvas = this.el.createEl("canvas", { cls: "fh-pixel-canvas" });
-    this.labelsEl = this.el.createDiv({ cls: "fh-pixel-labels" });
-  }
-  /** Draws `f` in tones of `color` (CSS). */
-  draw(f, color) {
-    const g = coarsen(f);
-    const c = this.canvas;
-    if (c.width !== g.w || c.height !== g.h) {
-      c.width = g.w;
-      c.height = g.h;
-      this.img = null;
-    }
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    if (!this.img) this.img = ctx.createImageData(g.w, g.h);
-    if (color !== this.colorKey) {
-      this.colorKey = color;
-      this.palette = ramp(parseColor(color));
-      const [h] = toHsl(parseColor(color));
-      this.outline = fromHsl(towards(h, 240, 30), 0.45, 0.07);
-    }
-    const d = this.img.data;
-    const steps = new Uint8Array(g.w * g.h);
-    for (let k = 0; k < steps.length; k++) steps[k] = stepOf(g.v[k]);
-    const lit2 = (x, y) => x >= 0 && y >= 0 && x < g.w && y < g.h && steps[y * g.w + x] >= 2;
-    for (let y = 0; y < g.h; y++)
-      for (let x = 0; x < g.w; x++) {
-        const k = y * g.w + x;
-        const o = k * 4;
-        const s = steps[k];
-        let col = null;
-        const layer = g.layer[k];
-        const brighter = (x2, y2) => x2 >= 0 && y2 >= 0 && x2 < g.w && y2 < g.h && !g.layer[y2 * g.w + x2] && steps[y2 * g.w + x2] - s >= 2;
-        if (s && !layer && s <= 2 && (brighter(x - 1, y) || brighter(x + 1, y) || brighter(x, y - 1) || brighter(x, y + 1))) {
-          col = this.outline;
-        } else if (s) {
-          col = (layer === 1 ? FIRE : layer === 2 ? GLOW : this.palette)[s - 1];
-        } else if (lit2(x - 1, y) || lit2(x + 1, y) || lit2(x, y - 1) || lit2(x, y + 1)) {
-          col = this.outline;
-        }
-        d[o] = col ? col[0] : 0;
-        d[o + 1] = col ? col[1] : 0;
-        d[o + 2] = col ? col[2] : 0;
-        d[o + 3] = col ? 255 : 0;
-      }
-    ctx.putImageData(this.img, 0, 0);
-    this.labels(f);
-  }
-  labels(f) {
-    const key2 = f.labels.map((l) => `${l.col},${l.row},${l.text}`).join("|");
-    if (key2 === this.labelKey) return;
-    this.labelKey = key2;
-    this.labelsEl.empty();
-    for (const l of f.labels) {
-      const s = this.labelsEl.createSpan({ cls: "fh-pixel-label", text: l.text.trim() });
-      s.style.left = `${(l.col + l.text.length / 2) / f.cols * 100}%`;
-      s.style.top = `${(l.row + 0.5) / f.rows * 100}%`;
-    }
-  }
-};
 
 // src/ascii-view.ts
 var ASCII_BLOCK = "obsorg-ascii";
@@ -2296,7 +2791,7 @@ var AsciiScenes = class {
     this.players.forEach((pl) => pl.step(true));
   }
 };
-var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
+var AsciiBlock = class extends import_obsidian4.MarkdownRenderChild {
   constructor(el, scenes, src) {
     super(el);
     this.scenes = scenes;
@@ -2324,286 +2819,8 @@ var AsciiBlock = class extends import_obsidian3.MarkdownRenderChild {
   }
 };
 
-// src/liquid.ts
-var PX = 2;
-var FPS = 15;
-function beakerGeometry(boxPx) {
-  const H3 = Math.max(14, Math.floor(boxPx / PX));
-  return { H: H3, base: 3, inner: H3 - 5 };
-}
-var Canvas2 = class {
-  constructor(w, h) {
-    this.w = w;
-    this.h = h;
-    this.d = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
-  }
-  set(x, y, c, a = 1) {
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
-    const o = (y * this.w + x) * 4;
-    this.d[o] = c[0];
-    this.d[o + 1] = c[1];
-    this.d[o + 2] = c[2];
-    this.d[o + 3] = Math.round(a * 255);
-  }
-  alpha(x, y) {
-    return this.d[(y * this.w + x) * 4 + 3];
-  }
-};
-function wave(x, t, amp) {
-  return Math.round(amp * Math.sin(x * 0.9 + t * 3.1) + amp * 0.6 * Math.sin(x * 0.45 - t * 2.3 + 1.7));
-}
-function beaker(W2, H3, fill, t, amp, bubbles, g, done = false) {
-  const c = new Canvas2(W2, H3);
-  const { pal, glass } = g;
-  const x0 = 2;
-  const x1 = W2 - 3;
-  const top = 2;
-  const yB = H3 - 4;
-  const IH = yB - top + 1;
-  const L2 = Math.round(Math.max(0, Math.min(1, fill)) * IH);
-  const surf = [];
-  for (let x = x0; x <= x1; x++) {
-    let y = yB - L2 + 1 + (L2 > 1 ? wave(x, t, amp) : 0);
-    if (L2 > 2 && (x === x0 || x === x1)) y -= 1;
-    surf[x] = L2 ? Math.max(top, Math.min(yB, y)) : yB + 1;
-  }
-  for (let x = x0; x <= x1; x++) {
-    for (let y = surf[x]; y <= yB; y++) {
-      let tone = 2;
-      if (y >= yB - 1 || x >= x1 - 1) tone = 1;
-      if (x === x0 + 1) tone = 3;
-      if (y === surf[x]) tone = done || wave(x, t, amp) < 0 ? 4 : 3;
-      c.set(x, y, pal[tone]);
-    }
-  }
-  for (const b of bubbles) {
-    const x = Math.round(b.x);
-    const y = Math.round(b.y);
-    if (x >= x0 && x <= x1 && y > surf[x] && y <= yB) c.set(x, y, pal[4]);
-  }
-  for (let y = top + 1; y < Math.min(surf[x0 + 1] ?? yB, yB) - 1; y++) c.set(x0 + 1, y, glass, 0.16);
-  for (let y = yB; y >= top + 1; y--) {
-    const k = yB - y;
-    if (k % 3 !== 2) continue;
-    const len2 = k % 15 === 14 ? 3 : 2;
-    for (let i = 0; i < len2; i++) {
-      const x = x1 - i;
-      if (c.alpha(x, y)) c.set(x, y, pal[3]);
-      else c.set(x, y, glass, 0.45);
-    }
-  }
-  for (let y = top; y <= yB; y++) {
-    c.set(1, y, glass, 0.7);
-    c.set(W2 - 2, y, glass, 0.7);
-  }
-  for (let x = 0; x < W2; x++) c.set(x, 1, glass, 0.9);
-  c.set(0, 0, glass, 0.85);
-  for (let x = 1; x <= W2 - 2; x++) c.set(x, H3 - 3, glass, 0.8);
-  for (let x = 0; x < W2; x++) c.set(x, H3 - 2, glass, 0.7);
-  for (let x = 1; x <= W2 - 2; x++) c.set(x, H3 - 1, glass, 0.3);
-  return c.d;
-}
-function tube2(W2, H3, fill, t, amp, bubbles, g) {
-  const c = new Canvas2(W2, H3);
-  const { pal, glass } = g;
-  const y0 = 1;
-  const y1 = H3 - 2;
-  const x0 = 1;
-  const x1 = W2 - 3;
-  const xL = fill > 0 ? x0 + Math.round(Math.max(0, Math.min(1, fill)) * (x1 - x0)) : x0 - 1;
-  const tall = H3 >= 7;
-  for (let x = x0; x <= xL; x++) {
-    let ys = y0 + (tall && wave(x, t, amp) > 0 ? 1 : 0);
-    if (x === xL && xL > x0) ys = Math.min(y1, ys + 1);
-    const glint = ((x - t * 10) % 22 + 22) % 22 < 2;
-    for (let y = ys; y <= y1; y++) {
-      let tone = 2;
-      if (y === y1) tone = 1;
-      if (y === ys) tone = glint ? 4 : 3;
-      c.set(x, y, pal[tone]);
-    }
-  }
-  for (const b of bubbles) {
-    const x = Math.round(b.x);
-    const y = Math.round(b.y);
-    if (x >= x0 && x < xL && y > y0 && y < y1) c.set(x, y, pal[4]);
-  }
-  for (let x = Math.max(x0 + 1, xL + 2); x < x1; x++) c.set(x, y0, glass, 0.16);
-  for (let x = 1; x <= W2 - 2; x++) {
-    c.set(x, 0, glass, 0.75);
-    c.set(x, H3 - 1, glass, 0.75);
-  }
-  for (let y = 1; y <= H3 - 2; y++) c.set(0, y, glass, 0.75);
-  for (let y = 0; y < H3; y++) c.set(W2 - 1, y, glass, 0.95);
-  return c.d;
-}
-var items = /* @__PURE__ */ new Set();
-var raf = 0;
-var last = 0;
-function loop(now) {
-  raf = 0;
-  const t = now / 1e3;
-  const dt = Math.min(0.2, t - last);
-  if (dt >= 1 / FPS || !last) {
-    last = t;
-    if (!document.hidden) {
-      for (const it of items) {
-        if (!it.alive()) items.delete(it);
-        else it.tick(t, dt);
-      }
-    }
-  }
-  if (items.size) raf = requestAnimationFrame(loop);
-}
-function run(it) {
-  items.add(it);
-  if (!raf) raf = requestAnimationFrame(loop);
-}
-function colorsOf(el) {
-  const cs = getComputedStyle(el);
-  return { pal: ramp(parseColor(cs.color)), glass: parseColor(cs.borderTopColor) };
-}
-var Vessel = class {
-  constructor(parent, kind, animated) {
-    this.kind = kind;
-    this.animated = animated;
-    this.level = 0;
-    this.target = 0;
-    this.amp = 0.6;
-    this.done = false;
-    this.bubbles = [];
-    this.g = null;
-    this.colorKey = "";
-    this.nextBubble = 0;
-    this.stillKey = "";
-    this.canvas = parent.createEl("canvas", { cls: `fh-liquid fh-liquid-${kind}` });
-    this.ctx = this.canvas.getContext("2d");
-  }
-  alive() {
-    return this.canvas.isConnected;
-  }
-  /** Size in art pixels from the box the canvas sits in. */
-  size() {
-    const box = this.canvas.parentElement;
-    if (this.kind === "beaker") {
-      const w = Math.max(9, Math.min(16, Math.floor(box.clientWidth / PX) - 2));
-      return [w, beakerGeometry(box.clientHeight).H];
-    }
-    return [Math.max(12, Math.floor(box.clientWidth / PX)), Math.max(5, Math.floor(box.clientHeight / PX))];
-  }
-  /** Colour changed (setting, theme): read it again. */
-  recolor(css) {
-    this.canvas.style.setProperty("--fh-liquid", css || null);
-    this.colorKey = "";
-  }
-  splash(k = 1.6) {
-    this.amp = Math.min(3, this.amp + k);
-  }
-  tick(t, dt) {
-    const [W2, H3] = this.size();
-    if (!W2 || !H3 || !this.ctx) return;
-    const c = this.canvas;
-    if (c.width !== W2 || c.height !== H3) {
-      c.width = W2;
-      c.height = H3;
-      c.style.width = `${W2 * PX}px`;
-      c.style.height = `${H3 * PX}px`;
-    }
-    const key2 = getComputedStyle(c).color + this.canvas.style.getPropertyValue("--fh-liquid");
-    if (!this.g || key2 !== this.colorKey) {
-      this.g = colorsOf(c);
-      this.colorKey = key2;
-    }
-    if (this.animated) {
-      this.level += (this.target - this.level) * Math.min(1, dt * 4);
-      if (Math.abs(this.target - this.level) < 2e-3) this.level = this.target;
-      this.amp = 0.6 + (this.amp - 0.6) * Math.exp(-dt * 1.8);
-      this.stepBubbles(t, dt, W2, H3);
-    } else {
-      this.level = this.target;
-    }
-    const still = `${W2}x${H3}|${this.colorKey}|${this.level}|${this.done}`;
-    if (!this.animated && still === this.stillKey) return;
-    this.stillKey = this.animated ? "" : still;
-    const amp = this.animated ? this.amp : 0;
-    const d = this.kind === "beaker" ? beaker(W2, H3, this.level, t, amp, this.bubbles, this.g, this.done) : tube2(W2, H3, this.level, t, amp, this.bubbles, this.g);
-    this.ctx.putImageData(new ImageData(d, W2, H3), 0, 0);
-  }
-  stepBubbles(t, dt, W2, H3) {
-    const beakerKind = this.kind === "beaker";
-    for (const b of this.bubbles) {
-      if (beakerKind) b.y -= b.v * dt;
-      else b.x += b.v * dt;
-    }
-    this.bubbles = this.bubbles.filter((b) => beakerKind ? b.y > 1 : b.x < W2 - 3);
-    if (this.level <= 0.04 || t < this.nextBubble) return;
-    const rate = this.done ? 2.4 : 0.7;
-    this.nextBubble = t + (0.4 + Math.random()) / rate;
-    if (beakerKind) this.bubbles.push({ x: 3 + Math.random() * (W2 - 7), y: H3 - 4, v: 4 + Math.random() * 5 });
-    else this.bubbles.push({ x: 1, y: 2 + Math.floor(Math.random() * Math.max(1, H3 - 4)), v: 6 + Math.random() * 8 });
-  }
-  /** Draws once now (and keeps animating when allowed). */
-  start() {
-    this.stillKey = "";
-    this.tick(performance.now() / 1e3, 0);
-    run(this);
-  }
-};
-var BeakerChart = class {
-  constructor(cols, animated) {
-    this.vessels = cols.map((col) => {
-      const v = new Vessel(col, "beaker", animated);
-      col.addEventListener("pointerenter", () => v.splash());
-      return v;
-    });
-  }
-  /** Fills (0..1), goal reached per day, liquid colour per day ("" = accent). */
-  update(fills, done, colors) {
-    this.vessels.forEach((v, i) => {
-      if (fills[i] > v.target + 0.01) v.splash(1);
-      v.target = fills[i];
-      v.done = done[i];
-      v.recolor(colors[i] ?? "");
-      v.start();
-    });
-  }
-};
-var tubes = /* @__PURE__ */ new WeakMap();
-function liquidTube(bar, progress, animated, color = "") {
-  bar.addClass("is-liquid");
-  let v = tubes.get(bar);
-  if (!v || !v.alive()) {
-    v = new Vessel(bar, "tube", animated);
-    tubes.set(bar, v);
-    bar.addEventListener("pointerenter", () => v.splash());
-  }
-  v.animated = animated;
-  v.target = progress;
-  v.recolor(color);
-  v.start();
-}
-function rainbow(base, n) {
-  const [r, g, b] = parseColor(base);
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const a = i * 2 * Math.PI / n;
-    const cos = Math.cos(a);
-    const sin = Math.sin(a);
-    const k = 1 / 3;
-    const sq = Math.sqrt(k);
-    const m = [
-      [cos + (1 - cos) * k, k * (1 - cos) - sq * sin, k * (1 - cos) + sq * sin],
-      [k * (1 - cos) + sq * sin, cos + k * (1 - cos), k * (1 - cos) - sq * sin],
-      [k * (1 - cos) - sq * sin, k * (1 - cos) + sq * sin, cos + k * (1 - cos)]
-    ];
-    const c = m.map((row) => Math.round(Math.max(0, Math.min(255, row[0] * r + row[1] * g + row[2] * b))));
-    out.push(`rgb(${c[0]}, ${c[1]}, ${c[2]})`);
-  }
-  return out;
-}
-
 // src/workout-view.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // src/health.ts
 var DIET_HEADING = "\u041F\u0438\u0442\u0430\u043D\u0438\u0435";
@@ -3373,7 +3590,7 @@ function trainee(r, st, s, level) {
   } else if (level > 0) {
     const b = Math.sin(s * 1.3) * 0.2;
     const reach = Math.sin(s * 0.7) * 0.35;
-    tube(r, [TX + 0.2, G], [TX + 0.2, G - 2.4], 1.9, 1.8, { v: 0.5, amb: 0.5 });
+    tube2(r, [TX + 0.2, G], [TX + 0.2, G - 2.4], 1.9, 1.8, { v: 0.5, amb: 0.5 });
     r.ellipse(TX + 0.2, G - 2.4, 1.8, 0.45, 0.62);
     const hip = [TX, G - 3.2];
     const neck = [TX - 0.7, hip[1] - 4.6 + b];
@@ -3531,7 +3748,7 @@ function mercuryRipple(grid, cells, origin) {
 }
 
 // src/health-view.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 var KEY = "YYYY-MM-DD";
 var SVG_NS = "http://www.w3.org/2000/svg";
 var DAYS5 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
@@ -3569,7 +3786,7 @@ function disabledCard(root, p) {
 }
 function addButton(parent, icon, text, onClick, cta = true) {
   const b = parent.createEl("button", { cls: (cta ? "mod-cta " : "") + "fh-stats-add" });
-  (0, import_obsidian4.setIcon)(b.createSpan(), icon);
+  (0, import_obsidian5.setIcon)(b.createSpan(), icon);
   b.createSpan({ text });
   b.addEventListener("click", onClick);
   return b;
@@ -3587,7 +3804,7 @@ function renderWeight(root, p, anim) {
   const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
   const head = hero.createDiv({ cls: "fh-row-between" });
   const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian4.setIcon)(t.createSpan({ cls: "fh-body-icon" }), "scale");
+  (0, import_obsidian5.setIcon)(t.createSpan({ cls: "fh-body-icon" }), "scale");
   t.createSpan({ text: "\u0412\u0435\u0441 \u0442\u0435\u043B\u0430" });
   addButton(head, "plus", "\u0412\u0437\u0432\u0435\u0441\u0438\u0442\u044C\u0441\u044F", () => new WeightModal(p, w?.current).open());
   if (!w) {
@@ -3603,7 +3820,7 @@ function renderWeight(root, p, anim) {
   const tile = (label, value, tone2, tip, i) => {
     const el = tiles.createDiv({ cls: `fh-stats-tile ${tone2 ? "is-" + tone2 : ""}` });
     el.style.setProperty("--i", String(i));
-    (0, import_obsidian4.setTooltip)(el, tip);
+    (0, import_obsidian5.setTooltip)(el, tip);
     el.createDiv({ cls: "fh-stats-num fh-body-delta", text: value });
     el.createDiv({ cls: "fh-stats-label", text: label });
   };
@@ -3611,7 +3828,7 @@ function renderWeight(root, p, anim) {
   tile("\u0437\u0430 \u043D\u0435\u0434\u0435\u043B\u044E", formatDelta(w.change7), tone(w.change7), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043D\u0435\u0434\u0435\u043B\u044E \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 0);
   tile("\u0437\u0430 \u043C\u0435\u0441\u044F\u0446", formatDelta(w.change30), tone(w.change30), "\u041A \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C\u0443 \u0432\u0437\u0432\u0435\u0448\u0438\u0432\u0430\u043D\u0438\u044E \u043C\u0435\u0441\u044F\u0446 \u043D\u0430\u0437\u0430\u0434 \u0438 \u0440\u0430\u043D\u044C\u0448\u0435", 1);
   const total = Math.round((w.current - w.first.w) * 10) / 10;
-  tile("\u0441 \u043D\u0430\u0447\u0430\u043B\u0430", formatDelta(total), tone(total), `\u0421 ${(0, import_obsidian4.moment)(w.first.date, KEY).format("D MMMM YYYY")}: ${formatKg(w.first.w)}`, 2);
+  tile("\u0441 \u043D\u0430\u0447\u0430\u043B\u0430", formatDelta(total), tone(total), `\u0421 ${(0, import_obsidian5.moment)(w.first.date, KEY).format("D MMMM YYYY")}: ${formatKg(w.first.w)}`, 2);
   if (w.goal !== void 0) tile("\u0434\u043E \u0446\u0435\u043B\u0438", w.toGoal === 0 ? "\u2713" : formatKg(Math.abs(w.toGoal)), "", `\u0426\u0435\u043B\u044C ${formatKg(w.goal)}`, 3);
   else tile("\u043C\u0438\u043D / \u043C\u0430\u043A\u0441", `${kg1(w.min.w)} / ${kg1(w.max.w)}`, "", "\u041C\u0438\u043D\u0438\u043C\u0443\u043C \u0438 \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u0437\u0430 \u0432\u0441\u0451 \u0432\u0440\u0435\u043C\u044F", 3);
   if (w.goal !== void 0) {
@@ -3647,7 +3864,7 @@ function renderWeight(root, p, anim) {
     const prev = w.points[w.points.length - 2 - i];
     const row = list.createDiv({ cls: "fh-stats-entry" });
     row.style.setProperty("--i", String(i));
-    row.createSpan({ cls: "fh-stats-entry-name", text: (0, import_obsidian4.moment)(pt.date, KEY).format("D MMMM, dd") });
+    row.createSpan({ cls: "fh-stats-entry-name", text: (0, import_obsidian5.moment)(pt.date, KEY).format("D MMMM, dd") });
     row.createSpan({ cls: "fh-stats-entry-sets", text: formatKg(pt.w) });
     if (prev) {
       const dv = Math.round((pt.w - prev.w) * 10) / 10;
@@ -3657,7 +3874,7 @@ function renderWeight(root, p, anim) {
   });
 }
 function weightChart(el, w, days, anim) {
-  const from = days ? (0, import_obsidian4.moment)().subtract(days, "days").format(KEY) : w.points[0].date;
+  const from = days ? (0, import_obsidian5.moment)().subtract(days, "days").format(KEY) : w.points[0].date;
   let pts = w.points.filter((x) => x.date >= from);
   if (pts.length < 2) pts = w.points.slice(-2);
   if (pts.length < 2) {
@@ -3667,8 +3884,8 @@ function weightChart(el, w, days, anim) {
   const W2 = 320;
   const H3 = 140;
   const pad3 = { l: 34, r: 8, t: 10, b: 20 };
-  const t0 = (0, import_obsidian4.moment)(pts[0].date, KEY).valueOf();
-  const t1 = Math.max(t0 + 864e5, (0, import_obsidian4.moment)(pts[pts.length - 1].date, KEY).valueOf());
+  const t0 = (0, import_obsidian5.moment)(pts[0].date, KEY).valueOf();
+  const t1 = Math.max(t0 + 864e5, (0, import_obsidian5.moment)(pts[pts.length - 1].date, KEY).valueOf());
   const vals = pts.map((x) => x.w);
   if (w.goal !== void 0) vals.push(w.goal);
   let lo = Math.min(...vals);
@@ -3680,7 +3897,7 @@ function weightChart(el, w, days, anim) {
   const m = (hi - lo) * 0.12;
   lo -= m;
   hi += m;
-  const X = (date) => pad3.l + ((0, import_obsidian4.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad3.l - pad3.r);
+  const X = (date) => pad3.l + ((0, import_obsidian5.moment)(date, KEY).valueOf() - t0) / (t1 - t0) * (W2 - pad3.l - pad3.r);
   const Y = (v) => pad3.t + (1 - (v - lo) / (hi - lo)) * (H3 - pad3.t - pad3.b);
   const s = svg("svg", { viewBox: `0 0 ${W2} ${H3}`, class: "fh-wchart" + (anim ? " is-anim" : "") });
   for (let k = 0; k <= 3; k++) {
@@ -3692,7 +3909,7 @@ function weightChart(el, w, days, anim) {
   }
   for (const [date, anchor] of [[pts[0].date, "start"], [pts[pts.length - 1].date, "end"]]) {
     const tx = svg("text", { x: X(date), y: H3 - 5, class: "fh-wchart-label", "text-anchor": anchor });
-    tx.textContent = (0, import_obsidian4.moment)(date, KEY).format("D MMM");
+    tx.textContent = (0, import_obsidian5.moment)(date, KEY).format("D MMM");
     s.appendChild(tx);
   }
   if (w.goal !== void 0) {
@@ -3709,7 +3926,7 @@ function weightChart(el, w, days, anim) {
     const c = svg("circle", { cx: X(x.date), cy: Y(x.w), r: i === pts.length - 1 ? 3.6 : 2.2, class: "fh-wchart-dot" + (i === pts.length - 1 ? " is-last" : "") });
     c.style.setProperty("--i", String(i));
     const title = svg("title", {});
-    title.textContent = `${(0, import_obsidian4.moment)(x.date, KEY).format("D MMMM")}: ${formatKg(x.w)}`;
+    title.textContent = `${(0, import_obsidian5.moment)(x.date, KEY).format("D MMMM")}: ${formatKg(x.w)}`;
     c.appendChild(title);
     s.appendChild(c);
   });
@@ -3725,7 +3942,7 @@ function renderDiet(root, p, anim) {
   const hero = root.createDiv({ cls: "fh-card fh-body-hero" });
   const head = hero.createDiv({ cls: "fh-row-between" });
   const title = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian4.setIcon)(title.createSpan({ cls: "fh-body-icon" }), "utensils");
+  (0, import_obsidian5.setIcon)(title.createSpan({ cls: "fh-body-icon" }), "utensils");
   title.createSpan({ text: "\u041F\u0438\u0442\u0430\u043D\u0438\u0435 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" });
   const btns = head.createDiv({ cls: "fh-body-btns" });
   addButton(btns, "droplet", "250 \u043C\u043B", () => void addWater(p, 250), false);
@@ -3782,7 +3999,7 @@ function renderDiet(root, p, anim) {
   const tile = (label, value, tip, i) => {
     const el = tiles.createDiv({ cls: "fh-stats-tile" });
     el.style.setProperty("--i", String(i));
-    (0, import_obsidian4.setTooltip)(el, tip);
+    (0, import_obsidian5.setTooltip)(el, tip);
     el.createDiv({ cls: "fh-stats-num", text: value });
     el.createDiv({ cls: "fh-stats-label", text: label });
   };
@@ -3808,13 +4025,13 @@ function kcalChart(el, days, goal, open) {
     const r = svg("rect", { x, y: H3 - pad3.b - h, width: bw * 0.7, height: h, rx: 2, class: cls });
     r.style.setProperty("--i", String(i));
     const t = svg("title", {});
-    t.textContent = `${(0, import_obsidian4.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
+    t.textContent = `${(0, import_obsidian5.moment)(d.date, KEY).format("D MMMM, dd")}: ${d.kcal ? `${int(v)} \u043A\u043A\u0430\u043B` : "\u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043E"}${d.water ? ` \xB7 \u0432\u043E\u0434\u0430 ${kg1(d.water)} \u043B` : ""}`;
     r.appendChild(t);
     r.addEventListener("click", () => open(d.date));
     s.appendChild(r);
     if (i % 2 === days.length % 2 || i === days.length - 1) {
       const tx = svg("text", { x: x + bw * 0.35, y: H3 - 5, class: "fh-wchart-label", "text-anchor": "middle" });
-      tx.textContent = (0, import_obsidian4.moment)(d.date, KEY).format("D");
+      tx.textContent = (0, import_obsidian5.moment)(d.date, KEY).format("D");
       s.appendChild(tx);
     }
   });
@@ -3826,13 +4043,13 @@ function kcalChart(el, days, goal, open) {
 async function addWater(p, ml) {
   try {
     await p.workouts.addLine(todayKey(), p.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", `- \u0412\u043E\u0434\u0430: ${ml} \u043C\u043B`);
-    new import_obsidian4.Notice(`\u0412\u043E\u0434\u0430 +${ml} \u043C\u043B`);
+    new import_obsidian5.Notice(`\u0412\u043E\u0434\u0430 +${ml} \u043C\u043B`);
   } catch (e) {
     console.error(e);
-    new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u043E\u0434\u0443");
+    new import_obsidian5.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u043E\u0434\u0443");
   }
 }
-var WeightModal = class extends import_obsidian4.Modal {
+var WeightModal = class extends import_obsidian5.Modal {
   constructor(plugin, last2) {
     super(plugin.app);
     this.plugin = plugin;
@@ -3853,15 +4070,15 @@ var WeightModal = class extends import_obsidian4.Modal {
     buttons.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" }).addEventListener("click", () => this.close());
     const submit = async () => {
       const v = parseFloat(input.value.replace(",", "."));
-      if (!(v >= 20 && v <= 400)) return new import_obsidian4.Notice("\u0412\u0435\u0441 \u2014 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 20 \u0434\u043E 400");
+      if (!(v >= 20 && v <= 400)) return new import_obsidian5.Notice("\u0412\u0435\u0441 \u2014 \u0447\u0438\u0441\u043B\u043E \u043E\u0442 20 \u0434\u043E 400");
       ok.disabled = true;
       try {
         await this.plugin.workouts.setWeight(todayKey(), v);
-        new import_obsidian4.Notice(`\u0412\u0435\u0441 ${formatKg(v)} \u0437\u0430\u043F\u0438\u0441\u0430\u043D`);
+        new import_obsidian5.Notice(`\u0412\u0435\u0441 ${formatKg(v)} \u0437\u0430\u043F\u0438\u0441\u0430\u043D`);
         this.close();
       } catch (e) {
         console.error(e);
-        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441");
+        new import_obsidian5.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u0435\u0441");
         ok.disabled = false;
       }
     };
@@ -3877,7 +4094,7 @@ var WeightModal = class extends import_obsidian4.Modal {
   }
 };
 var MEALS = ["\u0417\u0430\u0432\u0442\u0440\u0430\u043A", "\u041E\u0431\u0435\u0434", "\u0423\u0436\u0438\u043D", "\u041F\u0435\u0440\u0435\u043A\u0443\u0441"];
-var MealModal = class extends import_obsidian4.Modal {
+var MealModal = class extends import_obsidian5.Modal {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
@@ -3919,7 +4136,7 @@ var MealModal = class extends import_obsidian4.Modal {
       for (const m of recent.slice(0, 8)) {
         const what = m.text.split(/\s*[·,]\s*/)[0];
         const b = chips.createEl("button", { cls: "fh-wo-chip", text: what.length > 24 ? what.slice(0, 24) + "\u2026" : what, attr: { type: "button" } });
-        (0, import_obsidian4.setTooltip)(b, `${m.name}: ${m.text}`);
+        (0, import_obsidian5.setTooltip)(b, `${m.name}: ${m.text}`);
         b.addEventListener("click", () => {
           whatIn.value = what;
           kcalIn.value = m.kcal ? String(m.kcal) : "";
@@ -3950,11 +4167,11 @@ var MealModal = class extends import_obsidian4.Modal {
       ok.disabled = true;
       try {
         await this.plugin.workouts.addLine(todayKey(), this.plugin.settings.dietHeading || "\u041F\u0438\u0442\u0430\u043D\u0438\u0435", l);
-        new import_obsidian4.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
+        new import_obsidian5.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
         this.close();
       } catch (e) {
         console.error(e);
-        new import_obsidian4.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C");
+        new import_obsidian5.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C");
         ok.disabled = false;
       }
     };
@@ -3983,7 +4200,7 @@ function renderDayHealth(el, p, date) {
   if (h.water !== void 0) parts.push(`\u0432\u043E\u0434\u0430 ${kg1(h.water)} \u043B`);
   if (parts.length) {
     const line2 = el.createDiv({ cls: "fh-detail-line" });
-    (0, import_obsidian4.setIcon)(line2.createSpan({ cls: "fh-icon" }), "utensils");
+    (0, import_obsidian5.setIcon)(line2.createSpan({ cls: "fh-icon" }), "utensils");
     line2.createSpan({ text: parts.join(" \xB7 ") });
   }
   if (h.meals.length) {
@@ -4021,7 +4238,7 @@ var KEY2 = "YYYY-MM-DD";
 var SVG_NS2 = "http://www.w3.org/2000/svg";
 var DAYS6 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var TIMES2 = ["\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438", "\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A"];
-var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS4 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var BLOCKS = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 var WorkoutTracker = class {
   constructor(plugin) {
@@ -4063,7 +4280,7 @@ var WorkoutTracker = class {
   start() {
     const p = this.plugin;
     const onFile = (f) => {
-      if (f instanceof import_obsidian5.TFile && f.extension === "md") this.queue(f);
+      if (f instanceof import_obsidian6.TFile && f.extension === "md") this.queue(f);
     };
     p.registerEvent(p.app.vault.on("modify", onFile));
     p.registerEvent(p.app.vault.on("create", onFile));
@@ -4075,7 +4292,7 @@ var WorkoutTracker = class {
     p.registerEvent(
       p.app.vault.on("rename", (f, old) => {
         const had = this.notes.delete(old);
-        if (f instanceof import_obsidian5.TFile && f.extension === "md" && this.dateOf(f)) this.queue(f);
+        if (f instanceof import_obsidian6.TFile && f.extension === "md" && this.dateOf(f)) this.queue(f);
         else if (had) this.changed();
       })
     );
@@ -4112,10 +4329,10 @@ var WorkoutTracker = class {
     if (cfg.folder) rel = rel.startsWith(cfg.folder + "/") ? rel.slice(cfg.folder.length + 1) : "";
     for (const cand of [rel, file.basename]) {
       if (!cand) continue;
-      const m = (0, import_obsidian5.moment)(cand, cfg.format, true);
+      const m = (0, import_obsidian6.moment)(cand, cfg.format, true);
       if (m.isValid()) return m.format(KEY2);
     }
-    return /^\d{4}-\d{2}-\d{2}$/.test(file.basename) && (0, import_obsidian5.moment)(file.basename, KEY2, true).isValid() ? file.basename : null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(file.basename) && (0, import_obsidian6.moment)(file.basename, KEY2, true).isValid() ? file.basename : null;
   }
   async reindex() {
     this.notes.clear();
@@ -4161,7 +4378,7 @@ var WorkoutTracker = class {
     let touched = false;
     for (const path of paths) {
       const f = this.plugin.app.vault.getAbstractFileByPath(path);
-      if (!(f instanceof import_obsidian5.TFile)) continue;
+      if (!(f instanceof import_obsidian6.TFile)) continue;
       const date = this.dateOf(f);
       const snap = () => JSON.stringify([this.notes.get(path)?.entries ?? [], this.notes.get(path)?.health ?? null]);
       const before = snap();
@@ -4177,7 +4394,7 @@ var WorkoutTracker = class {
       const now = this.stats().records;
       const fresh2 = now.filter((r) => !this.records.has(r));
       if (fresh2.length) {
-        new import_obsidian5.Notice(`\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434: ${fresh2.join(", ")}!`);
+        new import_obsidian6.Notice(`\u041D\u043E\u0432\u044B\u0439 \u0440\u0435\u043A\u043E\u0440\u0434: ${fresh2.join(", ")}!`);
         this.plugin.ascii.celebrateSource("camp");
       }
       this.records = new Set(now);
@@ -4245,7 +4462,7 @@ var WorkoutTracker = class {
     for (const [path, n] of this.notes) {
       if (n.date !== date) continue;
       const f = this.plugin.app.vault.getAbstractFileByPath(path);
-      if (f instanceof import_obsidian5.TFile) return f;
+      if (f instanceof import_obsidian6.TFile) return f;
     }
     return findDaily(this.plugin.app, this.plugin.settings, date);
   }
@@ -4296,7 +4513,7 @@ function countUp2(el, to, animate, fmt3 = (n) => Math.round(n).toLocaleString("r
   requestAnimationFrame(tick);
 }
 function weekLabel(i) {
-  const start = (0, import_obsidian5.moment)().startOf("isoWeek").subtract(WEEKS - 1 - i, "weeks");
+  const start = (0, import_obsidian6.moment)().startOf("isoWeek").subtract(WEEKS - 1 - i, "weeks");
   return `\u043D\u0435\u0434\u0435\u043B\u044F \u0441 ${start.format("D MMM")}`;
 }
 function weekBars(parent, x) {
@@ -4343,7 +4560,7 @@ function fireState(st) {
   return { label: "\u0433\u043E\u0440\u0438\u0442", cls: "is-lit" };
 }
 var UNIT_LABEL = { reps: "\u0440\u0430\u0437", sec: "\u0441\u0435\u043A", min: "\u043C\u0438\u043D", m: "\u043C", km: "\u043A\u043C" };
-var AddWorkoutModal = class extends import_obsidian5.Modal {
+var AddWorkoutModal = class extends import_obsidian6.Modal {
   constructor(plugin, date = todayKey(), preset) {
     super(plugin.app);
     this.plugin = plugin;
@@ -4355,7 +4572,7 @@ var AddWorkoutModal = class extends import_obsidian5.Modal {
     const st = tr.stats();
     const { contentEl } = this;
     contentEl.addClass("fh-wo-modal");
-    const d = (0, import_obsidian5.moment)(this.date, KEY2);
+    const d = (0, import_obsidian6.moment)(this.date, KEY2);
     this.titleEl.setText(this.date === todayKey() ? "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" : `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430 \u2014 ${d.format("D MMMM")}`);
     const form = contentEl.createEl("form", { cls: "fh-wo-form" });
     const field = (label, cls = "") => {
@@ -4378,7 +4595,7 @@ var AddWorkoutModal = class extends import_obsidian5.Modal {
       for (const x of st.exercises.slice(0, 8)) {
         const last2 = x.recent[0];
         const b = chips.createEl("button", { cls: "fh-wo-chip", text: x.name, attr: { type: "button" } });
-        (0, import_obsidian5.setTooltip)(b, `\u0412 \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u0440\u0430\u0437: ${formatSets(last2.sets, x.unit, last2.weight)}`);
+        (0, import_obsidian6.setTooltip)(b, `\u0412 \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u0440\u0430\u0437: ${formatSets(last2.sets, x.unit, last2.weight)}`);
         b.addEventListener("click", () => {
           nameIn.value = x.name;
           setsIn.value = String(last2.sets.length);
@@ -4428,11 +4645,11 @@ var AddWorkoutModal = class extends import_obsidian5.Modal {
       ok.disabled = true;
       try {
         await tr.add(this.date, l);
-        new import_obsidian5.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
+        new import_obsidian6.Notice(`\u0417\u0430\u043F\u0438\u0441\u0430\u043D\u043E: ${l.replace(/^- /, "")}`);
         this.close();
       } catch (e) {
         console.error(e);
-        new import_obsidian5.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443");
+        new import_obsidian6.Notice("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443");
         ok.disabled = false;
       }
     };
@@ -4483,7 +4700,7 @@ var StatsPanel = class {
     const seg = root.createDiv({ cls: "fh-seg" });
     for (const [id, label, icon] of SECTIONS) {
       const b = seg.createEl("button", { cls: "fh-seg-btn" + (id === this.section ? " is-active" : "") });
-      (0, import_obsidian5.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
+      (0, import_obsidian6.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
       b.createSpan({ text: label });
       b.addEventListener("click", () => {
         if (id === this.section) return;
@@ -4498,7 +4715,7 @@ var StatsPanel = class {
     scroller.scrollTop = scroll;
   }
 };
-var StatsView = class extends import_obsidian5.ItemView {
+var StatsView = class extends import_obsidian6.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -4564,10 +4781,10 @@ function renderTrain(root, p, anim) {
   const hero = root.createDiv({ cls: `fh-card fh-stats-hero ${fire2.cls}` });
   const head = hero.createDiv({ cls: "fh-row-between" });
   const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian5.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
+  (0, import_obsidian6.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
   t.createSpan({ text: `\u041A\u043E\u0441\u0442\u0451\u0440 ${fire2.label}` });
   const add2 = head.createEl("button", { cls: "mod-cta fh-stats-add" });
-  (0, import_obsidian5.setIcon)(add2.createSpan(), "plus");
+  (0, import_obsidian6.setIcon)(add2.createSpan(), "plus");
   add2.createSpan({ text: "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430" });
   add2.addEventListener("click", () => new AddWorkoutModal(p).open());
   new AsciiPlayer(hero.createDiv({ cls: "fh-camp-wrap" }), p.ascii, { source: tr.source, key: "stats-camp", cls: "fh-camp" });
@@ -4575,7 +4792,7 @@ function renderTrain(root, p, anim) {
   const tile = (label, value, sub, tip, i) => {
     const el = tiles.createDiv({ cls: "fh-stats-tile" });
     el.style.setProperty("--i", String(i));
-    (0, import_obsidian5.setTooltip)(el, tip);
+    (0, import_obsidian6.setTooltip)(el, tip);
     countUp2(el.createDiv({ cls: "fh-stats-num" }), value, anim);
     el.createDiv({ cls: "fh-stats-label", text: label });
     el.createDiv({ cls: "fh-muted", text: sub });
@@ -4610,7 +4827,7 @@ function renderTrain(root, p, anim) {
   const log2 = tr.log();
   const grid = act.createDiv({ cls: "fh-act-grid" });
   const weeks = 12;
-  const start = (0, import_obsidian5.moment)().startOf("isoWeek").subtract(weeks - 1, "weeks");
+  const start = (0, import_obsidian6.moment)().startOf("isoWeek").subtract(weeks - 1, "weeks");
   const todayK = todayKey();
   const cells = [];
   let origin;
@@ -4628,7 +4845,7 @@ function renderTrain(root, p, anim) {
         origin = [w2, d];
       }
       const entries = log2[k];
-      (0, import_obsidian5.setTooltip)(cell, `${(0, import_obsidian5.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
+      (0, import_obsidian6.setTooltip)(cell, `${(0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
       if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
     }
   }
@@ -4644,7 +4861,7 @@ function renderTrain(root, p, anim) {
     if (x.prToday) name.createSpan({ cls: "fh-stats-pr", text: "\u0440\u0435\u043A\u043E\u0440\u0434" });
     const tr0 = trend(x);
     const trendEl = top.createDiv({ cls: `fh-ex-trend ${tr0.cls}`, text: tr0.text });
-    (0, import_obsidian5.setTooltip)(trendEl, tr0.tip);
+    (0, import_obsidian6.setTooltip)(trendEl, tr0.tip);
     const mid = row.createDiv({ cls: "fh-ex-mid" });
     weekBars(mid, x);
     const nums = mid.createDiv({ cls: "fh-ex-nums" });
@@ -4652,19 +4869,19 @@ function renderTrain(root, p, anim) {
       const n = nums.createDiv({ cls: "fh-ex-num" });
       n.createDiv({ cls: "fh-ex-num-v", text: value });
       n.createDiv({ cls: "fh-ex-num-l", text: label });
-      if (tip) (0, import_obsidian5.setTooltip)(n, tip);
+      if (tip) (0, import_obsidian6.setTooltip)(n, tip);
     };
     num3("\u0432\u0441\u0435\u0433\u043E", formatAmount(x.total, x.unit), `${x.sets} ${pluralRu(x.sets, ["\u0437\u0430\u0445\u043E\u0434", "\u0437\u0430\u0445\u043E\u0434\u0430", "\u0437\u0430\u0445\u043E\u0434\u043E\u0432"])} \u0437\u0430 ${x.days} ${pluralRu(x.days, DAYS6)}`);
     num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0437\u0430\u0445\u043E\u0434", formatAmount(x.bestSet, x.unit));
-    num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0434\u0435\u043D\u044C", formatAmount(x.bestDay.total, x.unit), (0, import_obsidian5.moment)(x.bestDay.date, KEY2).format("D MMMM YYYY"));
+    num3("\u043B\u0443\u0447\u0448\u0438\u0439 \u0434\u0435\u043D\u044C", formatAmount(x.bestDay.total, x.unit), (0, import_obsidian6.moment)(x.bestDay.date, KEY2).format("D MMMM YYYY"));
     if (x.bestWeight) num3("\u043C\u0430\u043A\u0441. \u0432\u0435\u0441", `${x.bestWeight} \u043A\u0433`);
     const recent = row.createDiv({ cls: "fh-ex-recent" });
     for (const r of x.recent.slice(0, 4)) {
-      const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${(0, import_obsidian5.moment)(r.date, KEY2).format("D MMM")} \xB7 ${formatSets(r.sets, x.unit, r.weight)}` });
+      const chip = recent.createSpan({ cls: "fh-ex-chip", text: `${(0, import_obsidian6.moment)(r.date, KEY2).format("D MMM")} \xB7 ${formatSets(r.sets, x.unit, r.weight)}` });
       chip.addEventListener("click", () => void tr.openDay(r.date));
     }
     const more = recent.createEl("button", { cls: "fh-ex-again", attr: { "aria-label": "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437 \u0441\u0435\u0433\u043E\u0434\u043D\u044F" } });
-    (0, import_obsidian5.setIcon)(more, "plus");
+    (0, import_obsidian6.setIcon)(more, "plus");
     more.addEventListener("click", () => new AddWorkoutModal(p, todayKey(), x.name).open());
   });
   const days = Object.keys(log2).filter((k) => k <= todayK).sort().reverse().slice(0, 10);
@@ -4675,7 +4892,7 @@ function renderTrain(root, p, anim) {
     days.forEach((k, i) => {
       const li = list.createEl("li");
       li.style.setProperty("--i", String(i));
-      const a = li.createEl("a", { cls: "internal-link", text: (0, import_obsidian5.moment)(k, KEY2).format("D MMMM, dd") });
+      const a = li.createEl("a", { cls: "internal-link", text: (0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd") });
       a.addEventListener("click", (e) => {
         e.preventDefault();
         void tr.openDay(k);
@@ -4691,7 +4908,7 @@ function renderTrain(root, p, anim) {
   let week = 0;
   for (let k = 0; k < 7; k++) week += p.wordStats[addDays(todayK, -k)]?.added ?? 0;
   const wl = w.createDiv({ cls: "fh-stats-wrow" });
-  wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words3.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words3, WORDS3)}` });
+  wl.createSpan({ text: `\u0421\u0435\u0433\u043E\u0434\u043D\u044F ${words3.toLocaleString("ru-RU")}${goal > 0 ? ` / ${goal.toLocaleString("ru-RU")}` : ""} ${pluralRu(words3, WORDS4)}` });
   wl.createSpan({ cls: "fh-muted", text: `\u0417\u0430 \u043D\u0435\u0434\u0435\u043B\u044E ${week.toLocaleString("ru-RU")} \xB7 \u0441\u0435\u0440\u0438\u044F ${streak} ${pluralRu(streak, DAYS6)}` });
 }
 function renderTrainCard(card, plugin) {
@@ -4702,14 +4919,14 @@ function renderTrainCard(card, plugin) {
   card.className = `fh-card fh-train-card ${fire2.cls}`;
   const head = card.createDiv({ cls: "fh-row-between" });
   const t = head.createDiv({ cls: "fh-title fh-stats-title" });
-  (0, import_obsidian5.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
+  (0, import_obsidian6.setIcon)(t.createSpan({ cls: "fh-stats-flame" }), "flame");
   t.createSpan({ text: st.streak ? `\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438 \xB7 \u0441\u0435\u0440\u0438\u044F ${st.streak}` : "\u0422\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438" });
   const btns = head.createDiv({ cls: "fh-train-btns" });
   const add2 = btns.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443" } });
-  (0, import_obsidian5.setIcon)(add2, "plus");
+  (0, import_obsidian6.setIcon)(add2, "plus");
   add2.addEventListener("click", () => new AddWorkoutModal(plugin).open());
   const stats = btns.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430" } });
-  (0, import_obsidian5.setIcon)(stats, "bar-chart-3");
+  (0, import_obsidian6.setIcon)(stats, "bar-chart-3");
   stats.addEventListener("click", () => void plugin.activateStats());
   new AsciiPlayer(card, plugin.ascii, { source: tr.source, key: "calendar-camp", cls: "fh-camp" });
   card.createDiv({ cls: "fh-muted fh-train-today", text: st.todayEntries.length ? `\u0421\u0435\u0433\u043E\u0434\u043D\u044F: ${summarize(st.todayEntries, 3)}` : `\u041A\u043E\u0441\u0442\u0451\u0440 ${fire2.label}` });
@@ -4721,7 +4938,7 @@ function renderDayWorkouts(el, plugin, date) {
   if (!entries?.length) {
     if (date === todayKey()) {
       const b = el.createEl("button", { cls: "fh-train-add" });
-      (0, import_obsidian5.setIcon)(b.createSpan(), "dumbbell");
+      (0, import_obsidian6.setIcon)(b.createSpan(), "dumbbell");
       b.createSpan({ text: "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0443" });
       b.addEventListener("click", () => new AddWorkoutModal(plugin, date).open());
     }
@@ -4815,14 +5032,14 @@ var KEY3 = "YYYY-MM-DD";
 var SVG_NS3 = "http://www.w3.org/2000/svg";
 var RING_R = 46;
 var RING_C = 2 * Math.PI * RING_R;
-var WORDS4 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
+var WORDS5 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var DAYS7 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
-var NOTES = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
-var CalendarView = class extends import_obsidian6.ItemView {
+var NOTES2 = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
+var CalendarView = class extends import_obsidian7.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.month = (0, import_obsidian6.moment)().startOf("month");
+    this.month = (0, import_obsidian7.moment)().startOf("month");
     this.selected = todayKey();
     this.lastToday = todayKey();
     this.shownToday = 0;
@@ -4851,7 +5068,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
         if (todayKey() !== this.lastToday) {
           this.lastToday = todayKey();
           this.selected = this.lastToday;
-          this.month = (0, import_obsidian6.moment)().startOf("month");
+          this.month = (0, import_obsidian7.moment)().startOf("month");
           this.render();
         }
       }, 6e4)
@@ -4896,7 +5113,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
       const tabs = root.createDiv({ cls: "fh-seg fh-cal-tabs" });
       for (const [id, label, icon] of [["cal", "\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C", "calendar-days"], ["stats", "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430", "bar-chart-3"]]) {
         const b = tabs.createEl("button", { cls: "fh-seg-btn" + (calendarTab === id ? " is-active" : "") });
-        (0, import_obsidian6.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
+        (0, import_obsidian7.setIcon)(b.createSpan({ cls: "fh-seg-icon" }), icon);
         b.createSpan({ text: label });
         b.addEventListener("click", () => {
           if (calendarTab === id) return;
@@ -4967,17 +5184,17 @@ var CalendarView = class extends import_obsidian6.ItemView {
     this.ringWrap.toggleClass("is-done", goal > 0 && added >= goal);
     this.animateNumber(this.numEl, this.shownToday, added);
     this.shownToday = added;
-    this.goalEl.setText(goal > 0 ? `\u0438\u0437 ${goal.toLocaleString()}` : pluralRu(added, WORDS4));
+    this.goalEl.setText(goal > 0 ? `\u0438\u0437 ${goal.toLocaleString()}` : pluralRu(added, WORDS5));
     const streak = computeStreak(this.plugin.wordStats, todayKey(), goal);
     this.metaEl.empty();
     if (goal > 0 && added >= goal) {
       const b = this.metaEl.createDiv({ cls: "fh-badge" });
-      (0, import_obsidian6.setIcon)(b.createSpan(), "check-circle");
+      (0, import_obsidian7.setIcon)(b.createSpan(), "check-circle");
       b.createSpan({ text: "\u0426\u0435\u043B\u044C \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430" });
     } else if (goal > 0) {
       this.metaEl.createDiv({
         cls: "fh-muted",
-        text: `\u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${(goal - added).toLocaleString()} ${pluralRu(goal - added, WORDS4)}`
+        text: `\u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C ${(goal - added).toLocaleString()} ${pluralRu(goal - added, WORDS5)}`
       });
     }
     const st = this.metaEl.createDiv({ cls: "fh-streak" + (streak > 0 ? " is-active" : "") });
@@ -5052,25 +5269,25 @@ var CalendarView = class extends import_obsidian6.ItemView {
         col.addEventListener("click", () => this.select(k));
         labels.createDiv({
           cls: "fh-bar-label" + (k === today ? " is-today" : ""),
-          text: (0, import_obsidian6.moment)(k, KEY3).format("dd")
+          text: (0, import_obsidian7.moment)(k, KEY3).format("dd")
         });
       });
       this.beakers = this.plugin.settings.weekBeakers ? new BeakerChart(Array.from(plot2.querySelectorAll(".fh-bar-col")), this.animated) : null;
     }
-    this.weekEl.querySelector(".fh-week-total")?.setText(`${total.toLocaleString()} ${pluralRu(total, WORDS4)}`);
+    this.weekEl.querySelector(".fh-week-total")?.setText(`${total.toLocaleString()} ${pluralRu(total, WORDS5)}`);
     const line2 = this.weekEl.querySelector(".fh-goal-line");
     const plot = this.weekEl.querySelector(".fh-bars");
     if (line2) {
       const geo = this.beakers && plot ? beakerGeometry(plot.clientHeight) : null;
       line2.style.bottom = geo ? `${(geo.base + goal / max * geo.inner) * PX}px` : `${goal / max * 100}%`;
-      (0, import_obsidian6.setTooltip)(line2, `\u0426\u0435\u043B\u044C: ${goal.toLocaleString()}`);
+      (0, import_obsidian7.setTooltip)(line2, `\u0426\u0435\u043B\u044C: ${goal.toLocaleString()}`);
     }
     this.weekEl.querySelectorAll(".fh-bar-col").forEach((col, i) => {
       const v = values[i];
       const bar = col.querySelector(".fh-bar");
       bar.style.height = v > 0 ? `max(4px, ${v / max * 100}%)` : "0";
       bar.toggleClass("is-done", goal > 0 && v >= goal);
-      (0, import_obsidian6.setTooltip)(col, `${(0, import_obsidian6.moment)(keys[i], KEY3).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS4)}`);
+      (0, import_obsidian7.setTooltip)(col, `${(0, import_obsidian7.moment)(keys[i], KEY3).format("dd, D MMM")}: ${v.toLocaleString()} ${pluralRu(v, WORDS5)}`);
     });
     if (this.beakers && plot) {
       const set = this.plugin.settings;
@@ -5096,9 +5313,27 @@ var CalendarView = class extends import_obsidian6.ItemView {
     el.toggle(list.length > 0);
     if (!list.length) return;
     el.empty();
+    const set = this.plugin.settings;
+    applyBarFx(el, set.levelBarFx);
     const head = el.createDiv({ cls: "fh-row-between" });
     head.createDiv({ cls: "fh-title", text: "\u0412\u0435\u0442\u043A\u0438" });
-    if (!this.plugin.tracker.ready) head.createDiv({ cls: "fh-muted", text: "\u043F\u043E\u0434\u0441\u0447\u0451\u0442\u2026" });
+    const right = head.createDiv({ cls: "fh-branches-tools" });
+    if (!this.plugin.tracker.ready) right.createDiv({ cls: "fh-muted", text: "\u043F\u043E\u0434\u0441\u0447\u0451\u0442\u2026" });
+    const style = right.createEl("button", { cls: "clickable-icon fh-branches-style", attr: { "aria-label": "\u0412\u0438\u0434 \u043F\u043E\u043B\u043E\u0441" } });
+    (0, import_obsidian7.setIcon)(style, "palette");
+    style.addEventListener("click", (e) => {
+      const menu = new import_obsidian7.Menu();
+      for (const [fx, title] of Object.entries(BAR_FX)) {
+        menu.addItem(
+          (it) => it.setTitle(title).setChecked(set.levelBarFx === fx).onClick(async () => {
+            set.levelBarFx = fx;
+            await this.plugin.saveSettings();
+            this.plugin.levels.refreshViews();
+          })
+        );
+      }
+      menu.showAtMouseEvent(e);
+    });
     list.forEach((b, i) => {
       const row = el.createDiv({ cls: "fh-branch-row" });
       row.style.setProperty("--i", String(i));
@@ -5115,9 +5350,9 @@ var CalendarView = class extends import_obsidian6.ItemView {
         fill.style.width = pct;
       }
       row.createSpan({ cls: "fh-muted fh-branch-xp", text: `${b.info.xp.toLocaleString()} XP` });
-      (0, import_obsidian6.setTooltip)(
+      (0, import_obsidian7.setTooltip)(
         row,
-        `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${b.info.level}: ${b.info.xp.toLocaleString()} / ${b.info.next.toLocaleString()} XP \xB7 ${b.notes} ${pluralRu(b.notes, NOTES)} \xB7 ${b.words.toLocaleString()} ${pluralRu(b.words, WORDS4)}`
+        `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${b.info.level}: ${b.info.xp.toLocaleString()} / ${b.info.next.toLocaleString()} XP \xB7 ${b.notes} ${pluralRu(b.notes, NOTES2)} \xB7 ${b.words.toLocaleString()} ${pluralRu(b.words, WORDS5)}`
       );
       row.addEventListener("click", () => {
         const index = this.plugin.findIndex(b.folder);
@@ -5128,10 +5363,10 @@ var CalendarView = class extends import_obsidian6.ItemView {
   renderMonthHeader(card) {
     const head = card.createDiv({ cls: "fh-month-head" });
     const prev = head.createEl("button", { cls: "clickable-icon fh-nav", attr: { "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446" } });
-    (0, import_obsidian6.setIcon)(prev, "chevron-left");
+    (0, import_obsidian7.setIcon)(prev, "chevron-left");
     head.createDiv({ cls: "fh-month-title" });
     const next = head.createEl("button", { cls: "clickable-icon fh-nav", attr: { "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446" } });
-    (0, import_obsidian6.setIcon)(next, "chevron-right");
+    (0, import_obsidian7.setIcon)(next, "chevron-right");
     const todayBtn = head.createEl("button", { cls: "fh-today-btn", text: "\u0421\u0435\u0433\u043E\u0434\u043D\u044F" });
     prev.addEventListener("click", () => {
       this.month = this.month.clone().subtract(1, "month");
@@ -5142,7 +5377,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
       this.renderMonth("left");
     });
     todayBtn.addEventListener("click", () => {
-      const target = (0, import_obsidian6.moment)().startOf("month");
+      const target = (0, import_obsidian7.moment)().startOf("month");
       const dir = target.isSame(this.month) ? "none" : target.isAfter(this.month) ? "left" : "right";
       this.month = target;
       this.select(todayKey());
@@ -5185,15 +5420,15 @@ var CalendarView = class extends import_obsidian6.ItemView {
         for (let k = 0; k < Math.min(3, created); k++) dots.createSpan();
       }
       this.applyHeat(cell, words3);
-      const parts = [`${d.format("D MMMM")}: ${words3.toLocaleString()} ${pluralRu(words3, WORDS4)}`];
-      if (created) parts.push(`${created} ${pluralRu(created, NOTES)} \u0441\u043E\u0437\u0434\u0430\u043D\u043E`);
+      const parts = [`${d.format("D MMMM")}: ${words3.toLocaleString()} ${pluralRu(words3, WORDS5)}`];
+      if (created) parts.push(`${created} ${pluralRu(created, NOTES2)} \u0441\u043E\u0437\u0434\u0430\u043D\u043E`);
       const wo = workouts[key2];
       if (wo?.length) {
         cell.addClass("has-workout");
-        (0, import_obsidian6.setIcon)(cell.createSpan({ cls: "fh-day-train" }), "flame");
+        (0, import_obsidian7.setIcon)(cell.createSpan({ cls: "fh-day-train" }), "flame");
         parts.push(`\u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0430: ${summarize(wo, 3)}`);
       }
-      (0, import_obsidian6.setTooltip)(cell, parts.join(" \xB7 "));
+      (0, import_obsidian7.setTooltip)(cell, parts.join(" \xB7 "));
       cell.addEventListener("click", () => {
         if (this.selected === key2) void this.openDay(key2);
         else this.select(key2);
@@ -5212,7 +5447,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
     if (cell) {
       cell.addClass("is-selected");
     } else {
-      const m = (0, import_obsidian6.moment)(key2, KEY3).startOf("month");
+      const m = (0, import_obsidian7.moment)(key2, KEY3).startOf("month");
       const dir = m.isAfter(this.month) ? "left" : "right";
       this.month = m;
       this.renderMonth(dir);
@@ -5229,7 +5464,7 @@ var CalendarView = class extends import_obsidian6.ItemView {
     const el = this.detailsEl;
     if (!el) return;
     const key2 = this.selected;
-    const date = (0, import_obsidian6.moment)(key2, KEY3);
+    const date = (0, import_obsidian7.moment)(key2, KEY3);
     const stat = this.plugin.wordStats[key2] ?? { added: 0, removed: 0 };
     const created = this.createdNotesByDay().get(key2) ?? [];
     const daily = findDaily(this.app, this.plugin.settings, key2);
@@ -5242,13 +5477,13 @@ var CalendarView = class extends import_obsidian6.ItemView {
     const title = date.format("D MMMM YYYY, dddd");
     el.createDiv({ cls: "fh-title", text: title.charAt(0).toUpperCase() + title.slice(1) });
     const line2 = el.createDiv({ cls: "fh-detail-line" });
-    (0, import_obsidian6.setIcon)(line2.createSpan({ cls: "fh-icon" }), "pencil");
-    line2.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS4)} \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E` });
+    (0, import_obsidian7.setIcon)(line2.createSpan({ cls: "fh-icon" }), "pencil");
+    line2.createSpan({ text: `${stat.added.toLocaleString()} ${pluralRu(stat.added, WORDS5)} \u043D\u0430\u043F\u0438\u0441\u0430\u043D\u043E` });
     if (stat.removed) line2.createSpan({ cls: "fh-muted", text: ` \xB7 ${stat.removed.toLocaleString()} \u0443\u0434\u0430\u043B\u0435\u043D\u043E` });
     renderDayWorkouts(el, this.plugin, key2);
     renderDayHealth(el, this.plugin, key2);
     const btn = el.createEl("button", { cls: "mod-cta fh-daily-btn" });
-    (0, import_obsidian6.setIcon)(btn.createSpan(), daily ? "file-text" : "file-plus");
+    (0, import_obsidian7.setIcon)(btn.createSpan(), daily ? "file-text" : "file-plus");
     btn.createSpan({ text: daily ? "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043D\u044F" });
     btn.addEventListener("click", () => void this.openDay(key2));
     if (created.length) {
@@ -5276,208 +5511,6 @@ var CalendarView = class extends import_obsidian6.ItemView {
     }
     for (const list of map.values()) list.sort((a, b) => a.stat.ctime - b.stat.ctime);
     return map;
-  }
-};
-
-// src/branch-levels.ts
-var import_obsidian7 = require("obsidian");
-
-// src/levels.ts
-var XP_PER_NOTE = 25;
-function branchXp(words3, notes) {
-  return Math.max(0, Math.round(words3)) + Math.max(0, notes) * XP_PER_NOTE;
-}
-function xpForLevel(level) {
-  return 100 * level * (level + 1);
-}
-function levelFromXp(xp) {
-  const safe = Math.max(0, xp);
-  let level = Math.floor((-1 + Math.sqrt(1 + safe / 25)) / 2);
-  while (xpForLevel(level + 1) <= safe) level++;
-  while (level > 0 && xpForLevel(level) > safe) level--;
-  const floor = xpForLevel(level);
-  const next = xpForLevel(level + 1);
-  return { level, xp: safe, floor, next, progress: (safe - floor) / (next - floor) };
-}
-var LEVEL_FENCE = ["```folder-hub-level", "```"];
-function stripLevelFence(lines) {
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() === LEVEL_FENCE[0] && lines[i + 1]?.trim() === LEVEL_FENCE[1]) {
-      i++;
-      continue;
-    }
-    out.push(lines[i]);
-  }
-  return out;
-}
-
-// src/branch-levels.ts
-var NOTES2 = ["\u0437\u0430\u043C\u0435\u0442\u043A\u0430", "\u0437\u0430\u043C\u0435\u0442\u043A\u0438", "\u0437\u0430\u043C\u0435\u0442\u043E\u043A"];
-var WORDS5 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
-var LevelCard = class extends import_obsidian7.MarkdownRenderChild {
-  constructor(el, levels, sourcePath) {
-    super(el);
-    this.levels = levels;
-    this.sourcePath = sourcePath;
-    this.shownLevel = -1;
-  }
-  onload() {
-    this.levels.cards.add(this);
-    this.update();
-  }
-  onunload() {
-    this.levels.cards.delete(this);
-  }
-  update() {
-    const file = this.levels.plugin.app.vault.getAbstractFileByPath(this.sourcePath);
-    const folder = file instanceof import_obsidian7.TFile ? file.parent : null;
-    const el = this.containerEl;
-    const set = this.levels.plugin.settings;
-    el.toggleClass("fh-no-anim", !set.animations);
-    for (const fx of ["energy", "ripple", "shine", "liquid", "none"]) el.toggleClass(`fh-bar-${fx}`, set.levelBarFx === fx);
-    if (!folder || folder.isRoot()) {
-      el.empty();
-      return;
-    }
-    const st = this.levels.stats(folder);
-    const levelChanged = this.shownLevel !== -1 && st.info.level !== this.shownLevel;
-    const first = this.shownLevel === -1;
-    this.shownLevel = st.info.level;
-    if (first || !el.querySelector(".fh-level-card")) {
-      el.empty();
-      const card = el.createDiv({ cls: "fh-level-card" });
-      card.createDiv({ cls: "fh-level-badge" });
-      const body = card.createDiv({ cls: "fh-level-body" });
-      body.createDiv({ cls: "fh-level-title" });
-      body.createDiv({ cls: "fh-level-bar" }).createDiv({ cls: "fh-level-fill" });
-      body.createDiv({ cls: "fh-level-meta" });
-      el.createDiv({ cls: "fh-level-subs" });
-    }
-    const badge = el.querySelector(".fh-level-badge");
-    badge.setText(String(st.info.level));
-    if (levelChanged) {
-      badge.removeClass("fh-level-up");
-      void badge.offsetWidth;
-      badge.addClass("fh-level-up");
-    }
-    el.querySelector(".fh-level-title").setText(`\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${st.info.level} \xB7 ${folder.name}`);
-    const fill = el.querySelector(".fh-level-fill");
-    const pct = `${Math.round(st.info.progress * 100)}%`;
-    if (first) {
-      fill.style.width = "0%";
-      window.requestAnimationFrame(() => window.requestAnimationFrame(() => fill.style.width = pct));
-    } else {
-      fill.style.width = pct;
-    }
-    const liquid = set.levelBarFx === "liquid";
-    const animated = set.animations && !this.levels.plugin.motionReduced();
-    if (liquid) liquidTube(fill.parentElement, st.info.progress, animated, set.liquidColor);
-    const toNext = st.info.next - st.info.xp;
-    el.querySelector(".fh-level-meta").setText(
-      st.complete ? `${st.info.xp.toLocaleString()} / ${st.info.next.toLocaleString()} XP \xB7 \u0434\u043E ${st.info.level + 1}-\u0433\u043E: ${toNext.toLocaleString()} \xB7 ${st.notes} ${pluralRu(st.notes, NOTES2)} \xB7 ${st.words.toLocaleString()} ${pluralRu(st.words, WORDS5)}` : "\u041F\u043E\u0434\u0441\u0447\u0451\u0442 \u0441\u043B\u043E\u0432\u2026"
-    );
-    const subsEl = el.querySelector(".fh-level-subs");
-    subsEl.empty();
-    const subs = this.levels.subBranches(folder);
-    subs.forEach((sub, i) => {
-      const row = subsEl.createDiv({ cls: "fh-level-sub" });
-      row.style.setProperty("--i", String(i));
-      row.createSpan({ cls: "fh-level-sub-badge", text: String(sub.info.level) });
-      row.createSpan({ cls: "fh-level-sub-name", text: sub.folder.name });
-      const bar = row.createDiv({ cls: "fh-level-bar is-small" }).createDiv({ cls: "fh-level-fill" });
-      bar.style.width = `${Math.round(sub.info.progress * 100)}%`;
-      if (liquid) liquidTube(bar.parentElement, sub.info.progress, animated, set.liquidColor);
-    });
-  }
-};
-var BranchLevels = class {
-  constructor(plugin) {
-    this.plugin = plugin;
-    this.cards = /* @__PURE__ */ new Set();
-    this.lastLevels = /* @__PURE__ */ new Map();
-    this.updateTimer = null;
-  }
-  start() {
-    this.plugin.registerMarkdownCodeBlockProcessor(
-      "folder-hub-level",
-      (_src, el, ctx) => {
-        if (!this.plugin.settings.branchLevels) return;
-        ctx.addChild(new LevelCard(el, this, ctx.sourcePath));
-      }
-    );
-  }
-  stats(folder) {
-    let words3 = 0;
-    let notes = 0;
-    let complete = this.plugin.tracker.ready;
-    const walk = (dir) => {
-      for (const child of dir.children) {
-        if (child instanceof import_obsidian7.TFolder) {
-          if (!this.plugin.isExcluded(child)) walk(child);
-        } else if (child instanceof import_obsidian7.TFile && child.extension === "md" && !this.plugin.isIndexNote(child)) {
-          notes++;
-          const w = this.plugin.tracker.wordsOf(child.path);
-          if (w === void 0) complete = false;
-          else words3 += w;
-        }
-      }
-    };
-    walk(folder);
-    return { folder, words: words3, notes, info: levelFromXp(branchXp(words3, notes)), complete };
-  }
-  /** Nearest descendant folders that have their own index note. */
-  subBranches(folder) {
-    const out = [];
-    const walk = (dir) => {
-      for (const child of dir.children) {
-        if (!(child instanceof import_obsidian7.TFolder) || this.plugin.isExcluded(child)) continue;
-        if (this.plugin.findIndex(child)) out.push(this.stats(child));
-        else walk(child);
-      }
-    };
-    walk(folder);
-    return out.sort((a, b) => b.info.xp - a.info.xp);
-  }
-  /** Top-level branches (for the calendar panel). */
-  topBranches() {
-    return this.subBranches(this.plugin.app.vault.getRoot());
-  }
-  /** Called once the tracker has counted every note. */
-  onReady() {
-    for (const folder of this.indexFolders()) this.lastLevels.set(folder.path, this.stats(folder).info.level);
-    this.refreshViews();
-  }
-  /** Called after a note's word count changed. */
-  onWordsUpdated(file) {
-    if (!this.plugin.tracker.ready || !this.plugin.settings.branchLevels) return;
-    for (let dir = file.parent; dir && !dir.isRoot(); dir = dir.parent) {
-      const index = this.plugin.findIndex(dir);
-      if (!index) continue;
-      const level = this.stats(dir).info.level;
-      const prev = this.lastLevels.get(dir.path);
-      this.lastLevels.set(dir.path, level);
-      if (prev !== void 0 && level > prev) {
-        new import_obsidian7.Notice(`\u2B06 \u0412\u0435\u0442\u043A\u0430 \xAB${dir.name}\xBB \u0434\u043E\u0441\u0442\u0438\u0433\u043B\u0430 ${level}-\u0433\u043E \u0443\u0440\u043E\u0432\u043D\u044F!`, 6e3);
-        this.plugin.graphFx.burst(index.path);
-      }
-    }
-    this.scheduleRefresh();
-  }
-  scheduleRefresh() {
-    if (this.updateTimer !== null) window.clearTimeout(this.updateTimer);
-    this.updateTimer = window.setTimeout(() => {
-      this.updateTimer = null;
-      this.refreshViews();
-    }, 1200);
-  }
-  refreshViews() {
-    this.cards.forEach((c) => c.update());
-    this.plugin.calendarViews().forEach((v) => v.renderBranches());
-    this.plugin.profile.scheduleRefresh();
-  }
-  indexFolders() {
-    return this.plugin.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian7.TFolder && !f.isRoot() && !!this.plugin.findIndex(f));
   }
 };
 
@@ -15013,8 +15046,8 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
         await this.plugin.updateAll(false);
       })
     );
-    new import_obsidian19.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u043F\u043E\u043B\u043E\u0441\u044B \u0443\u0440\u043E\u0432\u043D\u044F").setDesc("\u042D\u043D\u0435\u0440\u0433\u0438\u044F \u0442\u0435\u0447\u0451\u0442 \u043A \u043A\u0440\u0430\u044E \u043F\u043E\u043B\u043E\u0441\u044B, \u0440\u044F\u0431\u044C \u0431\u0435\u0436\u0438\u0442 \u043F\u043E \u043D\u0435\u0439 \u0432\u043E\u043B\u043D\u0430\u043C\u0438, \u0431\u043B\u0438\u043A \u0438\u0437\u0440\u0435\u0434\u043A\u0430 \u043F\u0440\u043E\u0431\u0435\u0433\u0430\u0435\u0442. \xAB\u041F\u0438\u043A\u0441\u0435\u043B\u044C\u043D\u0430\u044F \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C\xBB \u2014 \u043F\u043E\u043B\u043E\u0441\u0430 \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0441\u0442\u0435\u043A\u043B\u044F\u043D\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0438\u0440\u043A\u043E\u0439 \u0441 \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C\u044E, \u0440\u044F\u0431\u044C\u044E \u0438 \u043F\u0443\u0437\u044B\u0440\u044C\u043A\u0430\u043C\u0438 (\u0446\u0432\u0435\u0442 \u2014 \u043A\u0430\u043A \u0443 \u043C\u0435\u043D\u0437\u0443\u0440\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435). \u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438 \u2014 \u0441\u043F\u043E\u043A\u043E\u0439\u043D\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430.").addDropdown(
-      (d) => d.addOptions({ energy: "\u042D\u043D\u0435\u0440\u0433\u0438\u044F", ripple: "\u0420\u044F\u0431\u044C", shine: "\u0411\u043B\u0438\u043A", liquid: "\u041F\u0438\u043A\u0441\u0435\u043B\u044C\u043D\u0430\u044F \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C (\u043F\u0440\u043E\u0431\u0438\u0440\u043A\u0438)", none: "\u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438" }).setValue(s.levelBarFx).onChange(async (v) => {
+    new import_obsidian19.Setting(containerEl).setName("\u0410\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u043F\u043E\u043B\u043E\u0441\u044B \u0443\u0440\u043E\u0432\u043D\u044F").setDesc("\u0414\u043B\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0443\u0440\u043E\u0432\u043D\u044F \u0432 \u0433\u043B\u0430\u0432\u043D\u044B\u0445 \u0444\u0430\u0439\u043B\u0430\u0445 \u0438 \u0441\u043F\u0438\u0441\u043A\u0430 \xAB\u0412\u0435\u0442\u043A\u0438\xBB \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435 (\u0442\u0430\u043C \u0435\u0433\u043E \u043C\u043E\u0436\u043D\u043E \u0441\u043C\u0435\u043D\u0438\u0442\u044C \u0438 \u043A\u043D\u043E\u043F\u043A\u043E\u0439 \u0432 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435). \u042D\u043D\u0435\u0440\u0433\u0438\u044F \u0442\u0435\u0447\u0451\u0442 \u043A \u043A\u0440\u0430\u044E \u043F\u043E\u043B\u043E\u0441\u044B, \u0440\u044F\u0431\u044C \u0431\u0435\u0436\u0438\u0442 \u043F\u043E \u043D\u0435\u0439 \u0432\u043E\u043B\u043D\u0430\u043C\u0438, \u0431\u043B\u0438\u043A \u0438\u0437\u0440\u0435\u0434\u043A\u0430 \u043F\u0440\u043E\u0431\u0435\u0433\u0430\u0435\u0442. \xAB\u041F\u0438\u043A\u0441\u0435\u043B\u044C\u043D\u0430\u044F \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C\xBB \u2014 \u043F\u043E\u043B\u043E\u0441\u0430 \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u0441\u0442\u0435\u043A\u043B\u044F\u043D\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0438\u0440\u043A\u043E\u0439 \u0441 \u0436\u0438\u0434\u043A\u043E\u0441\u0442\u044C\u044E, \u0440\u044F\u0431\u044C\u044E \u0438 \u043F\u0443\u0437\u044B\u0440\u044C\u043A\u0430\u043C\u0438 (\u0446\u0432\u0435\u0442 \u2014 \u043A\u0430\u043A \u0443 \u043C\u0435\u043D\u0437\u0443\u0440\u043E\u043A \u0432 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u0435). \u0411\u0435\u0437 \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u0438 \u2014 \u0441\u043F\u043E\u043A\u043E\u0439\u043D\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430.").addDropdown(
+      (d) => d.addOptions(BAR_FX).setValue(s.levelBarFx).onChange(async (v) => {
         s.levelBarFx = v;
         await save();
         this.plugin.levels.refreshViews();

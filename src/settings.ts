@@ -3,6 +3,7 @@ import type { ProfileTheme } from "./profile-view";
 import type { SceneSetting } from "./ascii";
 import { COMPANIONS, Companion } from "./companions";
 import type { SceneStyle } from "./pixel-scene";
+import { BAR_FX, BarFx } from "./branch-levels";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
 import { DIRECTIONS, TreeStyle } from "./skilltree";
@@ -73,7 +74,7 @@ export interface FolderHubSettings {
 	// Branch levels
 	branchLevels: boolean;
 	/** Animation of the level bar. */
-	levelBarFx: "energy" | "ripple" | "shine" | "liquid" | "none";
+	levelBarFx: BarFx;
 	/** "Last 7 days" as pixel beakers; liquid colour ("" = Obsidian accent); a hue per day. */
 	weekBeakers: boolean;
 	liquidColor: string;
@@ -1436,13 +1437,13 @@ export class FolderHubSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Анимация полосы уровня")
-			.setDesc("Энергия течёт к краю полосы, рябь бежит по ней волнами, блик изредка пробегает. «Пиксельная жидкость» — полоса становится стеклянной пробиркой с жидкостью, рябью и пузырьками (цвет — как у мензурок в календаре). Без анимации — спокойная полоса.")
+			.setDesc("Для карточки уровня в главных файлах и списка «Ветки» в календаре (там его можно сменить и кнопкой в заголовке). Энергия течёт к краю полосы, рябь бежит по ней волнами, блик изредка пробегает. «Пиксельная жидкость» — полоса становится стеклянной пробиркой с жидкостью, рябью и пузырьками (цвет — как у мензурок в календаре). Без анимации — спокойная полоса.")
 			.addDropdown((d) =>
 				d
-					.addOptions({ energy: "Энергия", ripple: "Рябь", shine: "Блик", liquid: "Пиксельная жидкость (пробирки)", none: "Без анимации" })
+					.addOptions(BAR_FX)
 					.setValue(s.levelBarFx)
 					.onChange(async (v) => {
-						s.levelBarFx = v as typeof s.levelBarFx;
+						s.levelBarFx = v as BarFx;
 						await save();
 						this.plugin.levels.refreshViews();
 					}),

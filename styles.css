@@ -1671,3 +1671,6 @@
 .fh-level-bar.is-liquid { height: 14px; background: none; border-radius: 0; overflow: visible; box-shadow: none; }
 .fh-level-bar.is-small.is-liquid { height: 10px; }
 .fh-level-bar.is-liquid .fh-level-fill { display: none; }
+.fh-branches-tools { display: flex; align-items: center; gap: 6px; }
+.fh-branches-style { padding: 2px; opacity: 0.6; }
+.fh-branches-style:hover { opacity: 1; }

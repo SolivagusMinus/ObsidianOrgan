@@ -2,7 +2,23 @@ import { MarkdownPostProcessorContext, MarkdownRenderChild, Notice, TFile, TFold
 import type FolderHubPlugin from "./main";
 import { LevelInfo, branchXp, levelFromXp } from "./levels";
 import { pluralRu } from "./words";
-import { liquidTube } from "./liquid";
+import { dropTube, liquidTube } from "./liquid";
+
+export type BarFx = "energy" | "ripple" | "shine" | "liquid" | "none";
+
+/** Looks of the level bars, as offered in settings and in the calendar's "Ветки" menu. */
+export const BAR_FX: Record<BarFx, string> = {
+	energy: "Энергия",
+	ripple: "Рябь",
+	shine: "Блик",
+	liquid: "Пиксельная жидкость (пробирки)",
+	none: "Без анимации",
+};
+
+/** Marks `el` with the chosen bar look (CSS classes fh-bar-*). */
+export function applyBarFx(el: HTMLElement, fx: BarFx) {
+	for (const k of Object.keys(BAR_FX)) el.toggleClass(`fh-bar-${k}`, fx === k);
+}
 
 export interface BranchStats {
 	folder: TFolder;
@@ -43,7 +59,7 @@ class LevelCard extends MarkdownRenderChild {
 		const el = this.containerEl;
 		const set = this.levels.plugin.settings;
 		el.toggleClass("fh-no-anim", !set.animations);
-		for (const fx of ["energy", "ripple", "shine", "liquid", "none"]) el.toggleClass(`fh-bar-${fx}`, set.levelBarFx === fx);
+		applyBarFx(el, set.levelBarFx);
 		if (!folder || folder.isRoot()) {
 			el.empty();
 			return;
@@ -83,6 +99,7 @@ class LevelCard extends MarkdownRenderChild {
 		const liquid = set.levelBarFx === "liquid";
 		const animated = set.animations && !this.levels.plugin.motionReduced();
 		if (liquid) liquidTube(fill.parentElement!, st.info.progress, animated, set.liquidColor);
+		else dropTube(fill.parentElement!);
 		const toNext = st.info.next - st.info.xp;
 		el.querySelector(".fh-level-meta")!.setText(
 			st.complete

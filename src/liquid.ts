@@ -346,6 +346,14 @@ export function liquidTube(bar: HTMLElement, progress: number, animated: boolean
 	v.start();
 }
 
+/** Back to a plain level bar (the look was switched away from liquid). */
+export function dropTube(bar: HTMLElement) {
+	if (!bar.hasClass("is-liquid")) return;
+	bar.removeClass("is-liquid");
+	tubes.get(bar)?.canvas.remove();
+	tubes.delete(bar);
+}
+
 /** Hue-rotated copies of a colour for "every day its own colour". */
 export function rainbow(base: string, n: number): string[] {
 	const [r, g, b] = parseColor(base);

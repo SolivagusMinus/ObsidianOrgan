@@ -1,4 +1,5 @@
-import { ItemView, TFile, WorkspaceLeaf, moment, setIcon, setTooltip } from "obsidian";
+import { ItemView, Menu, TFile, WorkspaceLeaf, moment, setIcon, setTooltip } from "obsidian";
+import { BAR_FX, BarFx, applyBarFx } from "./branch-levels";
 import type FolderHubPlugin from "./main";
 import { findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
@@ -344,9 +345,31 @@ export class CalendarView extends ItemView {
 		if (!list.length) return;
 
 		el.empty();
+		const set = this.plugin.settings;
+		applyBarFx(el, set.levelBarFx);
 		const head = el.createDiv({ cls: "fh-row-between" });
 		head.createDiv({ cls: "fh-title", text: "Ветки" });
-		if (!this.plugin.tracker.ready) head.createDiv({ cls: "fh-muted", text: "подсчёт…" });
+		const right = head.createDiv({ cls: "fh-branches-tools" });
+		if (!this.plugin.tracker.ready) right.createDiv({ cls: "fh-muted", text: "подсчёт…" });
+		// The bar look, right here (the same setting as in Настройки → «Граф» → «Анимация полосы уровня»).
+		const style = right.createEl("button", { cls: "clickable-icon fh-branches-style", attr: { "aria-label": "Вид полос" } });
+		setIcon(style, "palette");
+		style.addEventListener("click", (e) => {
+			const menu = new Menu();
+			for (const [fx, title] of Object.entries(BAR_FX) as [BarFx, string][]) {
+				menu.addItem((it) =>
+					it
+						.setTitle(title)
+						.setChecked(set.levelBarFx === fx)
+						.onClick(async () => {
+							set.levelBarFx = fx;
+							await this.plugin.saveSettings();
+							this.plugin.levels.refreshViews();
+						}),
+				);
+			}
+			menu.showAtMouseEvent(e);
+		});
 
 		list.forEach((b, i) => {
 			const row = el.createDiv({ cls: "fh-branch-row" });

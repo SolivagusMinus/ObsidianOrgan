@@ -2,7 +2,7 @@ import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type { ProfileTheme } from "./profile-view";
 import type { SceneSetting } from "./ascii";
 import { COMPANIONS, Companion } from "./companions";
-import type { SceneStyle } from "./pixel-scene";
+import { PIXEL_SIZES, PixelSize, SceneStyle } from "./pixel-scene";
 import { BAR_FX, BarFx } from "./branch-levels";
 import type FolderHubPlugin from "./main";
 import type { Layout, SortBy, SortOrder } from "./render";
@@ -100,6 +100,8 @@ export interface FolderHubSettings {
 	/** Look of the writing companion's scene and of the workout campfire. */
 	companionStyle: SceneStyle;
 	campStyle: SceneStyle;
+	/** Pixel size of the pixel-art scenes. */
+	pixelSize: PixelSize;
 	/** On Android: write widget.json for the home-screen widgets app. */
 	widgetExport: boolean;
 
@@ -266,6 +268,7 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	phraseFx: "glitch",
 	companionStyle: "ascii",
 	campStyle: "ascii",
+	pixelSize: "medium",
 	widgetExport: true,
 	studyEnabled: true,
 	studyNewPerDay: 10,
@@ -908,6 +911,19 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					.setValue(s.companionStyle)
 					.onChange(async (v) => {
 						s.companionStyle = v as SceneStyle;
+						await save();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Размер пикселя")
+			.setDesc("Для пиксель-арта спутника и костра тренировок. Крупные — грубо и издалека читаемо, мелкие — больше деталей (лицо, складки, пламя).")
+			.addDropdown((d) =>
+				d
+					.addOptions(PIXEL_SIZES)
+					.setValue(s.pixelSize)
+					.onChange(async (v) => {
+						s.pixelSize = v as PixelSize;
 						await save();
 					}),
 			);

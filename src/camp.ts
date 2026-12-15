@@ -44,8 +44,8 @@ export const CAMP_FIRE = 1;
 export const CAMP_GLOW = 2;
 
 /** The campfire for the pixel-art look; `layer` marks flame and glow. */
-export function campPixels(st: WorkoutStats, t: number, fw = -1): PixelFrame {
-	const d = campDraw(st, t, fw);
+export function campPixels(st: WorkoutStats, t: number, fw = -1, q = 1): PixelFrame {
+	const d = campDraw(st, t, fw, q);
 	const { r } = d;
 	const glow = r.changedSamples(d.g0, d.g1);
 	const fire = r.changedSamples(d.f0, d.f1);
@@ -96,8 +96,8 @@ interface CampDraw {
 	f1: Float32Array;
 }
 
-function campDraw(st: WorkoutStats, t: number, fw: number): CampDraw {
-	const r = new Raster(OWL_COLS, OWL_ROWS);
+function campDraw(st: WorkoutStats, t: number, fw: number, q = 1): CampDraw {
+	const r = new Raster(OWL_COLS, OWL_ROWS, q);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
 	// Zoomed in: the visible stage is about x 6..58, y 8..43.
 	r.scaleAround(ZOOM, 32, 39);

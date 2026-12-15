@@ -37,8 +37,6 @@ export function centred(text: string, col: number, row: number, cols: number): L
 }
 
 export class Raster {
-	readonly sx = 2;
-	readonly sy = 3;
 	readonly w: number;
 	readonly h: number;
 	private buf: Float32Array;
@@ -48,7 +46,13 @@ export class Raster {
 	private ox = 0;
 	private oy = 0;
 
-	constructor(readonly cols: number, readonly rows: number) {
+	/** `q` multiplies the samples per character cell (2×3 by default): finer pixels for the pixel-art look. */
+	readonly sx: number;
+	readonly sy: number;
+
+	constructor(readonly cols: number, readonly rows: number, q = 1) {
+		this.sx = 2 * q;
+		this.sy = 3 * q;
 		this.w = cols * this.sx;
 		this.h = rows * this.sy;
 		this.buf = new Float32Array(this.w * this.h);
@@ -65,6 +69,19 @@ export class Raster {
 		this.k *= k;
 		this.ox = x - px * this.k;
 		this.oy = y - py * this.k;
+	}
+
+	private saved: [number, number, number][] = [];
+
+	/** Remembers the current transform (see pop). */
+	push() {
+		this.saved.push([this.k, this.ox, this.oy]);
+	}
+
+	/** Back to the transform of the last push. */
+	pop() {
+		const t = this.saved.pop();
+		if (t) [this.k, this.ox, this.oy] = t;
 	}
 
 	resetTransform() {

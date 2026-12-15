@@ -5,7 +5,7 @@ import { MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
 import type FolderHubPlugin from "./main";
 import { FIREWORK_FRAMES, SceneKind, SceneSetting, WriteState, autoScene, fireworkFrame, motivation, sceneFrame } from "./ascii";
 import { Companion, companionFrame, companionMotivation, companionPixels } from "./companions";
-import { PixelScene, SceneStyle } from "./pixel-scene";
+import { PIXEL_DETAIL, PixelScene, SceneStyle } from "./pixel-scene";
 import type { PixelFrame } from "./raster";
 import { todayKey } from "./tracker";
 import { computeStreak, idleDays } from "./words";
@@ -50,6 +50,8 @@ const WHO: Record<string, Companion> = {
 	падальщик: "scavenger", падальщики: "scavenger", scavenger: "scavenger", scavengers: "scavenger",
 	ползун: "crawler", "ползун-воин": "crawler", crawler: "crawler",
 	маг: "mage", некромант: "mage", отшельник: "mage", "маг-отшельник": "mage", mage: "mage", necromancer: "mage",
+	звездочёт: "wizard", звездочет: "wizard", волшебник: "wizard", колпак: "wizard", "маг-звездочёт": "wizard", wizard: "wizard",
+	лич: "lich", капюшон: "lich", "некромант-в-капюшоне": "lich", lich: "lich",
 };
 
 /** A creature named instead of a scene ("волк") → its companion; else undefined. */
@@ -82,7 +84,8 @@ export interface SceneSource {
 	/** Draws fireworks inside its own scene. */
 	fireworks?: boolean;
 	/** The same frame for the pixel-art look. */
-	pixels?(tick: number, fw?: number): PixelFrame;
+	/** `q` = detail (samples per cell multiplier, see PIXEL_DETAIL). */
+	pixels?(tick: number, fw?: number, q?: number): PixelFrame;
 }
 
 export interface PlayerOptions {
@@ -238,7 +241,8 @@ export class AsciiPlayer {
 		this.el.toggleClass("is-pixel", pixel);
 		if (pixel) {
 			const fwIn = fireworks ? this.fw : -1;
-			const f = src ? src.pixels!(t, fwIn) : companionPixels(who, st, t, fwIn);
+			const q = this.scenes.pixelDetail;
+			const f = src ? src.pixels!(t, fwIn, q) : companionPixels(who, st, t, fwIn, q);
 			if (!this.px) this.px = new PixelScene(this.el, this.pre);
 			this.px.draw(f, getComputedStyle(this.pre).color);
 			this.lastFrame = "";
@@ -333,6 +337,11 @@ export class AsciiScenes {
 
 	get companion(): Companion {
 		return this.plugin.settings.companion ?? "owl";
+	}
+
+	/** Pixel-art detail: 1 = big pixels (72×45), 2 = medium (144×90), 3 = small (216×135). */
+	get pixelDetail(): number {
+		return PIXEL_DETAIL[this.plugin.settings.pixelSize] ?? 2;
 	}
 
 	/** Look of a scene: the campfire ("camp") or the writing companion. */

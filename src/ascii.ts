@@ -102,13 +102,13 @@ export function owlFrame(st: WriteState, t: number, fw = -1): string {
 }
 
 /** The owl scene for the pixel-art look. */
-export function owlPixels(st: WriteState, t: number, fw = -1): PixelFrame {
-	const { r, labels } = owlScene(st, t, fw);
+export function owlPixels(st: WriteState, t: number, fw = -1, q = 1): PixelFrame {
+	const { r, labels } = owlScene(st, t, fw, q);
 	return r.pixelsWith(labels);
 }
 
-function owlScene(st: WriteState, t: number, fw: number): { r: Raster; labels: Label[] } {
-	const r = new Raster(OWL_COLS, OWL_ROWS);
+function owlScene(st: WriteState, t: number, fw: number, q = 1): { r: Raster; labels: Label[] } {
+	const r = new Raster(OWL_COLS, OWL_ROWS, q);
 	// Laid out on a 64-wide stage, scaled to the canvas.
 	r.scaleAround(OWL_COLS / 64, 0, 0);
 	const p = progressOf(st);

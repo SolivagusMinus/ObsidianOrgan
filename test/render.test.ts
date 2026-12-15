@@ -1427,3 +1427,32 @@ test("liquid: beakers fill from the bottom, keep their glass, tubes fill from th
 	assert.deepEqual(PX.parseColor(rb[0]), [124, 58, 237]);
 	assert.equal(new Set(rb).size, 7);
 });
+
+test("pixel scenes: finer pixel sizes draw the same scene with more pixels", () => {
+	const base = { today: 250, goal: 500, streak: 4, idleDays: 0, hour: 15 };
+	for (const [size, q] of Object.entries(PX.PIXEL_DETAIL)) {
+		for (const who of ["mage", "owl", "wolf"] as COMP.Companion[]) {
+			const f = COMP.companionPixels(who, base, 5, -1, q);
+			const g = PX.coarsen(f);
+			assert.equal(g.w, 72 * q, `${size} ${who}`);
+			assert.equal(g.h, 45 * q, `${size} ${who}`);
+			// The label doesn't depend on the pixel size.
+			assert.deepEqual(f.labels, COMP.companionPixels(who, base, 5, -1, 1).labels);
+		}
+	}
+	const log: WO.WorkoutLog = { "2026-12-05": [W1([10])], "2026-12-06": [W1([10])] };
+	const f3 = CAMP.campPixels(WO.workoutStats(log, "2026-12-06", 2), 4, -1, 3);
+	assert.equal(f3.w, 432);
+	assert.ok(f3.layer!.some((x) => x === CAMP.CAMP_FIRE));
+	// The ASCII frame is untouched by all this.
+	assert.equal(COMP.companionFrame("mage", base, 5).split("\n").length, 30);
+});
+
+test("companions: wizard variants have their block names", () => {
+	assert.equal(AV.parseCompanion("звездочёт"), "wizard");
+	assert.equal(AV.parseCompanion("Волшебник"), "wizard");
+	assert.equal(AV.parseCompanion("лич"), "lich");
+	assert.equal(AV.parseCompanion("капюшон"), "lich");
+	assert.equal(AV.parseCompanion("маг"), "mage");
+	assert.equal(AV.parseCompanion("некромант"), "mage"); // older notes keep their scene
+});

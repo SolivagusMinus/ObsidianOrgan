@@ -303,7 +303,7 @@ export class WorkoutTracker {
 		smooth: true,
 		fireworks: true,
 		frame: (t, fw) => campScene(this.stats(), t, fw),
-		pixels: (t, fw) => campPixels(this.stats(), t, fw),
+		pixels: (t, fw, q) => campPixels(this.stats(), t, fw, q),
 		phrase: (seed) => {
 			const s = this.plugin.settings;
 			return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });

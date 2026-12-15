@@ -1,6 +1,7 @@
 // The pixel-art look for the companion and campfire scenes: the same vector
-// drawing as the ASCII version, turned into big square pixels (72×45 — one
-// pixel per character column) in a few flat tones, like hand-made pixel art.
+// drawing as the ASCII version, turned into square pixels (72×45, 144×90 or
+// 216×135 — the user picks the size) in a few flat tones, like hand-made
+// pixel art.
 // Thin details are thickened rather than lost, every shape gets a dark
 // outline against the night so the silhouettes read at a glance, and the
 // tones shift in hue (cool shadows, warm light) instead of only getting
@@ -10,6 +11,11 @@
 import type { PixelFrame } from "./raster";
 
 export type SceneStyle = "ascii" | "pixel";
+
+/** Pixel size → raster detail (samples per character cell × q, two per pixel side). */
+export type PixelSize = "big" | "medium" | "small";
+export const PIXEL_DETAIL: Record<PixelSize, number> = { big: 1, medium: 2, small: 3 };
+export const PIXEL_SIZES: Record<PixelSize, string> = { big: "Крупные (72×45)", medium: "Средние (144×90)", small: "Мелкие (216×135)" };
 
 /** Flat tones above "empty". */
 export const STEPS = 5;

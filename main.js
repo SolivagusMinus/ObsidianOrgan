@@ -120,6 +120,8 @@ function idleDays(stats, todayKey2) {
 }
 
 // src/pixel-scene.ts
+var PIXEL_DETAIL = { big: 1, medium: 2, small: 3 };
+var PIXEL_SIZES = { big: "\u041A\u0440\u0443\u043F\u043D\u044B\u0435 (72\xD745)", medium: "\u0421\u0440\u0435\u0434\u043D\u0438\u0435 (144\xD790)", small: "\u041C\u0435\u043B\u043A\u0438\u0435 (216\xD7135)" };
 var STEPS = 5;
 var K = 2;
 var EMPTY = 0.045;
@@ -885,16 +887,17 @@ function centred(text, col, row, cols) {
   return { text, row, col: Math.max(0, Math.min(cols - text.length, col - Math.floor(text.length / 2))) };
 }
 var Raster = class {
-  constructor(cols, rows) {
+  constructor(cols, rows, q = 1) {
     this.cols = cols;
     this.rows = rows;
-    this.sx = 2;
-    this.sy = 3;
     this.clipBox = null;
     /** Scale and offset applied to every shape (x → ox + x·k). */
     this.k = 1;
     this.ox = 0;
     this.oy = 0;
+    this.saved = [];
+    this.sx = 2 * q;
+    this.sy = 3 * q;
     this.w = cols * this.sx;
     this.h = rows * this.sy;
     this.buf = new Float32Array(this.w * this.h);
@@ -909,6 +912,15 @@ var Raster = class {
     this.k *= k;
     this.ox = x - px * this.k;
     this.oy = y - py * this.k;
+  }
+  /** Remembers the current transform (see pop). */
+  push() {
+    this.saved.push([this.k, this.ox, this.oy]);
+  }
+  /** Back to the transform of the last push. */
+  pop() {
+    const t = this.saved.pop();
+    if (t) [this.k, this.ox, this.oy] = t;
   }
   resetTransform() {
     this.k = 1;
@@ -1166,12 +1178,12 @@ function owlFrame(st, t, fw = -1) {
   const { r, labels } = owlScene(st, t, fw);
   return r.asciiWith(labels);
 }
-function owlPixels(st, t, fw = -1) {
-  const { r, labels } = owlScene(st, t, fw);
+function owlPixels(st, t, fw = -1, q = 1) {
+  const { r, labels } = owlScene(st, t, fw, q);
   return r.pixelsWith(labels);
 }
-function owlScene(st, t, fw) {
-  const r = new Raster(OWL_COLS, OWL_ROWS);
+function owlScene(st, t, fw, q = 1) {
+  const r = new Raster(OWL_COLS, OWL_ROWS, q);
   r.scaleAround(OWL_COLS / 64, 0, 0);
   const p = progressOf(st);
   const mood = fw >= 0 ? "happy" : owlMood(st);
@@ -1599,7 +1611,9 @@ var COMPANIONS = {
   demon: "\u0414\u0435\u043C\u043E\u043D \u2014 \u043A\u0440\u0443\u0433 \u043F\u0440\u0438\u0437\u044B\u0432\u0430",
   scavenger: "\u041F\u0430\u0434\u0430\u043B\u044C\u0449\u0438\u043A\u0438 \u2014 \u043B\u0443\u0433 \u0443 \u0447\u0430\u0441\u0442\u043E\u043A\u043E\u043B\u0430",
   crawler: "\u041F\u043E\u043B\u0437\u0443\u043D-\u0432\u043E\u0438\u043D \u2014 \u0448\u0430\u0445\u0442\u0430",
-  mage: "\u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u2014 \u0431\u0430\u0448\u043D\u044F \u0441 \u0444\u043E\u043B\u0438\u0430\u043D\u0442\u043E\u043C"
+  mage: "\u041C\u0430\u0433 \u0443 \u043A\u0430\u0444\u0435\u0434\u0440\u044B \u2014 \u0431\u0430\u0448\u043D\u044F \u0441 \u0444\u043E\u043B\u0438\u0430\u043D\u0442\u043E\u043C (\u0432 \u043F\u0440\u043E\u0444\u0438\u043B\u044C)",
+  wizard: "\u041C\u0430\u0433-\u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u2014 \u043A\u043E\u043B\u043F\u0430\u043A, \u0431\u043E\u0440\u043E\u0434\u0430, \u043F\u043E\u0441\u043E\u0445 (\u0430\u043D\u0444\u0430\u0441)",
+  lich: "\u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u0432 \u043A\u0430\u043F\u044E\u0448\u043E\u043D\u0435 \u2014 \u0441\u043A\u043B\u0435\u043F \u0438 \u0433\u0440\u0438\u043C\u0443\u0430\u0440 (\u0430\u043D\u0444\u0430\u0441)"
 };
 var STAGE = 64;
 var HH = OWL_ROWS * STAGE * ASPECT / OWL_COLS;
@@ -1612,13 +1626,13 @@ var PIXEL_ZOOM = {
   mage: [1.26, 30, 40.5],
   scavenger: [1.25, 36, 41]
 };
-function companionPixels(who, st, t, fw = -1) {
-  if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
-  const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who]);
+function companionPixels(who, st, t, fw = -1, q = 1) {
+  if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw, q);
+  const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who], q);
   return r.pixelsWith(labels);
 }
-function companionScene(who, st, t, fw, zoom) {
-  const r = new Raster(OWL_COLS, OWL_ROWS);
+function companionScene(who, st, t, fw, zoom, q = 1) {
+  const r = new Raster(OWL_COLS, OWL_ROWS, q);
   r.scaleAround(OWL_COLS / STAGE, 0, 0);
   if (zoom) r.scaleAround(zoom[0], zoom[1], zoom[2]);
   const mood = fw >= 0 ? "happy" : owlMood(st);
@@ -2377,7 +2391,272 @@ var mage = (r, { st, t, mood, p }) => {
   if (sleep) zzz(r, hx + 2.5, hy - 4, t);
   return sign;
 };
-var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
+function bookshelf(r, x0, x1, y0, rows) {
+  const H3 = 5.4;
+  r.rect(x0 - 0.6, y0 - 0.6, x1 + 0.6, y0 + rows * H3 + 0.4, 0.06);
+  for (let row = 0; row < rows; row++) {
+    const base = y0 + (row + 1) * H3;
+    r.rect(x0 - 0.6, base - 0.5, x1 + 0.6, base + 0.4, 0.3);
+    let x = x0;
+    for (let k = 0; x < x1 - 0.8; k++) {
+      const w = 0.9 + noise(k, row, 3) * 0.9;
+      const h = 3.2 + noise(k, row, 7) * 1.6;
+      const lean = noise(k, row, 9) > 0.9 ? 0.7 : 0;
+      const v = 0.16 + noise(k, row, 5) * 0.24;
+      r.poly([[x, base - 0.5], [x + w, base - 0.5], [x + w + lean, base - 0.5 - h], [x + lean, base - 0.5 - h]], v);
+      if (w > 1.3) r.line([[x + w / 2 + lean * 0.5, base - 1.4], [x + w / 2 + lean * 0.5, base - h + 0.4]], 0.08, Math.min(0.6, v + 0.18));
+      x += w + 0.15;
+    }
+  }
+  r.rect(x0 - 0.9, y0 - 0.9, x0 - 0.3, y0 + rows * H3 + 0.4, 0.35);
+  r.rect(x1 + 0.3, y0 - 0.9, x1 + 0.9, y0 + rows * H3 + 0.4, 0.35);
+}
+var wizard = (r, { st, t, mood, p }) => {
+  const F = 40;
+  const sleep = mood === "sleep";
+  const happy = mood === "happy";
+  const watch = mood === "watch";
+  bookshelf(r, 0.5, 13, 9, 5);
+  bookshelf(r, 51, 63.5, 9, 5);
+  const wx = 32;
+  const wy = 17;
+  const WR = 12;
+  r.disk(wx, wy, WR + 0.9, 0.42);
+  r.disk(wx, wy, WR, 0);
+  stars(r, st, t, (x, y) => Math.hypot(x - wx, y - wy) < WR - 0.8 && Math.hypot(x - 41, y - 10) > 3, 14, 30);
+  moon(r, 41, 10, 2.2, p, 0.6);
+  r.line([[wx - WR, wy], [wx + WR, wy]], 0.22, 0.4);
+  r.line([[wx, wy - WR], [wx, wy + WR]], 0.22, 0.4);
+  r.rect(-1, F, 65, HH + 1, 0.07);
+  for (let k = 0; k < 6; k++) r.line([[-1, F + 0.9 + k * 0.9], [65, F + 0.9 + k * 0.9]], 0.06, 0.13);
+  const cx = 30;
+  const br = Math.sin(t / 2.8) * 0.2;
+  const nod = sleep ? 0.9 : 0;
+  const Z = 1.15;
+  r.push();
+  r.scaleAround(Z, cx, F);
+  const robe = { v: 0.55, amb: 0.4, spec: 0.15 };
+  const robeDark = { v: 0.4, amb: 0.45 };
+  const skin = { v: 0.85, amb: 0.55, spec: 0.12 };
+  const white = { v: 1, amb: 0.75 };
+  shadow(r, cx, F + 0.35, 9, 0.8);
+  const sx = cx + 10.5;
+  const orbY = 11.5 + br;
+  const pulse = 0.5 + 0.5 * Math.sin(t / 1.6);
+  tube2(r, [sx, F + 0.2], [sx - 0.3, orbY + 1.6], 0.5, 0.42, { v: 0.5, amb: 0.5, spec: 0.2 });
+  r.line([[sx - 1.2, orbY + 2.6], [sx - 0.3, orbY + 1.4], [sx + 0.9, orbY + 2.6]], 0.22, 0.55);
+  const glow = sleep ? 0.12 : 0.2 + Math.min(1, p) * 0.25 + (happy ? pulse * 0.25 : 0);
+  r.disk(sx - 0.3, orbY, 3 + Math.min(1, p) * 0.8, glow);
+  ball(r, sx - 0.3, orbY, 1.55, 1.55, { v: sleep ? 0.6 : 1, amb: 0.75, spec: 0.6 });
+  if (happy) {
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * Math.PI * 2 + t * 0.15;
+      const L2 = 2.6 + (t + k) % 3 * 0.9;
+      r.line([[sx - 0.3 + Math.cos(a) * 2.3, orbY + Math.sin(a) * 2.3], [sx - 0.3 + Math.cos(a) * (2.3 + L2), orbY + Math.sin(a) * (2.3 + L2)]], 0.14, 0.95);
+    }
+  } else if (watch && !sleep) {
+    for (let k = 0; k < 3; k++) {
+      const ph = (t * 0.8 + k * 2.1) % 6;
+      r.disk(sx - 0.3 + Math.sin(ph * 1.7 + k) * 1.2, orbY - 2 - ph * 1.1, 0.28, ph < 4 ? 0.95 : 0.5);
+    }
+  }
+  const shY = 23 + br;
+  const body = new Figure(r, 0.5);
+  body.tube([cx, shY + 0.5], [cx, F - 1.4], 4.2, 7.6, robe).ball(cx, F - 1, 7.8, 1.3, robe).ball(cx, shY + 0.6, 5, 2.3, robe).then(() => {
+    for (const dx of [-4.2, -1.6, 1.8, 4.6]) r.line([[cx + dx * 0.55, shY + 9], [cx + dx, F - 0.8]], 0.12, 0.3);
+    r.rect(cx - 4.4, shY + 8.2, cx + 4.4, shY + 9.1, 0.3);
+    ball(r, cx, shY + 8.65, 0.8, 0.7, { v: 0.95, amb: 0.6, spec: 0.6 });
+    for (let k = 0; k < 7; k++) r.disk(cx - 6 + k * 2, F - 2 + k % 2 * 0.5, k % 2 ? 0.28 : 0.38, 0.85);
+  });
+  body.draw();
+  const hx = cx;
+  const hy = 18.6 + br + nod;
+  const tilt = sleep ? 0.12 : 0;
+  const head = new Figure(r, 0.45);
+  head.ball(hx, hy, 2.5, 2.7, skin).then(() => {
+    const look = watch ? 0.45 : 0;
+    const blink = !sleep && !happy && t % 23 === 0;
+    for (const ex of [-0.95, 0.95]) {
+      if (sleep || blink) r.line([[hx + ex - 0.45, hy + 0.1], [hx + ex + 0.45, hy + 0.1]], 0.12, 0.08);
+      else if (happy) r.line([[hx + ex - 0.5, hy + 0.25], [hx + ex, hy - 0.2], [hx + ex + 0.5, hy + 0.25]], 0.13, 0.08);
+      else {
+        r.disk(hx + ex, hy + look * 0.4, 0.46, 0.02);
+        r.disk(hx + ex + 0.12, hy - 0.1 + look * 0.5, 0.17, 1);
+      }
+      r.line([[hx + ex * 1.55, hy - 0.55], [hx + ex * 0.45, hy - 0.95]], 0.26, 1);
+    }
+    ball(r, hx, hy + 0.9, 0.55, 0.65, skin);
+    const sway = Math.sin(t / 3) * 0.25;
+    panel(r, [[hx - 2.6, hy + 0.4], [hx - 1.2, hy + 1.6], [hx + 1.2, hy + 1.6], [hx + 2.6, hy + 0.4], [hx + 2.4, hy + 4], [hx + 1.2 + sway, hy + 9.5], [hx + sway * 0.6, hy + 11.6], [hx - 1.2 + sway, hy + 9.5], [hx - 2.4, hy + 4]], [0, -0.2, 1], white, (x, y) => 0.78 + 0.22 * Math.sin(x * 3.2 + y * 0.8));
+    for (const dx of [-1.2, 0, 1.2]) r.line([[hx + dx, hy + 2.6], [hx + dx * 0.6 + sway, hy + 8.6]], 0.08, 0.6);
+    r.line([[hx - 1.9, hy + 2.1], [hx - 0.3, hy + 1.6], [hx, hy + 1.75], [hx + 0.3, hy + 1.6], [hx + 1.9, hy + 2.1]], 0.3, 1);
+  });
+  head.draw();
+  const brimY = hy - 2.2;
+  const tipX = hx + 3.4 + (sleep ? 2.2 : Math.sin(t / 4) * 0.3);
+  const tipY = brimY - 10 + (sleep ? 2 : 0);
+  const cone = [[hx - 3.4, brimY], [hx - 1.6, brimY - 4.2], [hx - 0.2, brimY - 7.2], [hx + 1.4, brimY - 9], [tipX, tipY], [hx + 1.6, brimY - 6.7], [hx + 2.4, brimY - 3.7], [hx + 3.4, brimY]];
+  const hatM = { v: 0.62, amb: 0.4 };
+  r.poly(cone.map(([x, y]) => [x + (x - hx) * 0.1, y + 0.4]), 0);
+  r.ellipse(hx, brimY + 0.35, 6.4, 1.5, 0);
+  panel(r, cone, [-0.25 - tilt, -0.2, 1], hatM, (x, y) => 0.7 + 0.3 * Math.cos((x - hx) * 0.7 + y * 0.05));
+  ball(r, hx, brimY + 0.2, 6, 1.15, { v: 0.66, amb: 0.4, spec: 0.2 });
+  r.rect(hx - 3.2, brimY - 1.4, hx + 3.2, brimY - 0.5, 0.3);
+  r.disk(hx - 1.1, brimY - 4.6, 0.42, 1);
+  r.disk(hx + 0.9, brimY - 6.6, 0.32, 0.95);
+  r.disk(hx + 1.5, brimY - 3, 0.26, 0.9);
+  r.disk(hx - 0.2, brimY - 2.6, 0.55, 0.95);
+  r.disk(hx + 0.1, brimY - 2.75, 0.45, 0.62);
+  const by = sleep ? shY + 9.5 : shY + 5.8;
+  const bw = 4.6;
+  const sleeves = new Figure(r, 0.45);
+  for (const side of [-1, 1]) {
+    const sh = [cx + side * 4.4, shY + 0.6];
+    const el = [cx + side * 6.6, shY + 5.2];
+    const hand = [cx + side * (bw + 0.4), by + 0.6];
+    sleeves.limb([sh, el, hand], [1.9, 2.2, 2.4], side < 0 ? robe : robeDark);
+  }
+  sleeves.draw();
+  const bk = new Figure(r, 0.4);
+  bk.then(() => {
+    r.rect(cx - bw, by - 3.2, cx + bw, by + 3.2, 0.3);
+    r.frame(cx - bw + 0.5, by - 2.7, cx + bw - 0.5, by + 2.7, 0.22, 0.6);
+    r.rect(cx - bw + 0.2, by - 3.7, cx + bw - 0.2, by - 3.2, sleep ? 0.6 : 0.97);
+    r.line([[cx, by - 3.6], [cx, by + 3.2]], 0.14, 0.12);
+    if (watch) {
+      r.disk(cx + Math.sin(t) * 1.2, by - 4.4, 0.25, 0.8);
+    }
+  });
+  bk.draw();
+  for (const side of [-1, 1]) ball(r, cx + side * (bw + 0.1), by + 0.4, 0.85, 1, skin);
+  if (sleep) zzz(r, hx - 7, hy - 7, t);
+  if (happy) {
+    for (let k = 0; k < 6; k++) {
+      const a = t * 0.35 + k / 6 * Math.PI * 2;
+      const x = cx + Math.cos(a) * 11;
+      const y = 22 + Math.sin(a) * 5;
+      r.disk(x, y, 0.45, 1);
+      r.line([[x - 1, y], [x + 1, y]], 0.12, 0.9);
+      r.line([[x, y - 1], [x, y + 1]], 0.12, 0.9);
+    }
+  }
+  r.pop();
+  return [cx, F + (by + 0.2 - F) * Z];
+};
+var lich = (r, { st, t, mood, p }) => {
+  const F = 40;
+  const sleep = mood === "sleep";
+  const happy = mood === "happy";
+  const watch = mood === "watch";
+  const ax = 32;
+  const archTop = 6;
+  const A = [[ax - 9, F]];
+  for (let k = 0; k <= 12; k++) A.push([ax - 9 + k / 12 * 18, archTop + 9 - Math.sin(k / 12 * Math.PI) * 9]);
+  A.push([ax + 9, F]);
+  r.poly(A, 0.05);
+  r.line(A, 0.7, 0.3);
+  stars(r, st, t, (x, y) => Math.abs(x - ax) < 7.5 && y > archTop + 2 && y < 30 && Math.hypot(x - (ax + 3.5), y - 11) > 2.6, 10, 30);
+  moon(r, ax + 3.5, 11, 1.9, p, 0.55);
+  for (const px of [6, 58]) {
+    r.rect(px - 3, 2, px + 3, F, 0.2);
+    for (let k = 0; k < 8; k++) r.line([[px - 3, 3 + k * 4.6], [px + 3, 3 + k * 4.6]], 0.08, 0.1);
+    r.rect(px - 3.8, 1, px + 3.8, 3, 0.36);
+    r.rect(px - 3.8, F - 2, px + 3.8, F, 0.36);
+  }
+  r.rect(-1, F, 65, HH + 1, 0.08);
+  for (const [x, h] of [[13, 2.4], [15.5, 1.6], [48, 2], [50.6, 3]]) {
+    tube2(r, [x, F], [x, F - h], 0.5, 0.5, { v: 0.8, amb: 0.6 });
+    if (sleep) continue;
+    const fl = noise(x, t, 3);
+    ball(r, x + (fl - 0.5) * 0.3, F - h - 0.9, 0.36, 0.7 + fl * 0.25, { v: 1, amb: 0.9 });
+  }
+  const cx = 27;
+  const br = Math.sin(t / 3) * 0.25;
+  const Z = 1.18;
+  r.push();
+  r.scaleAround(Z, cx, F);
+  const cloth = { v: 0.48, amb: 0.4, spec: 0.12 };
+  const clothDark = { v: 0.34, amb: 0.45 };
+  const bone = { v: 0.9, amb: 0.55, spec: 0.25 };
+  shadow(r, cx, F + 0.35, 9, 0.8);
+  const sx = cx - 8.5;
+  tube2(r, [sx, F + 0.2], [sx + 0.4, 11], 0.48, 0.42, { v: 0.45, amb: 0.5 });
+  skull(r, sx + 0.3, 9.4 + br * 0.5, 1.9, 1, sleep ? 0.6 : 0.85);
+  if (!sleep) {
+    const e = happy ? 1 : 0.6 + 0.3 * Math.sin(t / 2);
+    r.disk(sx + 0.35, 9.55 + br * 0.5, 0.3, e);
+    r.disk(sx + 1.95, 9.55 + br * 0.5, 0.26, e);
+  }
+  const shY = 21.5 + br;
+  const body = new Figure(r, 0.5);
+  body.tube([cx, shY + 0.5], [cx, F - 1.6], 4, 8, cloth).ball(cx, shY + 0.4, 5, 2.4, cloth).then(() => {
+    const hem = [[cx - 8.6, F - 2.4]];
+    for (let k = 0; k <= 10; k++) hem.push([cx - 8.6 + k * 1.72, F - 0.2 + (k % 2 ? 0.9 : 0) + Math.sin(t / 2 + k) * 0.2]);
+    hem.push([cx + 8.6, F - 2.4]);
+    r.poly(hem, 0.36);
+    for (const dx of [-5, -2.2, 0.8, 3.6, 6]) r.line([[cx + dx * 0.4, shY + 4], [cx + dx, F - 0.5]], 0.14, 0.24);
+    r.line([[cx - 3.6, shY + 1.2], [cx, shY + 3], [cx + 3.6, shY + 1.2]], 0.16, 0.7);
+    ball(r, cx, shY + 3.1, 0.6, 0.5, bone);
+  });
+  body.draw();
+  const hx = cx;
+  const hy = 16.4 + br + (sleep ? 0.8 : 0);
+  const hood = new Figure(r, 0.5);
+  hood.ball(hx, hy, 4, 4.4, cloth).then(() => {
+    ball(r, hx + 0.4, hy - 3.2, 2.3, 1.9, cloth);
+    r.ellipse(hx, hy + 0.7, 2.6, 3.1, 0.02);
+    r.ellipse(hx, hy + 3.6, 2.9, 0.9, 0.34);
+    const look = watch ? 0.5 : 0;
+    const e = sleep ? 0.3 : 1;
+    for (const ex of [-0.95, 0.95]) {
+      if (happy) r.disk(hx + ex + look, hy + 0.3, 0.75, 0.55);
+      r.disk(hx + ex + look, hy + 0.4, sleep ? 0.22 : 0.42, e);
+    }
+  });
+  hood.draw();
+  const gx = cx + 11.5;
+  const gy = sleep ? F - 1.3 : 24.5 + Math.sin(t / 2) * 0.7;
+  const arms = new Figure(r, 0.45);
+  const reach = sleep ? [cx + 6.2, shY + 9] : [gx - 4.6, gy + 2.4];
+  arms.limb([[cx + 4.2, shY + 0.8], [cx + 6.6, shY + 4.6], reach], [1.8, 2, 2.3], clothDark).limb([[cx - 4.2, shY + 0.8], [cx - 6.6, shY + 3.8], [sx + 1, shY + 2.4]], [1.8, 2, 2.3], cloth).ball(sx + 0.8, shY + 2.4, 0.9, 1.1, bone);
+  arms.draw();
+  for (let k = 0; k < 4; k++) {
+    const a = (sleep ? 1.2 : -0.7) + k * 0.32;
+    r.line([[reach[0] + 0.7, reach[1] - 0.2], [reach[0] + 0.7 + Math.cos(a) * 1.6, reach[1] - 0.2 + Math.sin(a) * 1.6]], 0.13, 0.85);
+  }
+  if (!sleep) r.ellipse(gx, gy + 5.5, 3.6, 0.7, 0.18 + (happy ? 0.2 : 0));
+  const lift = sleep ? 0 : -0.6;
+  const pageL = [[gx, gy + 0.6], [gx - 4.2, gy + 0.2 + lift], [gx - 4.2, gy - 3.2 + lift], [gx, gy - 2.6]];
+  const pageR = [[gx, gy + 0.6], [gx + 4.2, gy + 0.2 + lift], [gx + 4.2, gy - 3.2 + lift], [gx, gy - 2.6]];
+  r.poly([[gx - 4.6, gy + 0.8], [gx + 4.6, gy + 0.8], [gx + 4.6, gy - 2.9], [gx - 4.6, gy - 2.9]], 0.25);
+  if (sleep) {
+    r.rect(gx - 4, gy - 0.6, gx + 4, gy + 1.2, 0.45);
+    r.rect(gx - 4, gy - 1.2, gx + 4, gy - 0.6, 0.8);
+  } else {
+    panel(r, pageL, [-0.2, -0.5, 1], { v: 0.92, amb: 0.7 });
+    panel(r, pageR, [0.2, -0.5, 1], { v: 0.97, amb: 0.7 });
+    r.line([[gx, gy - 2.6], [gx, gy + 0.6]], 0.12, 0.3);
+    for (let k = 0; k < 3; k++) r.line([[gx - 3.6, gy - 2 + k * 0.9], [gx - 0.6, gy - 1.9 + k * 0.9]], 0.08, 0.4);
+    if (watch || happy) {
+      for (let k = 0; k < 4; k++) {
+        const ph = (t * 0.7 + k * 1.9) % 7;
+        r.text(k % 2 ? "*" : "+", gx - 2.5 + k * 1.6 + Math.sin(ph + k) * 0.5, gy - 4 - ph * 1.1, 0.55, ph < 5 ? 0.98 : 0.5);
+      }
+    }
+    if (happy) {
+      for (let k = 0; k < 7; k++) {
+        const a = -Math.PI / 2 + (k - 3) * 0.33;
+        const L2 = 3.5 + (t + k) % 3 * 1.2;
+        r.line([[gx + Math.cos(a) * 2.6, gy - 2 + Math.sin(a) * 2.6], [gx + Math.cos(a) * (2.6 + L2), gy - 2 + Math.sin(a) * (2.6 + L2)]], 0.15, 0.95);
+      }
+    }
+  }
+  if (sleep) zzz(r, hx + 3, hy - 6, t);
+  r.pop();
+  const sign = sleep ? [gx, gy + 0.3] : [gx + 2.1, gy - 1.2];
+  return [cx + (sign[0] - cx) * Z, F + (sign[1] - F) * Z];
+};
+var DRAW = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage, wizard, lich };
 var WORDS3 = ["\u0441\u043B\u043E\u0432\u043E", "\u0441\u043B\u043E\u0432\u0430", "\u0441\u043B\u043E\u0432"];
 var DAYS2 = ["\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439"];
 var LINES = {
@@ -2450,6 +2729,26 @@ var LINES = {
     done: ["\u0413\u043B\u0430\u0432\u0430 \u0434\u043E\u043F\u0438\u0441\u0430\u043D\u0430! \u041C\u0430\u0433 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043A\u043D\u0438\u0433\u0443 \u0441 \u0443\u043B\u044B\u0431\u043A\u043E\u0439 \u0432 \u0431\u043E\u0440\u043E\u0434\u0435.", "{w} \u2014 \u0434\u043E\u0441\u0442\u043E\u0439\u043D\u043E \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0438 \u0431\u0430\u0448\u043D\u0438.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u041C\u0430\u0433 \u0441\u0442\u0430\u0432\u0438\u0442 \u043A\u043D\u0438\u0433\u0443 \u043D\u0430 \u043F\u043E\u043B\u043A\u0443."],
     double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u041C\u0430\u0433 \u0437\u0430\u0432\u043E\u0434\u0438\u0442 \u0434\u043B\u044F \u0442\u0435\u0431\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E \u043F\u043E\u043B\u043A\u0443.", "{w} \u2014 \u044D\u0442\u043E \u0443\u0436\u0435 \u043D\u0435 \u0433\u043B\u0430\u0432\u0430, \u0430 \u0446\u0435\u043B\u044B\u0439 \u0442\u043E\u043C."],
     nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041C\u0430\u0433 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0445\u043C\u044B\u043A\u0430\u0435\u0442 \u0432 \u0431\u043E\u0440\u043E\u0434\u0443.", "\u0423\u0436\u0435 {w}. \u0421\u0442\u0440\u0430\u043D\u0438\u0446\u044B \u0448\u0443\u0440\u0448\u0430\u0442 \u0434\u0430\u043B\u044C\u0448\u0435."]
+  },
+  wizard: {
+    streakAtRisk: ["\u0417\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u0441\u0432\u0435\u0440\u044F\u0435\u0442\u0441\u044F \u0441 \u043D\u0435\u0431\u043E\u043C: \u0441\u0435\u0440\u0438\u044F \u0432 {s} \u043F\u043E\u0433\u0430\u0441\u043D\u0435\u0442 \u043A \u0440\u0430\u0441\u0441\u0432\u0435\u0442\u0443. \u041F\u0430\u0440\u0430 \u0441\u0442\u0440\u043E\u043A \u2014 \u0438 \u0437\u0432\u0435\u0437\u0434\u0430 \u0443\u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F.", "{s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u043D\u0435 \u0434\u0430\u0439 \u044D\u0442\u043E\u043C\u0443 \u0441\u043E\u0437\u0432\u0435\u0437\u0434\u0438\u044E \u0440\u0430\u0441\u0441\u044B\u043F\u0430\u0442\u044C\u0441\u044F."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u0442\u0440\u043E\u043A. \u0421\u0444\u0435\u0440\u0430 \u043D\u0430 \u043F\u043E\u0441\u043E\u0445\u0435 \u043F\u043E\u0442\u0443\u0441\u043A\u043D\u0435\u043B\u0430, \u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u0436\u0434\u0451\u0442.", "\u041A\u043D\u0438\u0433\u0430 \u0437\u0430\u043A\u0440\u044B\u0442\u0430 \u0443\u0436\u0435 {i}. \u041C\u0430\u0433 \u0441\u043C\u043E\u0442\u0440\u0438\u0442 \u0432 \u043E\u043A\u043D\u043E \u0438 \u0432\u0437\u0434\u044B\u0445\u0430\u0435\u0442 \u0432 \u0431\u043E\u0440\u043E\u0434\u0443."],
+    empty: ["\u0417\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u0440\u0430\u0441\u043A\u0440\u044B\u043B \u043A\u043D\u0438\u0433\u0443. \u0421\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u0443\u0441\u0442\u0430 \u2014 \u0432\u043F\u0438\u0448\u0438 \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u0417\u0432\u0451\u0437\u0434\u044B \u043D\u0430 \u043C\u0435\u0441\u0442\u0435, \u0441\u0444\u0435\u0440\u0430 \u0441\u0432\u0435\u0442\u0438\u0442. \u041D\u0430\u0447\u043D\u0438 \u0433\u043B\u0430\u0432\u0443.", "\u041A\u0430\u0436\u0434\u043E\u0435 \u0437\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u0435 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 \u043E\u0434\u043D\u043E\u0433\u043E \u0441\u043B\u043E\u0432\u0430."],
+    start: ["\u0421\u0444\u0435\u0440\u0430 \u0440\u0430\u0437\u0433\u043E\u0440\u0430\u0435\u0442\u0441\u044F. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u0417\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u0434\u043E\u0432\u043E\u043B\u044C\u043D\u043E \u043A\u0438\u0432\u0430\u0435\u0442 \u2014 \u0435\u0449\u0451 {rem}.", "\u0425\u043E\u0440\u043E\u0448\u0435\u0435 \u043D\u0430\u0447\u0430\u043B\u043E. \u041E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u041F\u043E\u043B\u043D\u0435\u0431\u0430 \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u043D\u043E. \u0415\u0449\u0451 {rem}.", "\u0421\u0444\u0435\u0440\u0430 \u0441\u0438\u044F\u0435\u0442 \u044F\u0440\u0447\u0435 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430! \u0421\u0444\u0435\u0440\u0430 \u0432\u0441\u043F\u044B\u0445\u0438\u0432\u0430\u0435\u0442, \u0437\u0432\u0451\u0437\u0434\u044B \u043A\u0440\u0443\u0436\u0430\u0442 \u043D\u0430\u0434 \u043A\u043E\u043B\u043F\u0430\u043A\u043E\u043C.", "{w} \u2014 \u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u0437\u0430\u043D\u043E\u0441\u0438\u0442 \u044D\u0442\u043E\u0442 \u0434\u0435\u043D\u044C \u0432 \u0437\u0432\u0451\u0437\u0434\u043D\u044B\u0439 \u0430\u0442\u043B\u0430\u0441.", "\u0413\u043B\u0430\u0432\u0430 \u0433\u043E\u0442\u043E\u0432\u0430. \u041C\u0430\u0433 \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442 \u043F\u043E\u0441\u043E\u0445 \u0432 \u0442\u0432\u043E\u044E \u0447\u0435\u0441\u0442\u044C."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0417\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u043E\u0442\u043A\u0440\u044B\u043B \u0434\u043B\u044F \u0442\u0435\u0431\u044F \u043D\u043E\u0432\u043E\u0435 \u0441\u043E\u0437\u0432\u0435\u0437\u0434\u0438\u0435.", "{w} \u2014 \u044D\u0442\u043E\u0433\u043E \u0445\u0432\u0430\u0442\u0438\u0442 \u043D\u0430 \u0446\u0435\u043B\u0443\u044E \u0437\u0432\u0451\u0437\u0434\u043D\u0443\u044E \u043A\u0430\u0440\u0442\u0443."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u0417\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u043F\u043E\u0433\u043B\u0430\u0436\u0438\u0432\u0430\u0435\u0442 \u0431\u043E\u0440\u043E\u0434\u0443.", "\u0423\u0436\u0435 {w}. \u0421\u0444\u0435\u0440\u0430 \u0440\u043E\u0432\u043D\u043E \u0441\u0432\u0435\u0442\u0438\u0442\u0441\u044F."]
+  },
+  lich: {
+    streakAtRisk: ["\u0413\u043B\u0430\u0437\u0430 \u043F\u043E\u0434 \u043A\u0430\u043F\u044E\u0448\u043E\u043D\u043E\u043C \u0432\u0441\u043F\u044B\u0445\u0438\u0432\u0430\u044E\u0442: \u0441\u0435\u0440\u0438\u044F \u0432 {s} \u0443\u043C\u0440\u0451\u0442 \u0432 \u043F\u043E\u043B\u043D\u043E\u0447\u044C. \u041D\u0435 \u0434\u0430\u0439.", "{s} \u043F\u043E\u0434\u0440\u044F\u0434 \u2014 \u0433\u0440\u0438\u043C\u0443\u0430\u0440 \u0436\u0434\u0451\u0442 \u0441\u0442\u0440\u043E\u0447\u043A\u0443, \u0447\u0442\u043E\u0431\u044B \u0443\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0437\u0430\u043A\u043B\u044F\u0442\u0438\u0435."],
+    idle: ["{i} \u0431\u0435\u0437 \u0441\u0442\u0440\u043E\u043A. \u0413\u0440\u0438\u043C\u0443\u0430\u0440 \u043F\u043E\u043A\u0440\u044B\u043B\u0441\u044F \u043F\u044B\u043B\u044C\u044E, \u0441\u0432\u0435\u0447\u0438 \u0434\u043E\u0433\u043E\u0440\u0435\u043B\u0438.", "\u0412 \u0441\u043A\u043B\u0435\u043F\u0435 \u0442\u0438\u0445\u043E \u0443\u0436\u0435 {i}. \u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u0436\u0434\u0451\u0442, \u043D\u0435 \u043C\u0438\u0433\u0430\u044F."],
+    empty: ["\u0413\u0440\u0438\u043C\u0443\u0430\u0440 \u0440\u0430\u0441\u043A\u0440\u044B\u0442, \u043D\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \u043F\u0443\u0441\u0442\u0430. \u041D\u0430\u0447\u0435\u0440\u0442\u0438 \u043F\u0435\u0440\u0432\u043E\u0435 \u0441\u043B\u043E\u0432\u043E.", "\u0421\u0432\u0435\u0447\u0438 \u0433\u043E\u0440\u044F\u0442, \u0447\u0435\u0440\u0435\u043F \u043D\u0430 \u043F\u043E\u0441\u043E\u0445\u0435 \u0441\u043C\u043E\u0442\u0440\u0438\u0442. \u041F\u0438\u0448\u0438.", "\u0414\u0430\u0436\u0435 \u043C\u0451\u0440\u0442\u0432\u044B\u0435 \u0436\u0434\u0443\u0442 \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0435\u043D\u0438\u044F. \u041D\u0430\u0447\u043D\u0438."],
+    start: ["\u0420\u0443\u043D\u044B \u0437\u0430\u0433\u043E\u0440\u0430\u044E\u0442\u0441\u044F \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445. \u0414\u043E \u0446\u0435\u043B\u0438 {rem}.", "\u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E \u043A\u0438\u0432\u0430\u0435\u0442: \u0435\u0449\u0451 {rem}.", "\u0417\u0430\u043A\u043B\u044F\u0442\u0438\u0435 \u043D\u0430\u0431\u0438\u0440\u0430\u0435\u0442 \u0441\u0438\u043B\u0443 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    half: ["\u041F\u043E\u043B\u043E\u0432\u0438\u043D\u0430 \u0440\u0438\u0442\u0443\u0430\u043B\u0430 \u043F\u043E\u0437\u0430\u0434\u0438. \u0415\u0449\u0451 {rem}.", "\u0413\u0440\u0438\u043C\u0443\u0430\u0440 \u0441\u0432\u0435\u0442\u0438\u0442\u0441\u044F \u044F\u0440\u0447\u0435 \u2014 \u043E\u0441\u0442\u0430\u043B\u043E\u0441\u044C {rem}."],
+    done: ["\u0420\u0438\u0442\u0443\u0430\u043B \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043D! \u0413\u0440\u0438\u043C\u0443\u0430\u0440 \u043F\u044B\u043B\u0430\u0435\u0442, \u0433\u043B\u0430\u0437\u0430 \u043F\u043E\u0434 \u043A\u0430\u043F\u044E\u0448\u043E\u043D\u043E\u043C \u0433\u043E\u0440\u044F\u0442.", "{w} \u2014 \u0441\u043A\u043B\u0435\u043F \u0435\u0449\u0451 \u043D\u0435 \u0432\u0438\u0434\u0435\u043B \u0442\u0430\u043A\u043E\u0439 \u0441\u0438\u043B\u044B.", "\u0426\u0435\u043B\u044C \u0432\u0437\u044F\u0442\u0430. \u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0433\u0440\u0438\u043C\u0443\u0430\u0440 \u0434\u043E \u0437\u0430\u0432\u0442\u0440\u0430."],
+    double: ["\u0414\u0432\u043E\u0439\u043D\u0430\u044F \u043D\u043E\u0440\u043C\u0430! \u0427\u0435\u0440\u0435\u043F \u043D\u0430 \u043F\u043E\u0441\u043E\u0445\u0435 \u043E\u0434\u043E\u0431\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0449\u0451\u043B\u043A\u0430\u0435\u0442 \u0447\u0435\u043B\u044E\u0441\u0442\u044C\u044E.", "{w} \u2014 \u044D\u0442\u0438\u043C \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0434\u043D\u044F\u0442\u044C \u0446\u0435\u043B\u044B\u0439 \u043B\u0435\u0433\u0438\u043E\u043D \u0441\u0442\u0440\u043E\u043A."],
+    nogoal: ["{w} \u0441\u0435\u0433\u043E\u0434\u043D\u044F. \u041D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442 \u0434\u043E\u0432\u043E\u043B\u044C\u043D\u043E \u0448\u0443\u0440\u0448\u0438\u0442 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u043C\u0438.", "\u0423\u0436\u0435 {w}. \u0420\u0443\u043D\u044B \u0442\u043B\u0435\u044E\u0442 \u0440\u043E\u0432\u043D\u043E."]
   }
 };
 function companionMotivation(who, st, seed = 0) {
@@ -2516,7 +2815,17 @@ var WHO = {
   \u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A: "mage",
   "\u043C\u0430\u0433-\u043E\u0442\u0448\u0435\u043B\u044C\u043D\u0438\u043A": "mage",
   mage: "mage",
-  necromancer: "mage"
+  necromancer: "mage",
+  \u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442: "wizard",
+  \u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0435\u0442: "wizard",
+  \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0438\u043A: "wizard",
+  \u043A\u043E\u043B\u043F\u0430\u043A: "wizard",
+  "\u043C\u0430\u0433-\u0437\u0432\u0435\u0437\u0434\u043E\u0447\u0451\u0442": "wizard",
+  wizard: "wizard",
+  \u043B\u0438\u0447: "lich",
+  \u043A\u0430\u043F\u044E\u0448\u043E\u043D: "lich",
+  "\u043D\u0435\u043A\u0440\u043E\u043C\u0430\u043D\u0442-\u0432-\u043A\u0430\u043F\u044E\u0448\u043E\u043D\u0435": "lich",
+  lich: "lich"
 };
 function parseCompanion(v) {
   return v ? WHO[v.trim().toLowerCase()] : void 0;
@@ -2635,7 +2944,8 @@ var AsciiPlayer = class {
     this.el.toggleClass("is-pixel", pixel);
     if (pixel) {
       const fwIn = fireworks2 ? this.fw : -1;
-      const f = src ? src.pixels(t, fwIn) : companionPixels(who, st, t, fwIn);
+      const q = this.scenes.pixelDetail;
+      const f = src ? src.pixels(t, fwIn, q) : companionPixels(who, st, t, fwIn, q);
       if (!this.px) this.px = new PixelScene(this.el, this.pre);
       this.px.draw(f, getComputedStyle(this.pre).color);
       this.lastFrame = "";
@@ -2721,6 +3031,10 @@ var AsciiScenes = class {
   }
   get companion() {
     return this.plugin.settings.companion ?? "owl";
+  }
+  /** Pixel-art detail: 1 = big pixels (72×45), 2 = medium (144×90), 3 = small (216×135). */
+  get pixelDetail() {
+    return PIXEL_DETAIL[this.plugin.settings.pixelSize] ?? 2;
   }
   /** Look of a scene: the campfire ("camp") or the writing companion. */
   style(name) {
@@ -3387,8 +3701,8 @@ function campScene(st, t, fw = -1) {
 }
 var CAMP_FIRE = 1;
 var CAMP_GLOW = 2;
-function campPixels(st, t, fw = -1) {
-  const d = campDraw(st, t, fw);
+function campPixels(st, t, fw = -1, q = 1) {
+  const d = campDraw(st, t, fw, q);
   const { r } = d;
   const glow = r.changedSamples(d.g0, d.g1);
   const fire2 = r.changedSamples(d.f0, d.f1);
@@ -3419,8 +3733,8 @@ function campLayers(st, t, fw = -1) {
   }
   return { text: r.asciiWith(d.labels), mask: masks.join("\n") };
 }
-function campDraw(st, t, fw) {
-  const r = new Raster(OWL_COLS, OWL_ROWS);
+function campDraw(st, t, fw, q = 1) {
+  const r = new Raster(OWL_COLS, OWL_ROWS, q);
   r.scaleAround(OWL_COLS / STAGE2, 0, 0);
   r.scaleAround(ZOOM, 32, 39);
   const s = t * CAMP_TICK;
@@ -4259,7 +4573,7 @@ var WorkoutTracker = class {
       smooth: true,
       fireworks: true,
       frame: (t, fw) => campScene(this.stats(), t, fw),
-      pixels: (t, fw) => campPixels(this.stats(), t, fw),
+      pixels: (t, fw, q) => campPixels(this.stats(), t, fw, q),
       phrase: (seed) => {
         const s = this.plugin.settings;
         return trainingPhrase(this.stats(), seed, { good: splitLines(s.workoutGood), lazy: splitLines(s.workoutLazy) });
@@ -14321,6 +14635,7 @@ var DEFAULT_SETTINGS = {
   phraseFx: "glitch",
   companionStyle: "ascii",
   campStyle: "ascii",
+  pixelSize: "medium",
   widgetExport: true,
   studyEnabled: true,
   studyNewPerDay: 10,
@@ -14737,6 +15052,12 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
     new import_obsidian19.Setting(containerEl).setName("\u0421\u0442\u0438\u043B\u044C \u0441\u0446\u0435\u043D\u043A\u0438").setDesc("\u0422\u0430 \u0436\u0435 \u0441\u0446\u0435\u043D\u043A\u0430 \u0441\u043E \u0441\u043F\u0443\u0442\u043D\u0438\u043A\u043E\u043C (\u0438 \u0441\u043E\u0432\u043E\u0439) \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u0430\u043C\u0438 \u0438\u043B\u0438 \u043F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442\u043E\u043C: \u0441\u0442\u0443\u043F\u0435\u043D\u0447\u0430\u0442\u044B\u0435 \u0442\u0435\u043D\u0438 \u0441 \u0434\u0438\u0437\u0435\u0440\u0438\u043D\u0433\u043E\u043C \u0438 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0439 \u0431\u043B\u0438\u043A \u043F\u043E \u0441\u0432\u0435\u0442\u043B\u044B\u043C \u043C\u0435\u0441\u0442\u0430\u043C. \u0420\u043E\u0441\u0442\u043E\u043A \u0438 \u043C\u0430\u043B\u0435\u043D\u044C\u043A\u0438\u0439 \u043A\u043E\u0441\u0442\u0451\u0440 \u043E\u0441\u0442\u0430\u044E\u0442\u0441\u044F \u0441\u0438\u043C\u0432\u043E\u043B\u0430\u043C\u0438. \u0412 \u0437\u0430\u043C\u0435\u0442\u043A\u0435: \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u0441\u0442\u0438\u043B\u044C: \u043F\u0438\u043A\u0441\u0435\u043B\u044C\xBB \u0432 \u0431\u043B\u043E\u043A\u0435 ```obsorg-ascii```.").addDropdown(
       (d) => d.addOptions({ ascii: "ASCII \u2014 \u0441\u0438\u043C\u0432\u043E\u043B\u044B", pixel: "\u041F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442" }).setValue(s.companionStyle).onChange(async (v) => {
         s.companionStyle = v;
+        await save();
+      })
+    );
+    new import_obsidian19.Setting(containerEl).setName("\u0420\u0430\u0437\u043C\u0435\u0440 \u043F\u0438\u043A\u0441\u0435\u043B\u044F").setDesc("\u0414\u043B\u044F \u043F\u0438\u043A\u0441\u0435\u043B\u044C-\u0430\u0440\u0442\u0430 \u0441\u043F\u0443\u0442\u043D\u0438\u043A\u0430 \u0438 \u043A\u043E\u0441\u0442\u0440\u0430 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043E\u043A. \u041A\u0440\u0443\u043F\u043D\u044B\u0435 \u2014 \u0433\u0440\u0443\u0431\u043E \u0438 \u0438\u0437\u0434\u0430\u043B\u0435\u043A\u0430 \u0447\u0438\u0442\u0430\u0435\u043C\u043E, \u043C\u0435\u043B\u043A\u0438\u0435 \u2014 \u0431\u043E\u043B\u044C\u0448\u0435 \u0434\u0435\u0442\u0430\u043B\u0435\u0439 (\u043B\u0438\u0446\u043E, \u0441\u043A\u043B\u0430\u0434\u043A\u0438, \u043F\u043B\u0430\u043C\u044F).").addDropdown(
+      (d) => d.addOptions(PIXEL_SIZES).setValue(s.pixelSize).onChange(async (v) => {
+        s.pixelSize = v;
         await save();
       })
     );

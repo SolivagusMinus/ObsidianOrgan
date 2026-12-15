@@ -11,7 +11,7 @@ import { ASPECT, Label, PixelFrame, Pt, Raster, centred } from "./raster";
 import { Figure, Mat, ball, limb, panel, shadow, tube } from "./shade3d";
 import { pluralRu } from "./words";
 
-export type Companion = "owl" | "wolf" | "raven" | "harpy" | "demon" | "scavenger" | "crawler" | "mage";
+export type Companion = "owl" | "wolf" | "raven" | "harpy" | "demon" | "scavenger" | "crawler" | "mage" | "wizard" | "lich";
 
 export const COMPANIONS: Record<Companion, string> = {
 	owl: "Сова — башня мага, ночь",
@@ -21,7 +21,9 @@ export const COMPANIONS: Record<Companion, string> = {
 	demon: "Демон — круг призыва",
 	scavenger: "Падальщики — луг у частокола",
 	crawler: "Ползун-воин — шахта",
-	mage: "Некромант — башня с фолиантом",
+	mage: "Маг у кафедры — башня с фолиантом (в профиль)",
+	wizard: "Маг-звездочёт — колпак, борода, посох (анфас)",
+	lich: "Некромант в капюшоне — склеп и гримуар (анфас)",
 };
 
 const STAGE = 64;
@@ -47,14 +49,14 @@ export const PIXEL_ZOOM: Partial<Record<Companion, [number, number, number]>> = 
 };
 
 /** The same scene for the pixel-art look. */
-export function companionPixels(who: Companion, st: WriteState, t: number, fw = -1): PixelFrame {
-	if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw);
-	const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who]);
+export function companionPixels(who: Companion, st: WriteState, t: number, fw = -1, q = 1): PixelFrame {
+	if (who === "owl" || !DRAW[who]) return owlPixels(st, t, fw, q);
+	const { r, labels } = companionScene(who, st, t, fw, PIXEL_ZOOM[who], q);
 	return r.pixelsWith(labels);
 }
 
-function companionScene(who: Companion, st: WriteState, t: number, fw: number, zoom?: [number, number, number]): { r: Raster; labels: Label[] } {
-	const r = new Raster(OWL_COLS, OWL_ROWS);
+function companionScene(who: Companion, st: WriteState, t: number, fw: number, zoom?: [number, number, number], q = 1): { r: Raster; labels: Label[] } {
+	const r = new Raster(OWL_COLS, OWL_ROWS, q);
 	r.scaleAround(OWL_COLS / STAGE, 0, 0);
 	if (zoom) r.scaleAround(zoom[0], zoom[1], zoom[2]);
 	const mood: Mood = fw >= 0 ? "happy" : owlMood(st);
@@ -986,7 +988,329 @@ const mage: Draw = (r, { st, t, mood, p }) => {
 	return sign;
 };
 
-const DRAW: Partial<Record<Companion, Draw>> = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage };
+/** Shelves of books along a wall between x0 and x1 (rows from y0 down, `rows` of them). */
+function bookshelf(r: Raster, x0: number, x1: number, y0: number, rows: number) {
+	const H = 5.4;
+	r.rect(x0 - 0.6, y0 - 0.6, x1 + 0.6, y0 + rows * H + 0.4, 0.06);
+	for (let row = 0; row < rows; row++) {
+		const base = y0 + (row + 1) * H;
+		r.rect(x0 - 0.6, base - 0.5, x1 + 0.6, base + 0.4, 0.3); // the shelf board
+		let x = x0;
+		for (let k = 0; x < x1 - 0.8; k++) {
+			const w = 0.9 + noise(k, row, 3) * 0.9;
+			const h = 3.2 + noise(k, row, 7) * 1.6;
+			const lean = noise(k, row, 9) > 0.9 ? 0.7 : 0;
+			const v = 0.16 + noise(k, row, 5) * 0.24;
+			r.poly([[x, base - 0.5], [x + w, base - 0.5], [x + w + lean, base - 0.5 - h], [x + lean, base - 0.5 - h]], v);
+			if (w > 1.3) r.line([[x + w / 2 + lean * 0.5, base - 1.4], [x + w / 2 + lean * 0.5, base - h + 0.4]], 0.08, Math.min(0.6, v + 0.18));
+			x += w + 0.15;
+		}
+	}
+	r.rect(x0 - 0.9, y0 - 0.9, x0 - 0.3, y0 + rows * H + 0.4, 0.35);
+	r.rect(x1 + 0.3, y0 - 0.9, x1 + 0.9, y0 + rows * H + 0.4, 0.35);
+}
+
+const wizard: Draw = (r, { st, t, mood, p }) => {
+	// A star-gazer wizard in his library, facing you: a round window with the
+	// night sky behind him (the moon fills with today's progress), shelves of
+	// books, a tall pointed hat with stars, a long white beard, an open book in
+	// his hands (the progress is on its cover) and a staff with a glowing orb.
+	const F = 40;
+	const sleep = mood === "sleep";
+	const happy = mood === "happy";
+	const watch = mood === "watch";
+	bookshelf(r, 0.5, 13, 9, 5);
+	bookshelf(r, 51, 63.5, 9, 5);
+	// The round window.
+	const wx = 32;
+	const wy = 17;
+	const WR = 12;
+	r.disk(wx, wy, WR + 0.9, 0.42);
+	r.disk(wx, wy, WR, 0);
+	stars(r, st, t, (x, y) => Math.hypot(x - wx, y - wy) < WR - 0.8 && Math.hypot(x - 41, y - 10) > 3, 14, 30);
+	moon(r, 41, 10, 2.2, p, 0.6);
+	r.line([[wx - WR, wy], [wx + WR, wy]], 0.22, 0.4); // the frame's cross
+	r.line([[wx, wy - WR], [wx, wy + WR]], 0.22, 0.4);
+	// Floor: boards.
+	r.rect(-1, F, 65, HH + 1, 0.07);
+	for (let k = 0; k < 6; k++) r.line([[-1, F + 0.9 + k * 0.9], [65, F + 0.9 + k * 0.9]], 0.06, 0.13);
+
+	const cx = 30;
+	const br = Math.sin(t / 2.8) * 0.2;
+	const nod = sleep ? 0.9 : 0;
+	// The wizard himself, a size bigger than the room (pixel art reads better that way).
+	const Z = 1.15;
+	r.push();
+	r.scaleAround(Z, cx, F);
+	const robe: Mat = { v: 0.55, amb: 0.4, spec: 0.15 };
+	const robeDark: Mat = { v: 0.4, amb: 0.45 };
+	const skin: Mat = { v: 0.85, amb: 0.55, spec: 0.12 };
+	const white: Mat = { v: 1, amb: 0.75 };
+	shadow(r, cx, F + 0.35, 9, 0.8);
+
+	// The staff, to his left (our right), with an orb that glows with progress.
+	const sx = cx + 10.5;
+	const orbY = 11.5 + br;
+	const pulse = 0.5 + 0.5 * Math.sin(t / 1.6);
+	tube(r, [sx, F + 0.2], [sx - 0.3, orbY + 1.6], 0.5, 0.42, { v: 0.5, amb: 0.5, spec: 0.2 });
+	r.line([[sx - 1.2, orbY + 2.6], [sx - 0.3, orbY + 1.4], [sx + 0.9, orbY + 2.6]], 0.22, 0.55); // the claw holding the orb
+	const glow = sleep ? 0.12 : 0.2 + Math.min(1, p) * 0.25 + (happy ? pulse * 0.25 : 0);
+	r.disk(sx - 0.3, orbY, 3 + Math.min(1, p) * 0.8, glow);
+	ball(r, sx - 0.3, orbY, 1.55, 1.55, { v: sleep ? 0.6 : 1, amb: 0.75, spec: 0.6 });
+	if (happy) {
+		for (let k = 0; k < 8; k++) {
+			const a = (k / 8) * Math.PI * 2 + t * 0.15;
+			const L = 2.6 + ((t + k) % 3) * 0.9;
+			r.line([[sx - 0.3 + Math.cos(a) * 2.3, orbY + Math.sin(a) * 2.3], [sx - 0.3 + Math.cos(a) * (2.3 + L), orbY + Math.sin(a) * (2.3 + L)]], 0.14, 0.95);
+		}
+	} else if (watch && !sleep) {
+		// Sparks drift up from the orb while you type.
+		for (let k = 0; k < 3; k++) {
+			const ph = (t * 0.8 + k * 2.1) % 6;
+			r.disk(sx - 0.3 + Math.sin(ph * 1.7 + k) * 1.2, orbY - 2 - ph * 1.1, 0.28, ph < 4 ? 0.95 : 0.5);
+		}
+	}
+
+	// Robe: from the shoulders, wide at the floor; a belt; bell sleeves.
+	const shY = 23 + br;
+	const body = new Figure(r, 0.5);
+	body.tube([cx, shY + 0.5], [cx, F - 1.4], 4.2, 7.6, robe)
+		.ball(cx, F - 1, 7.8, 1.3, robe)
+		.ball(cx, shY + 0.6, 5, 2.3, robe)
+		.then(() => {
+			// Folds down the robe and a belt.
+			for (const dx of [-4.2, -1.6, 1.8, 4.6]) r.line([[cx + dx * 0.55, shY + 9], [cx + dx, F - 0.8]], 0.12, 0.3);
+			r.rect(cx - 4.4, shY + 8.2, cx + 4.4, shY + 9.1, 0.3);
+			ball(r, cx, shY + 8.65, 0.8, 0.7, { v: 0.95, amb: 0.6, spec: 0.6 });
+			// A starry trim at the hem.
+			for (let k = 0; k < 7; k++) r.disk(cx - 6 + k * 2, F - 2 + (k % 2) * 0.5, k % 2 ? 0.28 : 0.38, 0.85);
+		});
+	body.draw();
+
+	// Head, beard and the hat.
+	const hx = cx;
+	const hy = 18.6 + br + nod;
+	const tilt = sleep ? 0.12 : 0;
+	const head = new Figure(r, 0.45);
+	head.ball(hx, hy, 2.5, 2.7, skin).then(() => {
+		// Eyes: looking at the book while you type, at you otherwise; shut asleep; smiling at the goal.
+		const look = watch ? 0.45 : 0;
+		const blink = !sleep && !happy && t % 23 === 0;
+		for (const ex of [-0.95, 0.95]) {
+			if (sleep || blink) r.line([[hx + ex - 0.45, hy + 0.1], [hx + ex + 0.45, hy + 0.1]], 0.12, 0.08);
+			else if (happy) r.line([[hx + ex - 0.5, hy + 0.25], [hx + ex, hy - 0.2], [hx + ex + 0.5, hy + 0.25]], 0.13, 0.08);
+			else {
+				r.disk(hx + ex, hy + look * 0.4, 0.46, 0.02);
+				r.disk(hx + ex + 0.12, hy - 0.1 + look * 0.5, 0.17, 1);
+			}
+			// Bushy white brows.
+			r.line([[hx + ex * 1.55, hy - 0.55], [hx + ex * 0.45, hy - 0.95]], 0.26, 1);
+		}
+		ball(r, hx, hy + 0.9, 0.55, 0.65, skin); // nose
+		// The beard: wide under the cheeks, a long wavy point over the chest.
+		const sway = Math.sin(t / 3) * 0.25;
+		panel(r, [[hx - 2.6, hy + 0.4], [hx - 1.2, hy + 1.6], [hx + 1.2, hy + 1.6], [hx + 2.6, hy + 0.4], [hx + 2.4, hy + 4], [hx + 1.2 + sway, hy + 9.5], [hx + sway * 0.6, hy + 11.6], [hx - 1.2 + sway, hy + 9.5], [hx - 2.4, hy + 4]], [0, -0.2, 1], white, (x, y) => 0.78 + 0.22 * Math.sin(x * 3.2 + y * 0.8));
+		for (const dx of [-1.2, 0, 1.2]) r.line([[hx + dx, hy + 2.6], [hx + dx * 0.6 + sway, hy + 8.6]], 0.08, 0.6);
+		// Moustache.
+		r.line([[hx - 1.9, hy + 2.1], [hx - 0.3, hy + 1.6], [hx, hy + 1.75], [hx + 0.3, hy + 1.6], [hx + 1.9, hy + 2.1]], 0.3, 1);
+	});
+	head.draw();
+	// The hat: a wide brim and a tall cone with a crooked tip, stars and a band.
+	const brimY = hy - 2.2;
+	const tipX = hx + 3.4 + (sleep ? 2.2 : Math.sin(t / 4) * 0.3);
+	const tipY = brimY - 10 + (sleep ? 2 : 0);
+	const cone: Pt[] = [[hx - 3.4, brimY], [hx - 1.6, brimY - 4.2], [hx - 0.2, brimY - 7.2], [hx + 1.4, brimY - 9], [tipX, tipY], [hx + 1.6, brimY - 6.7], [hx + 2.4, brimY - 3.7], [hx + 3.4, brimY]];
+	const hatM: Mat = { v: 0.62, amb: 0.4 };
+	r.poly(cone.map(([x, y]) => [x + (x - hx) * 0.1, y + 0.4] as Pt), 0); // dark edge
+	r.ellipse(hx, brimY + 0.35, 6.4, 1.5, 0);
+	panel(r, cone, [-0.25 - tilt, -0.2, 1], hatM, (x, y) => 0.7 + 0.3 * Math.cos((x - hx) * 0.7 + y * 0.05));
+	ball(r, hx, brimY + 0.2, 6, 1.15, { v: 0.66, amb: 0.4, spec: 0.2 });
+	r.rect(hx - 3.2, brimY - 1.4, hx + 3.2, brimY - 0.5, 0.3); // band
+	// Stars and a little crescent moon on the hat.
+	r.disk(hx - 1.1, brimY - 4.6, 0.42, 1);
+	r.disk(hx + 0.9, brimY - 6.6, 0.32, 0.95);
+	r.disk(hx + 1.5, brimY - 3, 0.26, 0.9);
+	r.disk(hx - 0.2, brimY - 2.6, 0.55, 0.95);
+	r.disk(hx + 0.1, brimY - 2.75, 0.45, 0.62);
+	// Sleeves and hands holding the open book against the chest (cover to us).
+	const by = sleep ? shY + 9.5 : shY + 5.8;
+	const bw = 4.6;
+	const sleeves = new Figure(r, 0.45);
+	for (const side of [-1, 1]) {
+		const sh: Pt = [cx + side * 4.4, shY + 0.6];
+		const el: Pt = [cx + side * 6.6, shY + 5.2];
+		const hand: Pt = [cx + side * (bw + 0.4), by + 0.6];
+		sleeves.limb([sh, el, hand], [1.9, 2.2, 2.4], side < 0 ? robe : robeDark);
+	}
+	sleeves.draw();
+	// The book: a dark cover with a frame and a star, pages glowing at the top edge.
+	const bk = new Figure(r, 0.4);
+	bk.then(() => {
+		r.rect(cx - bw, by - 3.2, cx + bw, by + 3.2, 0.3);
+		r.frame(cx - bw + 0.5, by - 2.7, cx + bw - 0.5, by + 2.7, 0.22, 0.6);
+		r.rect(cx - bw + 0.2, by - 3.7, cx + bw - 0.2, by - 3.2, sleep ? 0.6 : 0.97); // page edges
+		r.line([[cx, by - 3.6], [cx, by + 3.2]], 0.14, 0.12); // the spine between the halves
+		if (watch) {
+			// The light of the pages flickers on his face as he reads.
+			r.disk(cx + Math.sin(t) * 1.2, by - 4.4, 0.25, 0.8);
+		}
+	});
+	bk.draw();
+	for (const side of [-1, 1]) ball(r, cx + side * (bw + 0.1), by + 0.4, 0.85, 1, skin);
+	if (sleep) zzz(r, hx - 7, hy - 7, t);
+	if (happy) {
+		// Stars swirl around him.
+		for (let k = 0; k < 6; k++) {
+			const a = t * 0.35 + (k / 6) * Math.PI * 2;
+			const x = cx + Math.cos(a) * 11;
+			const y = 22 + Math.sin(a) * 5;
+			r.disk(x, y, 0.45, 1);
+			r.line([[x - 1, y], [x + 1, y]], 0.12, 0.9);
+			r.line([[x, y - 1], [x, y + 1]], 0.12, 0.9);
+		}
+	}
+	r.pop();
+	return [cx, F + (by + 0.2 - F) * Z];
+};
+
+const lich: Draw = (r, { st, t, mood, p }) => {
+	// A hooded necromancer in a crypt, facing you: only two burning eyes show
+	// under the hood. Pillars and arches, candles on the floor, a staff topped
+	// with a skull, and a grimoire floating at his hand, its runes glowing (the
+	// progress is written on its pages). The moon in the arch fills with progress.
+	const F = 40;
+	const sleep = mood === "sleep";
+	const happy = mood === "happy";
+	const watch = mood === "watch";
+	// The crypt: an arch in the back with the night outside, two pillars.
+	const ax = 32;
+	const archTop = 6;
+	const A: Pt[] = [[ax - 9, F]];
+	for (let k = 0; k <= 12; k++) A.push([ax - 9 + (k / 12) * 18, archTop + 9 - Math.sin((k / 12) * Math.PI) * 9]);
+	A.push([ax + 9, F]);
+	r.poly(A, 0.05);
+	r.line(A, 0.7, 0.3);
+	stars(r, st, t, (x, y) => Math.abs(x - ax) < 7.5 && y > archTop + 2 && y < 30 && Math.hypot(x - (ax + 3.5), y - 11) > 2.6, 10, 30);
+	moon(r, ax + 3.5, 11, 1.9, p, 0.55);
+	for (const px of [6, 58]) {
+		r.rect(px - 3, 2, px + 3, F, 0.2);
+		for (let k = 0; k < 8; k++) r.line([[px - 3, 3 + k * 4.6], [px + 3, 3 + k * 4.6]], 0.08, 0.1);
+		r.rect(px - 3.8, 1, px + 3.8, 3, 0.36);
+		r.rect(px - 3.8, F - 2, px + 3.8, F, 0.36);
+	}
+	r.rect(-1, F, 65, HH + 1, 0.08);
+	// Candles on the floor.
+	for (const [x, h] of [[13, 2.4], [15.5, 1.6], [48, 2], [50.6, 3]] as [number, number][]) {
+		tube(r, [x, F], [x, F - h], 0.5, 0.5, { v: 0.8, amb: 0.6 });
+		if (sleep) continue;
+		const fl = noise(x, t, 3);
+		ball(r, x + (fl - 0.5) * 0.3, F - h - 0.9, 0.36, 0.7 + fl * 0.25, { v: 1, amb: 0.9 });
+	}
+
+	const cx = 27;
+	const br = Math.sin(t / 3) * 0.25;
+	const Z = 1.18;
+	r.push();
+	r.scaleAround(Z, cx, F);
+	const cloth: Mat = { v: 0.48, amb: 0.4, spec: 0.12 };
+	const clothDark: Mat = { v: 0.34, amb: 0.45 };
+	const bone: Mat = { v: 0.9, amb: 0.55, spec: 0.25 };
+	shadow(r, cx, F + 0.35, 9, 0.8);
+	// The staff in his right hand (our left), with a skull on top.
+	const sx = cx - 8.5;
+	tube(r, [sx, F + 0.2], [sx + 0.4, 11], 0.48, 0.42, { v: 0.45, amb: 0.5 });
+	skull(r, sx + 0.3, 9.4 + br * 0.5, 1.9, 1, sleep ? 0.6 : 0.85);
+	if (!sleep) {
+		const e = happy ? 1 : 0.6 + 0.3 * Math.sin(t / 2);
+		r.disk(sx + 0.35, 9.55 + br * 0.5, 0.3, e);
+		r.disk(sx + 1.95, 9.55 + br * 0.5, 0.26, e);
+	}
+	// Robe: a long ragged cloak.
+	const shY = 21.5 + br;
+	const body = new Figure(r, 0.5);
+	body.tube([cx, shY + 0.5], [cx, F - 1.6], 4, 8, cloth)
+		.ball(cx, shY + 0.4, 5, 2.4, cloth)
+		.then(() => {
+			// Ragged hem.
+			const hem: Pt[] = [[cx - 8.6, F - 2.4]];
+			for (let k = 0; k <= 10; k++) hem.push([cx - 8.6 + k * 1.72, F - 0.2 + (k % 2 ? 0.9 : 0) + Math.sin(t / 2 + k) * 0.2]);
+			hem.push([cx + 8.6, F - 2.4]);
+			r.poly(hem, 0.36);
+			for (const dx of [-5, -2.2, 0.8, 3.6, 6]) r.line([[cx + dx * 0.4, shY + 4], [cx + dx, F - 0.5]], 0.14, 0.24);
+			// A cord with a bone clasp across the chest.
+			r.line([[cx - 3.6, shY + 1.2], [cx, shY + 3], [cx + 3.6, shY + 1.2]], 0.16, 0.7);
+			ball(r, cx, shY + 3.1, 0.6, 0.5, bone);
+		});
+	body.draw();
+	// The hood: a deep cowl with a point; inside only darkness and two eyes.
+	const hx = cx;
+	const hy = 16.4 + br + (sleep ? 0.8 : 0);
+	const hood = new Figure(r, 0.5);
+	hood.ball(hx, hy, 4, 4.4, cloth).then(() => {
+		// A soft peak at the back of the cowl, not a hat.
+		ball(r, hx + 0.4, hy - 3.2, 2.3, 1.9, cloth);
+		r.ellipse(hx, hy + 0.7, 2.6, 3.1, 0.02); // the dark face
+		r.ellipse(hx, hy + 3.6, 2.9, 0.9, 0.34); // the hood's lower rim
+		// Eyes: two embers; dim asleep, blazing at the goal, glancing at the book while you type.
+		const look = watch ? 0.5 : 0;
+		const e = sleep ? 0.3 : 1;
+		for (const ex of [-0.95, 0.95]) {
+			if (happy) r.disk(hx + ex + look, hy + 0.3, 0.75, 0.55);
+			r.disk(hx + ex + look, hy + 0.4, sleep ? 0.22 : 0.42, e);
+		}
+	});
+	hood.draw();
+	// Arms: the left hand (our right) open toward the grimoire, bony fingers.
+	const gx = cx + 11.5;
+	const gy = sleep ? F - 1.3 : 24.5 + Math.sin(t / 2) * 0.7;
+	const arms = new Figure(r, 0.45);
+	const reach: Pt = sleep ? [cx + 6.2, shY + 9] : [gx - 4.6, gy + 2.4];
+	arms.limb([[cx + 4.2, shY + 0.8], [cx + 6.6, shY + 4.6], reach], [1.8, 2, 2.3], clothDark)
+		.limb([[cx - 4.2, shY + 0.8], [cx - 6.6, shY + 3.8], [sx + 1, shY + 2.4]], [1.8, 2, 2.3], cloth)
+		.ball(sx + 0.8, shY + 2.4, 0.9, 1.1, bone);
+	arms.draw();
+	// Bony fingers.
+	for (let k = 0; k < 4; k++) {
+		const a = (sleep ? 1.2 : -0.7) + k * 0.32;
+		r.line([[reach[0] + 0.7, reach[1] - 0.2], [reach[0] + 0.7 + Math.cos(a) * 1.6, reach[1] - 0.2 + Math.sin(a) * 1.6]], 0.13, 0.85);
+	}
+	// The grimoire: floating open, pages lit, runes and a glow under it.
+	if (!sleep) r.ellipse(gx, gy + 5.5, 3.6, 0.7, 0.18 + (happy ? 0.2 : 0));
+	const lift = sleep ? 0 : -0.6;
+	const pageL: Pt[] = [[gx, gy + 0.6], [gx - 4.2, gy + 0.2 + lift], [gx - 4.2, gy - 3.2 + lift], [gx, gy - 2.6]];
+	const pageR: Pt[] = [[gx, gy + 0.6], [gx + 4.2, gy + 0.2 + lift], [gx + 4.2, gy - 3.2 + lift], [gx, gy - 2.6]];
+	r.poly([[gx - 4.6, gy + 0.8], [gx + 4.6, gy + 0.8], [gx + 4.6, gy - 2.9], [gx - 4.6, gy - 2.9]], 0.25);
+	if (sleep) {
+		// Closed, lying at his feet.
+		r.rect(gx - 4, gy - 0.6, gx + 4, gy + 1.2, 0.45);
+		r.rect(gx - 4, gy - 1.2, gx + 4, gy - 0.6, 0.8);
+	} else {
+		panel(r, pageL, [-0.2, -0.5, 1], { v: 0.92, amb: 0.7 });
+		panel(r, pageR, [0.2, -0.5, 1], { v: 0.97, amb: 0.7 });
+		r.line([[gx, gy - 2.6], [gx, gy + 0.6]], 0.12, 0.3);
+		// Rune lines on the left page; the right page carries the progress.
+		for (let k = 0; k < 3; k++) r.line([[gx - 3.6, gy - 2 + k * 0.9], [gx - 0.6, gy - 1.9 + k * 0.9]], 0.08, 0.4);
+		if (watch || happy) {
+			for (let k = 0; k < 4; k++) {
+				const ph = (t * 0.7 + k * 1.9) % 7;
+				r.text(k % 2 ? "*" : "+", gx - 2.5 + k * 1.6 + Math.sin(ph + k) * 0.5, gy - 4 - ph * 1.1, 0.55, ph < 5 ? 0.98 : 0.5);
+			}
+		}
+		if (happy) {
+			for (let k = 0; k < 7; k++) {
+				const a = -Math.PI / 2 + (k - 3) * 0.33;
+				const L = 3.5 + ((t + k) % 3) * 1.2;
+				r.line([[gx + Math.cos(a) * 2.6, gy - 2 + Math.sin(a) * 2.6], [gx + Math.cos(a) * (2.6 + L), gy - 2 + Math.sin(a) * (2.6 + L)]], 0.15, 0.95);
+			}
+		}
+	}
+	if (sleep) zzz(r, hx + 3, hy - 6, t);
+	r.pop();
+	const sign: Pt = sleep ? [gx, gy + 0.3] : [gx + 2.1, gy - 1.2];
+	return [cx + (sign[0] - cx) * Z, F + (sign[1] - F) * Z];
+};
+
+const DRAW: Partial<Record<Companion, Draw>> = { wolf, raven, harpy, demon, scavenger: scavengers, crawler, mage, wizard, lich };
 
 // ---------------------------------------------------------------- phrases
 
@@ -1075,6 +1399,26 @@ const LINES: Partial<Record<Companion, Lines>> = {
 		done: ["Глава дописана! Маг закрывает книгу с улыбкой в бороде.", "{w} — достойно библиотеки башни.", "Цель взята. Маг ставит книгу на полку."],
 		double: ["Двойная норма! Маг заводит для тебя отдельную полку.", "{w} — это уже не глава, а целый том."],
 		nogoal: ["{w} сегодня. Маг одобрительно хмыкает в бороду.", "Уже {w}. Страницы шуршат дальше."],
+	},
+	wizard: {
+		streakAtRisk: ["Звездочёт сверяется с небом: серия в {s} погаснет к рассвету. Пара строк — и звезда удержится.", "{s} подряд — не дай этому созвездию рассыпаться."],
+		idle: ["{i} без строк. Сфера на посохе потускнела, звездочёт ждёт.", "Книга закрыта уже {i}. Маг смотрит в окно и вздыхает в бороду."],
+		empty: ["Звездочёт раскрыл книгу. Страница пуста — впиши первое слово.", "Звёзды на месте, сфера светит. Начни главу.", "Каждое заклинание начинается с одного слова."],
+		start: ["Сфера разгорается. До цели {rem}.", "Звездочёт довольно кивает — ещё {rem}.", "Хорошее начало. Осталось {rem}."],
+		half: ["Полнеба прочитано. Ещё {rem}.", "Сфера сияет ярче — осталось {rem}."],
+		done: ["Цель взята! Сфера вспыхивает, звёзды кружат над колпаком.", "{w} — звездочёт заносит этот день в звёздный атлас.", "Глава готова. Маг поднимает посох в твою честь."],
+		double: ["Двойная норма! Звездочёт открыл для тебя новое созвездие.", "{w} — этого хватит на целую звёздную карту."],
+		nogoal: ["{w} сегодня. Звездочёт одобрительно поглаживает бороду.", "Уже {w}. Сфера ровно светится."],
+	},
+	lich: {
+		streakAtRisk: ["Глаза под капюшоном вспыхивают: серия в {s} умрёт в полночь. Не дай.", "{s} подряд — гримуар ждёт строчку, чтобы удержать заклятие."],
+		idle: ["{i} без строк. Гримуар покрылся пылью, свечи догорели.", "В склепе тихо уже {i}. Некромант ждёт, не мигая."],
+		empty: ["Гримуар раскрыт, но страница пуста. Начерти первое слово.", "Свечи горят, череп на посохе смотрит. Пиши.", "Даже мёртвые ждут продолжения. Начни."],
+		start: ["Руны загораются на страницах. До цели {rem}.", "Некромант медленно кивает: ещё {rem}.", "Заклятие набирает силу — осталось {rem}."],
+		half: ["Половина ритуала позади. Ещё {rem}.", "Гримуар светится ярче — осталось {rem}."],
+		done: ["Ритуал завершён! Гримуар пылает, глаза под капюшоном горят.", "{w} — склеп ещё не видел такой силы.", "Цель взята. Некромант закрывает гримуар до завтра."],
+		double: ["Двойная норма! Череп на посохе одобрительно щёлкает челюстью.", "{w} — этим можно поднять целый легион строк."],
+		nogoal: ["{w} сегодня. Некромант довольно шуршит страницами.", "Уже {w}. Руны тлеют ровно."],
 	},
 };
 

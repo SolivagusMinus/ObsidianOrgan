@@ -16,6 +16,7 @@ import { CalendarView, VIEW_TYPE_CALENDAR } from "./calendar-view";
 import { BranchLevels } from "./branch-levels";
 import { OwnerProfile } from "./profile-view";
 import { AsciiScenes } from "./ascii-view";
+import { AsciiDesk } from "./desk-theme";
 import { SurvivorManager } from "./survivor-view";
 import { AddWorkoutModal, StatsView, VIEW_TYPE_STATS, WorkoutTracker } from "./workout-view";
 import { MealModal, WeightModal } from "./health-view";
@@ -68,6 +69,7 @@ export default class FolderHubPlugin extends Plugin {
 	levels = new BranchLevels(this);
 	profile = new OwnerProfile(this);
 	ascii = new AsciiScenes(this);
+	private desk = new AsciiDesk();
 	survivor = new SurvivorManager(this);
 	workouts = new WorkoutTracker(this);
 	sync = new SyncManager(this);
@@ -96,6 +98,8 @@ export default class FolderHubPlugin extends Plugin {
 
 		document.body.toggleClass("fh-reduce-motion", this.motionReduced());
 		this.register(() => document.body.removeClass("fh-reduce-motion"));
+		this.applyDesk();
+		this.register(() => this.desk.stop());
 		this.levels.start();
 		this.modules.start();
 		this.profile.start();
@@ -515,8 +519,15 @@ export default class FolderHubPlugin extends Plugin {
 		return this.settings.respectReducedMotion && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 	}
 
+	/** The ASCII-desktop look (colours, font, dot field). */
+	private applyDesk() {
+		const s = this.settings;
+		this.desk.apply(s.deskTheme, { dots: s.deskDots, animate: s.deskAnimate, mouse: s.deskMouse, clearText: s.deskClearText, mono: s.deskMono }, s.animations && !this.motionReduced());
+	}
+
 	async saveSettings() {
 		document.body.toggleClass("fh-reduce-motion", this.motionReduced());
+		this.applyDesk();
 		await this.persist();
 		this.refreshHighlight();
 		this.updateStatusBar();

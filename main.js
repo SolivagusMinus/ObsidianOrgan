@@ -7700,6 +7700,205 @@ function crystal(level) {
   return svg2;
 }
 
+// src/desk-theme.ts
+var CW = 10;
+var CH = 22;
+var FPS3 = 8;
+var MOUSE_R = 140;
+var LEVELS = [
+  [1, 0.2],
+  [1, 0.32],
+  [2, 0.45],
+  [2, 0.66]
+];
+function hash(x, y) {
+  let h = x * 374761393 + y * 668265263 | 0;
+  h = Math.imul(h ^ h >>> 13, 1274126177);
+  return ((h ^ h >>> 16) >>> 0) / 4294967295;
+}
+function vnoise2(x, y) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi);
+  const b = hash(xi + 1, yi);
+  const c = hash(xi, yi + 1);
+  const d = hash(xi + 1, yi + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+function deskField(x, y, t) {
+  const n = 0.62 * vnoise2(x / 15 + t * 0.018, y / 6.5 - t * 9e-3) + 0.38 * vnoise2(x / 5.5 - t * 0.03, y / 2.6 + t * 0.014);
+  return Math.max(0, Math.min(1, (n - 0.5) * 1.7 + 0.5));
+}
+function deskLevel(b) {
+  if (b < 0.3) return -1;
+  if (b < 0.5) return 0;
+  if (b < 0.63) return 1;
+  if (b < 0.75) return 2;
+  return 3;
+}
+var CLEAR = [
+  ".workspace-leaf-content .cm-content",
+  ".workspace-leaf-content .markdown-preview-sizer",
+  ".tree-item-self",
+  ".workspace-tab-header-inner",
+  ".view-header-title-container",
+  ".status-bar-item",
+  ".modal",
+  ".menu",
+  ".popover",
+  ".prompt",
+  ".suggestion-container",
+  ".notice"
+].join(", ");
+var AsciiDesk = class {
+  constructor() {
+    this.canvas = null;
+    this.opts = null;
+    this.raf = 0;
+    this.last = 0;
+    this.mx = -1e4;
+    this.my = -1e4;
+    this.t0 = performance.now();
+    this.dirty = true;
+    this.onResize = () => this.resize();
+    this.onMouse = (e) => {
+      this.mx = e.clientX;
+      this.my = e.clientY;
+      if (this.opts?.mouse) this.dirty = true;
+    };
+    this.onLeave = () => {
+      this.mx = this.my = -1e4;
+      this.dirty = true;
+    };
+    this.onVisible = () => {
+      if (!document.hidden) this.loop();
+    };
+  }
+  /** Turns the look on/off and applies the options; `motion` = animations allowed. */
+  apply(on, opts, motion) {
+    document.body.toggleClass("fh-desk", on);
+    document.body.toggleClass("fh-desk-mono", on && opts.mono);
+    if (!on || opts.dots <= 0) {
+      this.stopField();
+      return;
+    }
+    this.opts = { ...opts, animate: opts.animate && motion };
+    if (!this.canvas) this.startField();
+    this.dirty = true;
+    this.loop();
+  }
+  stop() {
+    this.stopField();
+    document.body.removeClass("fh-desk");
+    document.body.removeClass("fh-desk-mono");
+  }
+  startField() {
+    const c = document.body.createEl("canvas", { cls: "fh-desk-field", attr: { "aria-hidden": "true" } });
+    this.canvas = c;
+    this.resize();
+    window.addEventListener("resize", this.onResize);
+    document.addEventListener("mousemove", this.onMouse, { passive: true });
+    document.documentElement.addEventListener("mouseleave", this.onLeave);
+    document.addEventListener("visibilitychange", this.onVisible);
+  }
+  stopField() {
+    if (!this.canvas) return;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.canvas?.remove();
+    this.canvas = null;
+    this.opts = null;
+    window.removeEventListener("resize", this.onResize);
+    document.removeEventListener("mousemove", this.onMouse);
+    document.documentElement.removeEventListener("mouseleave", this.onLeave);
+    document.removeEventListener("visibilitychange", this.onVisible);
+  }
+  resize() {
+    const c = this.canvas;
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(window.innerWidth * dpr);
+    c.height = Math.round(window.innerHeight * dpr);
+    this.dirty = true;
+    this.loop();
+  }
+  loop() {
+    if (this.raf || !this.canvas) return;
+    this.raf = requestAnimationFrame((now) => {
+      this.raf = 0;
+      if (!this.canvas || !this.opts || document.hidden) return;
+      const due = now - this.last >= (this.opts.animate ? 1e3 / FPS3 : this.dirty ? 1e3 / FPS3 : 500);
+      if (due) {
+        this.last = now;
+        this.dirty = false;
+        this.draw((now - this.t0) / 1e3);
+      }
+      this.loop();
+    });
+  }
+  /** Cells (cols × rows) under text — note columns, file names, tabs, windows — kept free of dots. */
+  clearMask(cols, rows) {
+    if (!this.opts?.clearText) return null;
+    const mask = new Uint8Array(cols * rows);
+    document.querySelectorAll(CLEAR).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) return;
+      const i0 = Math.max(0, Math.floor((r.left - 4) / CW));
+      const i1 = Math.min(cols - 1, Math.floor((r.right + 4) / CW));
+      const j0 = Math.max(0, Math.floor((r.top - 4) / CH));
+      const j1 = Math.min(rows - 1, Math.floor((r.bottom + 4) / CH));
+      for (let j = j0; j <= j1; j++) mask.fill(1, j * cols + i0, j * cols + i1 + 1);
+    });
+    return mask;
+  }
+  draw(t) {
+    const c = this.canvas;
+    const o = this.opts;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const dpr = c.width / Math.max(1, window.innerWidth);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cols = Math.ceil(window.innerWidth / CW);
+    const rows = Math.ceil(window.innerHeight / CH);
+    const clear = this.clearMask(cols, rows);
+    const k = Math.max(0, Math.min(100, o.dots)) / 100;
+    const s = Math.max(1, Math.round(1.6 * dpr)) / dpr;
+    const paths = LEVELS.map(() => new Path2D());
+    const tt = o.animate ? t : 0;
+    for (let j = 0; j < rows; j++) {
+      const y = j * CH;
+      for (let i = 0; i < cols; i++) {
+        const x = i * CW;
+        const cx = x + CW / 2;
+        const cy = y + CH / 2;
+        if (clear?.[j * cols + i]) continue;
+        let b = deskField(i, j, tt);
+        if (o.mouse) {
+          const d = Math.hypot(cx - this.mx, cy - this.my);
+          if (d < MOUSE_R) b += 0.3 * (1 - d / MOUSE_R) ** 2;
+        }
+        const lv2 = deskLevel(b);
+        if (lv2 < 0) continue;
+        const p = paths[lv2];
+        const px = Math.round((cx - s / 2) * dpr) / dpr;
+        if (LEVELS[lv2][0] === 2) p.rect(px, Math.round((y + CH * 0.36) * dpr) / dpr, s, s);
+        p.rect(px, Math.round((y + CH * 0.62) * dpr) / dpr, s, s);
+      }
+    }
+    LEVELS.forEach(([, g], lv2) => {
+      const v = Math.round(255 * g * k);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fill(paths[lv2]);
+    });
+  }
+};
+
 // src/sync-view.ts
 var import_obsidian10 = require("obsidian");
 
@@ -9451,7 +9650,7 @@ var import_obsidian12 = require("obsidian");
 var BLANK = "\uFF3B \u2026 \uFF3D";
 var MAX_CLOZE_PER_LINE = 3;
 var MAX_ANSWER_LINES = 25;
-function hash(s) {
+function hash2(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -9538,7 +9737,7 @@ function makeCards(md, title) {
   const cards = [];
   const seen = /* @__PURE__ */ new Set();
   const add2 = (kind, q, a, line2) => {
-    const id = hash(`${kind}|${q}`);
+    const id = hash2(`${kind}|${q}`);
     if (seen.has(id)) return;
     seen.add(id);
     cards.push({ id, kind, q, a, line: line2 });
@@ -14674,6 +14873,12 @@ var DEFAULT_SETTINGS = {
   graphFreeze: false,
   fxShowFps: false,
   respectReducedMotion: false,
+  deskTheme: false,
+  deskDots: 60,
+  deskAnimate: true,
+  deskMouse: true,
+  deskClearText: true,
+  deskMono: true,
   modulesEnabled: true,
   modules: [],
   moduleLook: "nebula",
@@ -14763,6 +14968,32 @@ var FolderHubSettingTab = class extends import_obsidian19.PluginSettingTab {
         await save();
       })
     );
+    new import_obsidian19.Setting(containerEl).setName("\u041E\u0444\u043E\u0440\u043C\u043B\u0435\u043D\u0438\u0435 Obsidian").setHeading();
+    new import_obsidian19.Setting(containerEl).setName("ASCII-\u0440\u0430\u0431\u043E\u0447\u0438\u0439 \u0441\u0442\u043E\u043B").setDesc("\u0412\u0435\u0441\u044C Obsidian \u0432 \u0447\u0451\u0440\u043D\u043E-\u0441\u0435\u0440\u044B\u0445 \u0442\u043E\u043D\u0430\u0445 \u0431\u0435\u0437 \u044F\u0440\u043A\u0438\u0445 \u0430\u043A\u0446\u0435\u043D\u0442\u043E\u0432, \u043F\u043E\u0432\u0435\u0440\u0445 \u2014 \u0442\u0438\u0445\u043E\u0435 \u043F\u043E\u043B\u0435 \u0438\u0437 \u0442\u043E\u0447\u0435\u043A \xAB.\xBB \u0438 \xAB:\xBB, \u043A\u0430\u043A ASCII-\u043E\u0431\u043E\u0438. \u0422\u043E\u0447\u043A\u0438 \u0432\u0438\u0434\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430 \u0442\u0451\u043C\u043D\u043E\u043C, \u0442\u0435\u043A\u0441\u0442 \u0438 \u043A\u043D\u043E\u043F\u043A\u0438 \u043D\u0435 \u0442\u0440\u043E\u0433\u0430\u044E\u0442, \u043C\u044B\u0448\u044C \u043D\u0435 \u043B\u043E\u0432\u044F\u0442. \u0420\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u043F\u043E\u0432\u0435\u0440\u0445 \u043B\u044E\u0431\u043E\u0439 \u0442\u0435\u043C\u044B; \u0432\u044B\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u2014 \u0432\u0441\u0451 \u0432\u0435\u0440\u043D\u0451\u0442\u0441\u044F \u043A\u0430\u043A \u0431\u044B\u043B\u043E.").addToggle(
+      (t) => t.setValue(s.deskTheme).onChange(async (v) => {
+        s.deskTheme = v;
+        await save();
+        this.display();
+      })
+    );
+    if (s.deskTheme) {
+      new import_obsidian19.Setting(containerEl).setName("\u042F\u0440\u043A\u043E\u0441\u0442\u044C \u0442\u043E\u0447\u0435\u043A").setDesc("0 \u2014 \u0431\u0435\u0437 \u043F\u043E\u043B\u044F, \u0442\u043E\u043B\u044C\u043A\u043E \u0446\u0432\u0435\u0442\u0430 \u0438 \u0448\u0440\u0438\u0444\u0442.").addSlider(
+        (sl) => sl.setLimits(0, 100, 5).setValue(s.deskDots).setDynamicTooltip().onChange(async (v) => {
+          s.deskDots = v;
+          await save();
+        })
+      );
+      const toggle = (name, desc, key2) => new import_obsidian19.Setting(containerEl).setName(name).setDesc(desc).addToggle(
+        (t) => t.setValue(s[key2]).onChange(async (v) => {
+          s[key2] = v;
+          await save();
+        })
+      );
+      toggle("\u041F\u043E\u043B\u0435 \u0434\u0432\u0438\u0436\u0435\u0442\u0441\u044F", "\u0421\u0432\u0435\u0442\u043B\u044B\u0435 \u043F\u044F\u0442\u043D\u0430 \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u043E \u043F\u043B\u044B\u0432\u0443\u0442 (8 \u043A\u0430\u0434\u0440\u043E\u0432 \u0432 \u0441\u0435\u043A\u0443\u043D\u0434\u0443, \u043D\u0430 \u043F\u0430\u0443\u0437\u0435, \u043A\u043E\u0433\u0434\u0430 \u043E\u043A\u043D\u043E \u0441\u0432\u0451\u0440\u043D\u0443\u0442\u043E).", "deskAnimate");
+      toggle("\u041F\u043E\u0434\u0441\u0432\u0435\u0442\u043A\u0430 \u0443 \u043C\u044B\u0448\u0438", "\u0422\u043E\u0447\u043A\u0438 \u0432\u043E\u043A\u0440\u0443\u0433 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044F \u0441\u0442\u0430\u043D\u043E\u0432\u044F\u0442\u0441\u044F \u044F\u0440\u0447\u0435.", "deskMouse");
+      toggle("\u0427\u0438\u0441\u0442\u044B\u0439 \u0444\u043E\u043D \u043F\u043E\u0434 \u0442\u0435\u043A\u0441\u0442\u043E\u043C", "\u041D\u0435 \u0440\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u0442\u043E\u0447\u043A\u0438 \u043F\u043E\u0434 \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0437\u0430\u043C\u0435\u0442\u043E\u043A, \u0432 \u043E\u043A\u043D\u0430\u0445 \u0438 \u043C\u0435\u043D\u044E.", "deskClearText");
+      toggle("\u041C\u043E\u043D\u043E\u0448\u0438\u0440\u0438\u043D\u043D\u044B\u0439 \u0448\u0440\u0438\u0444\u0442", "\u0418\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441 \u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0448\u0440\u0438\u0444\u0442\u043E\u043C \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430 (Cascadia Mono, Consolas, JetBrains Mono \u2014 \u0447\u0442\u043E \u043D\u0430\u0439\u0434\u0451\u0442\u0441\u044F). \u0428\u0440\u0438\u0444\u0442\u044B \u0438\u0437 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A Obsidian \xAB\u0412\u043D\u0435\u0448\u043D\u0438\u0439 \u0432\u0438\u0434\xBB \u0432\u0430\u0436\u043D\u0435\u0435.", "deskMono");
+    }
     new import_obsidian19.Setting(containerEl).setName("\u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F").setHeading();
     containerEl.createEl("p", { cls: "setting-item-description", text: "\u041E\u0442\u043A\u0443\u0434\u0430 \u0431\u0440\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0434\u043D\u044F: \u0438\u0437 \u043D\u0438\u0445 \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438, \u0432\u0435\u0441 \u0438 \u043F\u0438\u0442\u0430\u043D\u0438\u0435, \u0438\u0445 \u0436\u0435 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C." });
     new import_obsidian19.Setting(containerEl).setName("\u041F\u0430\u043F\u043A\u0430 \u0437\u0430\u043C\u0435\u0442\u043E\u043A \u0434\u043D\u044F").setDesc("\u041F\u0443\u0441\u0442\u043E \u2014 \u0432\u0437\u044F\u0442\u044C \u0438\u0437 \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u043F\u043B\u0430\u0433\u0438\u043D\u0430 \xAB\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u044B\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0438\xBB.").addText(
@@ -15747,6 +15978,7 @@ var FolderHubPlugin = class extends import_obsidian21.Plugin {
     this.levels = new BranchLevels(this);
     this.profile = new OwnerProfile(this);
     this.ascii = new AsciiScenes(this);
+    this.desk = new AsciiDesk();
     this.survivor = new SurvivorManager(this);
     this.workouts = new WorkoutTracker(this);
     this.sync = new SyncManager(this);
@@ -15780,6 +16012,8 @@ var FolderHubPlugin = class extends import_obsidian21.Plugin {
     this.register(() => this.styleEl?.remove());
     document.body.toggleClass("fh-reduce-motion", this.motionReduced());
     this.register(() => document.body.removeClass("fh-reduce-motion"));
+    this.applyDesk();
+    this.register(() => this.desk.stop());
     this.levels.start();
     this.modules.start();
     this.profile.start();
@@ -16145,8 +16379,14 @@ var FolderHubPlugin = class extends import_obsidian21.Plugin {
   motionReduced() {
     return this.settings.respectReducedMotion && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   }
+  /** The ASCII-desktop look (colours, font, dot field). */
+  applyDesk() {
+    const s = this.settings;
+    this.desk.apply(s.deskTheme, { dots: s.deskDots, animate: s.deskAnimate, mouse: s.deskMouse, clearText: s.deskClearText, mono: s.deskMono }, s.animations && !this.motionReduced());
+  }
   async saveSettings() {
     document.body.toggleClass("fh-reduce-motion", this.motionReduced());
+    this.applyDesk();
     await this.persist();
     this.refreshHighlight();
     this.updateStatusBar();

@@ -1456,3 +1456,17 @@ test("companions: wizard variants have their block names", () => {
 	assert.equal(AV.parseCompanion("маг"), "mage");
 	assert.equal(AV.parseCompanion("некромант"), "mage"); // older notes keep their scene
 });
+
+test("desk theme: the dot field has gaps, dim dots and bright patches", async () => {
+	const { deskField, deskLevel } = await import("../src/desk-theme");
+	const counts = [0, 0, 0, 0, 0];
+	for (let j = 0; j < 50; j++)
+		for (let i = 0; i < 190; i++) {
+			const b = deskField(i, j, 12.5);
+			assert.ok(b >= 0 && b <= 1);
+			counts[deskLevel(b) + 1]++;
+		}
+	for (const c of counts) assert.ok(c > 100, `every level shows up: ${counts}`);
+	// Dim dots are the most common: the field reads as a quiet background.
+	assert.ok(counts[1] > counts[4], `${counts}`);
+});

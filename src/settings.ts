@@ -165,6 +165,14 @@ export interface FolderHubSettings {
 	fxShowFps: boolean;
 	/** Turn animations off when the OS asks for reduced motion (Windows "Animation effects" off etc.). */
 	respectReducedMotion: boolean;
+	/** Obsidian dressed like an ASCII desktop: black, greys, a monospace font and a field of dots. */
+	deskTheme: boolean;
+	/** Brightness of the dot field, 0..100 (0 = none). */
+	deskDots: number;
+	deskAnimate: boolean;
+	deskMouse: boolean;
+	deskClearText: boolean;
+	deskMono: boolean;
 
 	// Graph modules
 	modulesEnabled: boolean;
@@ -311,6 +319,12 @@ export const DEFAULT_SETTINGS: FolderHubSettings = {
 	graphFreeze: false,
 	fxShowFps: false,
 	respectReducedMotion: false,
+	deskTheme: false,
+	deskDots: 60,
+	deskAnimate: true,
+	deskMouse: true,
+	deskClearText: true,
+	deskMono: true,
 
 	modulesEnabled: true,
 	modules: [],
@@ -419,6 +433,48 @@ export class FolderHubSettingTab extends PluginSettingTab {
 					await save();
 				}),
 			);
+
+		new Setting(containerEl).setName("Оформление Obsidian").setHeading();
+
+		new Setting(containerEl)
+			.setName("ASCII-рабочий стол")
+			.setDesc("Весь Obsidian в чёрно-серых тонах без ярких акцентов, поверх — тихое поле из точек «.» и «:», как ASCII-обои. Точки видны только на тёмном, текст и кнопки не трогают, мышь не ловят. Работает поверх любой темы; выключите — всё вернётся как было.")
+			.addToggle((t) =>
+				t.setValue(s.deskTheme).onChange(async (v) => {
+					s.deskTheme = v;
+					await save();
+					this.display();
+				}),
+			);
+		if (s.deskTheme) {
+			new Setting(containerEl)
+				.setName("Яркость точек")
+				.setDesc("0 — без поля, только цвета и шрифт.")
+				.addSlider((sl) =>
+					sl
+						.setLimits(0, 100, 5)
+						.setValue(s.deskDots)
+						.setDynamicTooltip()
+						.onChange(async (v) => {
+							s.deskDots = v;
+							await save();
+						}),
+				);
+			const toggle = (name: string, desc: string, key: "deskAnimate" | "deskMouse" | "deskClearText" | "deskMono") =>
+				new Setting(containerEl)
+					.setName(name)
+					.setDesc(desc)
+					.addToggle((t) =>
+						t.setValue(s[key]).onChange(async (v) => {
+							s[key] = v;
+							await save();
+						}),
+					);
+			toggle("Поле движется", "Светлые пятна медленно плывут (8 кадров в секунду, на паузе, когда окно свёрнуто).", "deskAnimate");
+			toggle("Подсветка у мыши", "Точки вокруг указателя становятся ярче.", "deskMouse");
+			toggle("Чистый фон под текстом", "Не рисовать точки под текстом открытых заметок, в окнах и меню.", "deskClearText");
+			toggle("Моноширинный шрифт", "Интерфейс и заметки шрифтом терминала (Cascadia Mono, Consolas, JetBrains Mono — что найдётся). Шрифты из настроек Obsidian «Внешний вид» важнее.", "deskMono");
+		}
 
 		new Setting(containerEl).setName("Заметки дня").setHeading();
 

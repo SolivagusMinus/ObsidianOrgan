@@ -1504,7 +1504,8 @@ test("activity: more than three exercises make the day burn with grey fire", asy
 		return FIRE_H;
 	};
 	for (const t of [0, 0.4, 1.3, 2.9]) {
-		assert.ok(flamePixel(3, FIRE_H - 1, t) >= 4, "a hot core");
+		assert.ok(flamePixel(3, FIRE_H - 2, t) >= 4, "a hot core");
+		assert.equal(flamePixel(3, FIRE_H - 1, t), -1, "the bottom row is the bead");
 		assert.equal(flamePixel(0, 0, t), -1);
 		assert.ok(top(3, t) < top(0, t), "taller in the middle");
 	}

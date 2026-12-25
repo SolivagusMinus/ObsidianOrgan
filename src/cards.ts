@@ -128,9 +128,32 @@ const DEF_LIST = /^([A-ZА-ЯЁ][^*_=:]{0,40}?)\s*:\s+(\S+\s+\S.*)$/;
 /** Bold or highlighted spans. */
 const MARK = /\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|==([^=\n]+?)==/g;
 
+/** Links: `[[note]]`, `[[note|alias]]`, `![[embed]]`, `[text](url)`. */
+const LINKS = /!?\[\[[^\]]*\]\]|!?\[[^\]]*\]\([^)]*\)/g;
+
+/**
+ * True for a table of contents: almost every line is just a link (a folder's
+ * main file lists its notes like that). Nothing there to remember.
+ */
+export function isLinkList(lines: string[]): boolean {
+	let content = 0;
+	let links = 0;
+	for (const raw of lines) {
+		const t = raw.trim();
+		if (!t || /^#{1,6}\s/.test(t) || /^(---|\*\*\*|___)$/.test(t)) continue;
+		content++;
+		if (!t.match(LINKS)) continue;
+		// What's left without the list marker, the links and numbering/punctuation.
+		const rest = t.replace(LIST, "").replace(LINKS, "").replace(/[\d.,;:()\-–—•*_|\s]/g, "");
+		if (rest.length <= 3) links++;
+	}
+	return content >= 3 && links >= content * 0.7;
+}
+
 /** Cards for one note. `title` is the note's name (for the fallback card). */
 export function makeCards(md: string, title: string): Card[] {
 	const lines = bodyLines(md);
+	if (isLinkList(lines)) return [];
 	const cards: Card[] = [];
 	const seen = new Set<string>();
 	const add = (kind: CardKind, q: string, a: string, line: number) => {

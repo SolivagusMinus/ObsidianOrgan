@@ -4,12 +4,28 @@
 // it wait too long. The cards come from the note's own text (cards.ts), the
 // schedule lives in its frontmatter (srs.ts).
 
-import { TFile, getAllTags } from "obsidian";
+import { CachedMetadata, TFile, getAllTags } from "obsidian";
 import type FolderHubPlugin from "./main";
 import type { ModuleDef } from "./modules";
 import { Card, makeCards } from "./cards";
 import { Fire, Grade, ReviewState, addDaysKey, daysBetween, fireOf, noteGrade, readState, schedule, writeState } from "./srs";
 import { todayKey } from "./tracker";
+
+/**
+ * A main file by its marks (`folder-index: true`, the plugin's css class) or
+ * by its shape: only lists and headings, and the list items are links.
+ */
+export function looksLikeIndex(cache: CachedMetadata | null | undefined): boolean {
+	if (!cache) return false;
+	const fm = cache.frontmatter;
+	if (fm?.["folder-index"] === true) return true;
+	const css = fm?.cssclasses ?? fm?.cssclass;
+	if ((Array.isArray(css) ? css : [css]).some((c) => c === "folder-hub-index")) return true;
+	const items = cache.listItems?.length ?? 0;
+	const links = (cache.links?.length ?? 0) + (cache.embeds?.length ?? 0);
+	const prose = (cache.sections ?? []).some((s) => !["yaml", "heading", "list", "thematicBreak"].includes(s.type));
+	return !prose && items >= 3 && links >= items * 0.7;
+}
 
 export interface StudyItem {
 	file: TFile;
@@ -134,8 +150,8 @@ export class StudyManager {
 				const inModule = !!module && this.isStudyModule(module);
 				if (!inModule && !state && !this.tagged(file)) continue;
 				if (fm?.["sr-off"] === true) continue;
-				// A folder's main file is mostly a list of links: nothing to remember.
-				if (!state && p.isIndexNote(file)) continue;
+				// A folder's main file is a list of links: nothing to remember.
+				if (p.isIndexNote(file) || looksLikeIndex(p.app.metadataCache.getFileCache(file))) continue;
 				items.push({ file, module: inModule || module ? module : null, state, fire: fireOf(state, today) });
 			}
 		}

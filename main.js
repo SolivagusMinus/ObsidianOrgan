@@ -9732,8 +9732,23 @@ var DEF_DASH = /^(\*\*|__)?([^*_=—–]{1,60}?)\1?\s+[—–-]\s+(\S.{2,})$/;
 var DEF_COLON = /^(\*\*|__)([^*_]{1,60}?)\1\s*:\s+(\S.{2,})$/;
 var DEF_LIST = /^([A-ZА-ЯЁ][^*_=:]{0,40}?)\s*:\s+(\S+\s+\S.*)$/;
 var MARK = /\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|==([^=\n]+?)==/g;
+var LINKS = /!?\[\[[^\]]*\]\]|!?\[[^\]]*\]\([^)]*\)/g;
+function isLinkList(lines) {
+  let content = 0;
+  let links = 0;
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t || /^#{1,6}\s/.test(t) || /^(---|\*\*\*|___)$/.test(t)) continue;
+    content++;
+    if (!t.match(LINKS)) continue;
+    const rest = t.replace(LIST, "").replace(LINKS, "").replace(/[\d.,;:()\-–—•*_|\s]/g, "");
+    if (rest.length <= 3) links++;
+  }
+  return content >= 3 && links >= content * 0.7;
+}
 function makeCards(md, title) {
   const lines = bodyLines(md);
+  if (isLinkList(lines)) return [];
   const cards = [];
   const seen = /* @__PURE__ */ new Set();
   const add2 = (kind, q, a, line2) => {
@@ -9915,6 +9930,17 @@ function whenRu(days) {
 }
 
 // src/study.ts
+function looksLikeIndex(cache) {
+  if (!cache) return false;
+  const fm = cache.frontmatter;
+  if (fm?.["folder-index"] === true) return true;
+  const css = fm?.cssclasses ?? fm?.cssclass;
+  if ((Array.isArray(css) ? css : [css]).some((c) => c === "folder-hub-index")) return true;
+  const items2 = cache.listItems?.length ?? 0;
+  const links = (cache.links?.length ?? 0) + (cache.embeds?.length ?? 0);
+  const prose = (cache.sections ?? []).some((s) => !["yaml", "heading", "list", "thematicBreak"].includes(s.type));
+  return !prose && items2 >= 3 && links >= items2 * 0.7;
+}
 var emptyData = () => ({ days: {}, fresh: {}, weak: {} });
 var StudyManager = class {
   constructor(plugin) {
@@ -10002,7 +10028,7 @@ var StudyManager = class {
         const inModule = !!module2 && this.isStudyModule(module2);
         if (!inModule && !state && !this.tagged(file)) continue;
         if (fm?.["sr-off"] === true) continue;
-        if (!state && p.isIndexNote(file)) continue;
+        if (p.isIndexNote(file) || looksLikeIndex(p.app.metadataCache.getFileCache(file))) continue;
         items2.push({ file, module: inModule || module2 ? module2 : null, state, fire: fireOf(state, today) });
       }
     }

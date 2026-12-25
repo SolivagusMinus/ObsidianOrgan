@@ -1470,3 +1470,25 @@ test("desk theme: the dot field has gaps, dim dots and bright patches", async ()
 	// Dim dots are the most common: the field reads as a quiet background.
 	assert.ok(counts[1] > counts[4], `${counts}`);
 });
+
+test("study: a folder's main file (a list of links) gives no cards", async () => {
+	const { makeCards, isLinkList } = await import("../src/cards");
+	const toc = [
+		"---",
+		"folder-index: true",
+		"---",
+		"1. [[1 Kościec, skeleton; Rozwój]]",
+		"    1. [[1.1 Kręgosłup, columna vertebralis; Rozwój]]",
+		"    2. [[1.2 Kościec klatki piersiowej|1.2 Kościec klatki]]",
+		"        1. [[1.3.1 Kości mózgowioczaszki]]",
+		"2. [[2 Połączenia kości, juncturae assium]]",
+		"3. [3 Układ kostny ptaka](3%20Uklad.md)",
+		"4. [[4 Fizjologia ukł kostnego]]",
+	].join("\n");
+	assert.equal(isLinkList(toc.split("\n").slice(3)), true);
+	assert.deepEqual(makeCards(toc, "IV. Ukł Kostny"), []);
+	// A note with a few links among real text still gets its card.
+	const note = "Kręgosłup ma 33–34 kręgi.\n\nSkłada się z odcinków: szyjnego, piersiowego, lędźwiowego.\n\nZobacz [[Kości]] i [[Stawy]].";
+	assert.equal(isLinkList(note.split("\n")), false);
+	assert.ok(makeCards(note, "Kręgosłup").length > 0);
+});

@@ -1839,3 +1839,14 @@ body.fh-desk button.mod-cta:hover {
 	z-index: 2147483000;
 	mix-blend-mode: lighten;
 }
+
+/* Activity: a day with more than three exercises is a grey eye that glows. */
+.fh-act-cell.is-eye { position: relative; background: transparent; }
+.fh-act-cell.is-eye .fh-mercury-px {
+	filter: drop-shadow(0 0 2px rgba(225, 225, 232, 0.85)) drop-shadow(0 0 5px rgba(180, 180, 190, 0.55));
+	animation: fh-eye-glow 2.8s ease-in-out infinite;
+}
+@keyframes fh-eye-glow {
+	50% { filter: drop-shadow(0 0 1px rgba(225, 225, 232, 0.6)) drop-shadow(0 0 3px rgba(180, 180, 190, 0.3)); }
+}
+.fh-reduce-motion .fh-act-cell.is-eye .fh-mercury-px { animation: none; }

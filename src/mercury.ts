@@ -5,6 +5,8 @@
 // their rings spread and cross, and the waves tilt the beads so the glint
 // runs from bead to bead. Shading comes in a few palette steps, like hand-
 // made pixel art; empty days are rose-silver, workout days warm metal.
+// A day with more than three exercises is grey steel with an eye in it that
+// blinks and looks where the last drop fell (CSS gives it a grey glow).
 
 /** Pixels per cell side. */
 const N = 8;
@@ -42,6 +44,36 @@ const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 const MIX = [0, 0.4, 0.62, 0.82, 1];
 /** Palette per heat level 0..4 (silver blended toward warm metal). */
 const PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE[i])[j] - c) * k))));
+/** Grey steel for the eye days. */
+const STEEL = ["#141416", "#2a2a2e", "#47474d", "#6c6c73", "#96969d", "#c4c4ca", "#f2f2f5"].map(rgb);
+/** The eye: lids/outline, white, iris, pupil, glint. */
+const EYE: Record<string, number[]> = { o: rgb("#0b0b0c"), w: rgb("#e6e6ea"), i: rgb("#8a8a93"), p: rgb("#050505"), h: rgb("#ffffff") };
+
+/** More than three different exercises that day. */
+export function eyeDay(names: string[]): boolean {
+	return new Set(names.map((n) => n.trim().toLowerCase())).size > 3;
+}
+
+/**
+ * The eye's pixel at (i, j) of an 8×8 bead, or "" for the bead itself:
+ * an almond outline, the white, a 2×3 iris shifted by `look` (-1..1), a
+ * pupil and a glint; `shut` = mid-blink (just the lid line).
+ */
+export function eyePixel(i: number, j: number, look: number, shut: boolean): string {
+	if (j < 2 || j > 6) return "";
+	const half = j === 4 ? 3.5 : j === 2 || j === 6 ? 1.5 : 2.5; // half-width of the outline at this row
+	const d = Math.abs(i + 0.5 - 4);
+	if (d > half + 0.01) return "";
+	if (shut) return j === 4 ? "o" : ""; // the lid: one dark line, the bead shows above and below
+	if (j === 2 || j === 6 || d > half - 1) return "o";
+	const c0 = 3 + look;
+	if (i === c0 || i === c0 + 1) {
+		if (j === 4) return "p";
+		if (j === 3 && i === c0 + 1) return "h";
+		return "i";
+	}
+	return "w";
+}
 
 const len = (v: number[]) => Math.hypot(v[0], v[1], v[2]);
 const LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
@@ -109,8 +141,9 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 			cell.appendChild(canvas);
 			cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
 			const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
+			const eye = cell.classList.contains("is-eye");
 			const ctx = canvas.getContext("2d");
-			return { ctx, img: ctx?.createImageData(N, N), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "" };
+			return { ctx, img: ctx?.createImageData(N, N), pal: eye ? STEEL : PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", eye, look: 0, blinkAt: 1 + Math.random() * 4 };
 		}),
 	);
 
@@ -120,8 +153,30 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 				if (!b.ctx || !b.img) return;
 				const d = b.img.data;
 				let key = "";
+				let shut = false;
+				if (b.eye) {
+					// Look toward the newest drop; blink now and then.
+					const last = drops[drops.length - 1];
+					if (last && t - last.at < 3) {
+						const dx = last.x - (x + 0.5);
+						b.look = Math.abs(dx) < 0.6 ? 0 : dx > 0 ? 1 : -1;
+					} else if (t - (last?.at ?? -9) > 4) b.look = 0;
+					if (t > b.blinkAt + 0.18) b.blinkAt = t + 2 + Math.random() * 5;
+					shut = t > b.blinkAt;
+					key = `${b.look}${shut ? 1 : 0}`;
+				}
 				for (let j = 0, k = 0; j < N; j++)
 					for (let i = 0; i < N; i++, k++) {
+						const e = b.eye ? eyePixel(i, j, b.look, shut) : "";
+						if (e) {
+							const c = EYE[e];
+							d[k * 4] = c[0];
+							d[k * 4 + 1] = c[1];
+							d[k * 4 + 2] = c[2];
+							d[k * 4 + 3] = 255;
+							key += e;
+							continue;
+						}
 						if (!b.mask[k]) {
 							d[k * 4 + 3] = 0;
 							continue;
@@ -168,4 +223,25 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 	draw(0);
 	raf = requestAnimationFrame(frame);
 	return stop;
+}
+
+/** A still eye bead in a cell, for when the ripple is off. */
+export function stillEye(cell: HTMLElement) {
+	const canvas = document.createElement("canvas");
+	canvas.width = N;
+	canvas.height = N;
+	canvas.className = "fh-mercury-px fh-eye-px";
+	const ctx = canvas.getContext("2d");
+	if (!ctx) return;
+	const img = ctx.createImageData(N, N);
+	const mask = beadMask(0, 0);
+	for (let j = 0, k = 0; j < N; j++)
+		for (let i = 0; i < N; i++, k++) {
+			const e = eyePixel(i, j, 0, false);
+			if (!e && !mask[k]) continue;
+			const c = e ? EYE[e] : STEEL[shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, [])];
+			img.data.set([c[0], c[1], c[2], 255], k * 4);
+		}
+	ctx.putImageData(img, 0, 0);
+	cell.appendChild(canvas);
 }

@@ -3949,6 +3949,26 @@ var STEPS2 = SILVER.length;
 var rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 var MIX = [0, 0.4, 0.62, 0.82, 1];
 var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE2[i])[j] - c) * k))));
+var STEEL = ["#141416", "#2a2a2e", "#47474d", "#6c6c73", "#96969d", "#c4c4ca", "#f2f2f5"].map(rgb);
+var EYE = { o: rgb("#0b0b0c"), w: rgb("#e6e6ea"), i: rgb("#8a8a93"), p: rgb("#050505"), h: rgb("#ffffff") };
+function eyeDay(names) {
+  return new Set(names.map((n) => n.trim().toLowerCase())).size > 3;
+}
+function eyePixel(i, j, look, shut) {
+  if (j < 2 || j > 6) return "";
+  const half = j === 4 ? 3.5 : j === 2 || j === 6 ? 1.5 : 2.5;
+  const d = Math.abs(i + 0.5 - 4);
+  if (d > half + 0.01) return "";
+  if (shut) return j === 4 ? "o" : "";
+  if (j === 2 || j === 6 || d > half - 1) return "o";
+  const c0 = 3 + look;
+  if (i === c0 || i === c0 + 1) {
+    if (j === 4) return "p";
+    if (j === 3 && i === c0 + 1) return "h";
+    return "i";
+  }
+  return "w";
+}
 var len = (v) => Math.hypot(v[0], v[1], v[2]);
 var LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
 var HALF = [LIGHT[0], LIGHT[1], LIGHT[2] + 1].map((c, _, a) => c / len(a));
@@ -4002,8 +4022,9 @@ function mercuryRipple(grid, cells, origin) {
       cell.appendChild(canvas);
       cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
       const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
+      const eye2 = cell.classList.contains("is-eye");
       const ctx = canvas.getContext("2d");
-      return { ctx, img: ctx?.createImageData(N, N), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "" };
+      return { ctx, img: ctx?.createImageData(N, N), pal: eye2 ? STEEL : PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", eye: eye2, look: 0, blinkAt: 1 + Math.random() * 4 };
     })
   );
   const draw = (t) => {
@@ -4012,8 +4033,29 @@ function mercuryRipple(grid, cells, origin) {
         if (!b.ctx || !b.img) return;
         const d = b.img.data;
         let key2 = "";
+        let shut = false;
+        if (b.eye) {
+          const last3 = drops[drops.length - 1];
+          if (last3 && t - last3.at < 3) {
+            const dx = last3.x - (x + 0.5);
+            b.look = Math.abs(dx) < 0.6 ? 0 : dx > 0 ? 1 : -1;
+          } else if (t - (last3?.at ?? -9) > 4) b.look = 0;
+          if (t > b.blinkAt + 0.18) b.blinkAt = t + 2 + Math.random() * 5;
+          shut = t > b.blinkAt;
+          key2 = `${b.look}${shut ? 1 : 0}`;
+        }
         for (let j = 0, k = 0; j < N; j++)
           for (let i = 0; i < N; i++, k++) {
+            const e = b.eye ? eyePixel(i, j, b.look, shut) : "";
+            if (e) {
+              const c2 = EYE[e];
+              d[k * 4] = c2[0];
+              d[k * 4 + 1] = c2[1];
+              d[k * 4 + 2] = c2[2];
+              d[k * 4 + 3] = 255;
+              key2 += e;
+              continue;
+            }
             if (!b.mask[k]) {
               d[k * 4 + 3] = 0;
               continue;
@@ -4059,6 +4101,25 @@ function mercuryRipple(grid, cells, origin) {
   draw(0);
   raf2 = requestAnimationFrame(frame);
   return stop;
+}
+function stillEye(cell) {
+  const canvas = document.createElement("canvas");
+  canvas.width = N;
+  canvas.height = N;
+  canvas.className = "fh-mercury-px fh-eye-px";
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const img = ctx.createImageData(N, N);
+  const mask = beadMask(0, 0);
+  for (let j = 0, k = 0; j < N; j++)
+    for (let i = 0; i < N; i++, k++) {
+      const e = eyePixel(i, j, 0, false);
+      if (!e && !mask[k]) continue;
+      const c = e ? EYE[e] : STEEL[shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, [])];
+      img.data.set([c[0], c[1], c[2], 255], k * 4);
+    }
+  ctx.putImageData(img, 0, 0);
+  cell.appendChild(canvas);
 }
 
 // src/health-view.ts
@@ -5159,11 +5220,14 @@ function renderTrain(root, p, anim) {
         origin = [w2, d];
       }
       const entries = log2[k];
-      (0, import_obsidian6.setTooltip)(cell, `${(0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}`);
+      const eye2 = !!entries && eyeDay(entries.map((e) => e.name));
+      if (eye2) cell.addClass("is-eye");
+      (0, import_obsidian6.setTooltip)(cell, `${(0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}${eye2 ? " \xB7 \u0433\u043B\u0430\u0437: \u0431\u043E\u043B\u044C\u0448\u0435 \u0442\u0440\u0451\u0445 \u0443\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u0439" : ""}`);
       if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
     }
   }
   if (p.settings.workoutMercury && p.settings.animations && !p.motionReduced()) mercuryRipple(grid, cells, origin);
+  else for (const col of cells) for (const cell of col) if (cell.hasClass("is-eye")) stillEye(cell);
   const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
   ex.createDiv({ cls: "fh-title", text: `\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F${st.exercises.length ? ` \xB7 ${st.exercises.length}` : ""}` });
   if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u043E\u0439 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438." });

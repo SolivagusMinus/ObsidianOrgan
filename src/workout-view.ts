@@ -8,7 +8,7 @@ import { dailyConfig, ensureDaily, findDaily, openDaily } from "./daily";
 import { todayKey } from "./tracker";
 import { AsciiPlayer, SceneSource } from "./ascii-view";
 import { campPixels, campScene } from "./camp";
-import { mercuryRipple } from "./mercury";
+import { eyeDay, mercuryRipple, stillEye } from "./mercury";
 import { addDays, computeStreak, pluralRu } from "./words";
 import { renderDiet, renderWeight, terminalBody } from "./health-view";
 import { DayHealth, DietStats, HealthLog, WeightStats, dietStats, emptyDay, parseHealth, setWeightLine, weightStats } from "./health";
@@ -721,12 +721,15 @@ function renderTrain(root: HTMLElement, p: FolderHubPlugin, anim: boolean) {
 				origin = [w, d];
 			}
 			const entries = log[k];
-			setTooltip(cell, `${moment(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " — отдых"}`);
+			const eye = !!entries && eyeDay(entries.map((e) => e.name));
+			if (eye) cell.addClass("is-eye");
+			setTooltip(cell, `${moment(k, KEY).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " — отдых"}${eye ? " · глаз: больше трёх упражнений" : ""}`);
 			if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
 		}
 	}
 	// Pixel mercury ripple over the grid (stops by itself when the view re-renders).
 	if (p.settings.workoutMercury && p.settings.animations && !p.motionReduced()) mercuryRipple(grid, cells, origin);
+	else for (const col of cells) for (const cell of col) if (cell.hasClass("is-eye")) stillEye(cell);
 
 	// --- exercises
 	const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });

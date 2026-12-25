@@ -1492,3 +1492,16 @@ test("study: a folder's main file (a list of links) gives no cards", async () =>
 	assert.equal(isLinkList(note.split("\n")), false);
 	assert.ok(makeCards(note, "Kręgosłup").length > 0);
 });
+
+test("activity: more than three exercises make an eye day; the eye blinks and looks", async () => {
+	const { eyeDay, eyePixel } = await import("../src/mercury");
+	assert.equal(eyeDay(["Отжимания", "Приседания", "Планка"]), false);
+	assert.equal(eyeDay(["Отжимания", "Приседания", "Планка", "Подтягивания"]), true);
+	assert.equal(eyeDay(["Отжимания", "отжимания ", "Планка", "Планка"]), false);
+	const row = (j: number, look: number, shut: boolean) => Array.from({ length: 8 }, (_, i) => eyePixel(i, j, look, shut) || ".").join("");
+	assert.equal(row(4, 0, false), "owwppwwo");
+	assert.ok(row(4, 0, false).includes("pp"));
+	assert.ok(row(4, -1, false).indexOf("pp") < row(4, 1, false).indexOf("pp"), "the pupil moves with the look");
+	assert.ok(!row(4, 0, true).includes("p") && row(4, 0, true).includes("o"), "shut: only the lid line");
+	assert.equal(row(0, 0, false), "........");
+});

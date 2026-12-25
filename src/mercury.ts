@@ -5,8 +5,8 @@
 // their rings spread and cross, and the waves tilt the beads so the glint
 // runs from bead to bead. Shading comes in a few palette steps, like hand-
 // made pixel art; empty days are rose-silver, workout days warm metal.
-// A day with more than three exercises is grey steel with an eye in it that
-// blinks and looks where the last drop fell (CSS gives it a grey glow).
+// A day with more than three exercises burns with grey fire: a dark steel
+// bead with pixel flames licking up out of it, past the top of the cell.
 
 /** Pixels per cell side. */
 const N = 8;
@@ -44,35 +44,56 @@ const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 const MIX = [0, 0.4, 0.62, 0.82, 1];
 /** Palette per heat level 0..4 (silver blended toward warm metal). */
 const PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE[i])[j] - c) * k))));
-/** Grey steel for the eye days. */
-const STEEL = ["#141416", "#2a2a2e", "#47474d", "#6c6c73", "#96969d", "#c4c4ca", "#f2f2f5"].map(rgb);
-/** The eye: lids/outline, white, iris, pupil, glint. */
-const EYE: Record<string, number[]> = { o: rgb("#0b0b0c"), w: rgb("#e6e6ea"), i: rgb("#8a8a93"), p: rgb("#050505"), h: rgb("#ffffff") };
+/** Dark steel under the grey fire. */
+const STEEL = ["#0f0f11", "#1d1d21", "#2f2f35", "#45454c", "#5f5f67", "#7d7d86", "#a2a2ab"].map(rgb);
+/** Grey fire, from the smoky edge to the white core. */
+const ASH = ["#3c3c42", "#64646b", "#909098", "#bcbcc4", "#e4e4ea", "#ffffff"].map(rgb);
+/** Height of a burning cell's canvas: the flames rise above the cell. */
+export const FIRE_H = 12;
 
-/** More than three different exercises that day. */
-export function eyeDay(names: string[]): boolean {
+/** More than three different exercises that day: the day burns. */
+export function fireDay(names: string[]): boolean {
 	return new Set(names.map((n) => n.trim().toLowerCase())).size > 3;
 }
 
 /**
- * The eye's pixel at (i, j) of an 8×8 bead, or "" for the bead itself:
- * an almond outline, the white, a 2×3 iris shifted by `look` (-1..1), a
- * pupil and a glint; `shut` = mid-blink (just the lid line).
+ * Grey flame at pixel (i, j) of an 8×FIRE_H canvas (j down) at time t:
+ * a palette step of ASH, or -1 where there is no flame. Tall and white in
+ * the middle, low at the sides, swaying and licking.
  */
-export function eyePixel(i: number, j: number, look: number, shut: boolean): string {
-	if (j < 2 || j > 6) return "";
-	const half = j === 4 ? 3.5 : j === 2 || j === 6 ? 1.5 : 2.5; // half-width of the outline at this row
-	const d = Math.abs(i + 0.5 - 4);
-	if (d > half + 0.01) return "";
-	if (shut) return j === 4 ? "o" : ""; // the lid: one dark line, the bead shows above and below
-	if (j === 2 || j === 6 || d > half - 1) return "o";
-	const c0 = 3 + look;
-	if (i === c0 || i === c0 + 1) {
-		if (j === 4) return "p";
-		if (j === 3 && i === c0 + 1) return "h";
-		return "i";
-	}
-	return "w";
+export function flamePixel(i: number, j: number, t: number, seed = 0): number {
+	const yb = FIRE_H - 2 - j; // rows above the flame's base (the bead's lower half)
+	if (yb < 0) return -1;
+	const sway = Math.sin(yb * 0.75 - t * 6.5 + seed) * 0.55 * Math.min(1, yb / 6);
+	const env = 1 - Math.abs(i + 0.5 + sway - N / 2) / 4.6;
+	if (env <= 0) return -1;
+	// Tongues: tall in the middle, licking up and down, ragged tips.
+	const lick = 0.8 + 0.24 * Math.sin(t * 6.1 + seed + i * 1.9) * Math.cos(t * 2.7 + i * 0.7);
+	const tongue = 0.78 + 0.22 * Math.cos(i * 2.6 - t * 8 + seed); // side tongues rise and fall
+	const H = (1.5 + 9.5 * env ** 1.3) * lick * tongue + rnd(i, Math.floor(t * FPS), seed) * 1.3;
+	if (yb > H) return -1;
+	// Depth inside the flame: from the tip down and from the sides in.
+	const d = Math.min(H - yb, env * 4.4);
+	return d < 0.8 ? 0 : d < 1.5 ? 1 : d < 2.2 ? 2 : d < 2.9 ? 3 : d < 3.5 ? 4 : 5;
+}
+
+/** One frame of a burning cell into `data` (8×FIRE_H RGBA): the bead at the bottom, flames over it. */
+function paintFire(data: Uint8ClampedArray, mask: boolean[], bead: (i: number, j: number) => number, t: number, seed: number) {
+	const top = FIRE_H - N;
+	for (let j = 0, k = 0; j < FIRE_H; j++)
+		for (let i = 0; i < N; i++, k++) {
+			const f = flamePixel(i, j, t, seed);
+			const inBead = j >= top && mask[(j - top) * N + i];
+			const c = f >= 0 ? ASH[f] : inBead ? STEEL[bead(i, j - top)] : null;
+			if (!c) {
+				data[k * 4 + 3] = 0;
+				continue;
+			}
+			data[k * 4] = c[0];
+			data[k * 4 + 1] = c[1];
+			data[k * 4 + 2] = c[2];
+			data[k * 4 + 3] = 255;
+		}
 }
 
 const len = (v: number[]) => Math.hypot(v[0], v[1], v[2]);
@@ -134,16 +155,16 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 	};
 	const beads = cells.map((col, x) =>
 		col.map((cell, y) => {
+			const fire = cell.classList.contains("is-fire");
 			const canvas = document.createElement("canvas");
 			canvas.width = N;
-			canvas.height = N;
-			canvas.className = "fh-mercury-px";
+			canvas.height = fire ? FIRE_H : N;
+			canvas.className = fire ? "fh-mercury-px fh-grey-fire" : "fh-mercury-px";
 			cell.appendChild(canvas);
 			cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
 			const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
-			const eye = cell.classList.contains("is-eye");
 			const ctx = canvas.getContext("2d");
-			return { ctx, img: ctx?.createImageData(N, N), pal: eye ? STEEL : PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", eye, look: 0, blinkAt: 1 + Math.random() * 4 };
+			return { ctx, img: ctx?.createImageData(N, canvas.height), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", fire, seed: x * 7 + y * 3 };
 		}),
 	);
 
@@ -153,30 +174,14 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 				if (!b.ctx || !b.img) return;
 				const d = b.img.data;
 				let key = "";
-				let shut = false;
-				if (b.eye) {
-					// Look toward the newest drop; blink now and then.
-					const last = drops[drops.length - 1];
-					if (last && t - last.at < 3) {
-						const dx = last.x - (x + 0.5);
-						b.look = Math.abs(dx) < 0.6 ? 0 : dx > 0 ? 1 : -1;
-					} else if (t - (last?.at ?? -9) > 4) b.look = 0;
-					if (t > b.blinkAt + 0.18) b.blinkAt = t + 2 + Math.random() * 5;
-					shut = t > b.blinkAt;
-					key = `${b.look}${shut ? 1 : 0}`;
+				if (b.fire) {
+					const img = b.img;
+					paintFire(img.data, b.mask, (i, j) => Math.max(0, shadeIndex(x, y, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, t, drops) - 1), t, b.seed);
+					b.ctx.putImageData(img, 0, 0);
+					return;
 				}
 				for (let j = 0, k = 0; j < N; j++)
 					for (let i = 0; i < N; i++, k++) {
-						const e = b.eye ? eyePixel(i, j, b.look, shut) : "";
-						if (e) {
-							const c = EYE[e];
-							d[k * 4] = c[0];
-							d[k * 4 + 1] = c[1];
-							d[k * 4 + 2] = c[2];
-							d[k * 4 + 3] = 255;
-							key += e;
-							continue;
-						}
 						if (!b.mask[k]) {
 							d[k * 4 + 3] = 0;
 							continue;
@@ -225,23 +230,16 @@ export function mercuryRipple(grid: HTMLElement, cells: HTMLElement[][], origin?
 	return stop;
 }
 
-/** A still eye bead in a cell, for when the ripple is off. */
-export function stillEye(cell: HTMLElement) {
+/** A still burning cell, for when the ripple is off. */
+export function stillFire(cell: HTMLElement) {
 	const canvas = document.createElement("canvas");
 	canvas.width = N;
-	canvas.height = N;
-	canvas.className = "fh-mercury-px fh-eye-px";
+	canvas.height = FIRE_H;
+	canvas.className = "fh-mercury-px fh-grey-fire";
 	const ctx = canvas.getContext("2d");
 	if (!ctx) return;
-	const img = ctx.createImageData(N, N);
-	const mask = beadMask(0, 0);
-	for (let j = 0, k = 0; j < N; j++)
-		for (let i = 0; i < N; i++, k++) {
-			const e = eyePixel(i, j, 0, false);
-			if (!e && !mask[k]) continue;
-			const c = e ? EYE[e] : STEEL[shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, [])];
-			img.data.set([c[0], c[1], c[2], 255], k * 4);
-		}
+	const img = ctx.createImageData(N, FIRE_H);
+	paintFire(img.data, beadMask(0, 0), (i, j) => Math.max(0, shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, []) - 1), 0.7, 0);
 	ctx.putImageData(img, 0, 0);
 	cell.appendChild(canvas);
 }

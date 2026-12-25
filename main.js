@@ -3949,25 +3949,41 @@ var STEPS2 = SILVER.length;
 var rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 var MIX = [0, 0.4, 0.62, 0.82, 1];
 var PALETTES = MIX.map((k) => SILVER.map((s, i) => rgb(s).map((c, j) => Math.round(c + (rgb(FIRE2[i])[j] - c) * k))));
-var STEEL = ["#141416", "#2a2a2e", "#47474d", "#6c6c73", "#96969d", "#c4c4ca", "#f2f2f5"].map(rgb);
-var EYE = { o: rgb("#0b0b0c"), w: rgb("#e6e6ea"), i: rgb("#8a8a93"), p: rgb("#050505"), h: rgb("#ffffff") };
-function eyeDay(names) {
+var STEEL = ["#0f0f11", "#1d1d21", "#2f2f35", "#45454c", "#5f5f67", "#7d7d86", "#a2a2ab"].map(rgb);
+var ASH = ["#3c3c42", "#64646b", "#909098", "#bcbcc4", "#e4e4ea", "#ffffff"].map(rgb);
+var FIRE_H = 12;
+function fireDay(names) {
   return new Set(names.map((n) => n.trim().toLowerCase())).size > 3;
 }
-function eyePixel(i, j, look, shut) {
-  if (j < 2 || j > 6) return "";
-  const half = j === 4 ? 3.5 : j === 2 || j === 6 ? 1.5 : 2.5;
-  const d = Math.abs(i + 0.5 - 4);
-  if (d > half + 0.01) return "";
-  if (shut) return j === 4 ? "o" : "";
-  if (j === 2 || j === 6 || d > half - 1) return "o";
-  const c0 = 3 + look;
-  if (i === c0 || i === c0 + 1) {
-    if (j === 4) return "p";
-    if (j === 3 && i === c0 + 1) return "h";
-    return "i";
-  }
-  return "w";
+function flamePixel(i, j, t, seed = 0) {
+  const yb = FIRE_H - 2 - j;
+  if (yb < 0) return -1;
+  const sway = Math.sin(yb * 0.75 - t * 6.5 + seed) * 0.55 * Math.min(1, yb / 6);
+  const env = 1 - Math.abs(i + 0.5 + sway - N / 2) / 4.6;
+  if (env <= 0) return -1;
+  const lick = 0.8 + 0.24 * Math.sin(t * 6.1 + seed + i * 1.9) * Math.cos(t * 2.7 + i * 0.7);
+  const tongue = 0.78 + 0.22 * Math.cos(i * 2.6 - t * 8 + seed);
+  const H3 = (1.5 + 9.5 * env ** 1.3) * lick * tongue + rnd(i, Math.floor(t * FPS2), seed) * 1.3;
+  if (yb > H3) return -1;
+  const d = Math.min(H3 - yb, env * 4.4);
+  return d < 0.8 ? 0 : d < 1.5 ? 1 : d < 2.2 ? 2 : d < 2.9 ? 3 : d < 3.5 ? 4 : 5;
+}
+function paintFire(data, mask, bead, t, seed) {
+  const top = FIRE_H - N;
+  for (let j = 0, k = 0; j < FIRE_H; j++)
+    for (let i = 0; i < N; i++, k++) {
+      const f = flamePixel(i, j, t, seed);
+      const inBead = j >= top && mask[(j - top) * N + i];
+      const c = f >= 0 ? ASH[f] : inBead ? STEEL[bead(i, j - top)] : null;
+      if (!c) {
+        data[k * 4 + 3] = 0;
+        continue;
+      }
+      data[k * 4] = c[0];
+      data[k * 4 + 1] = c[1];
+      data[k * 4 + 2] = c[2];
+      data[k * 4 + 3] = 255;
+    }
 }
 var len = (v) => Math.hypot(v[0], v[1], v[2]);
 var LIGHT = [-0.5, -0.62, 0.6].map((c, _, a) => c / len(a));
@@ -4015,16 +4031,16 @@ function mercuryRipple(grid, cells, origin) {
   };
   const beads = cells.map(
     (col, x) => col.map((cell, y) => {
+      const fire2 = cell.classList.contains("is-fire");
       const canvas = document.createElement("canvas");
       canvas.width = N;
-      canvas.height = N;
-      canvas.className = "fh-mercury-px";
+      canvas.height = fire2 ? FIRE_H : N;
+      canvas.className = fire2 ? "fh-mercury-px fh-grey-fire" : "fh-mercury-px";
       cell.appendChild(canvas);
       cell.addEventListener("pointerenter", () => drop(x, y, 0.7));
       const level = Number(/fh-act-(\d)/.exec(cell.className)?.[1] ?? 0);
-      const eye2 = cell.classList.contains("is-eye");
       const ctx = canvas.getContext("2d");
-      return { ctx, img: ctx?.createImageData(N, N), pal: eye2 ? STEEL : PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", eye: eye2, look: 0, blinkAt: 1 + Math.random() * 4 };
+      return { ctx, img: ctx?.createImageData(N, canvas.height), pal: PALETTES[Math.min(4, level)], mask: beadMask(x, y), last: "", fire: fire2, seed: x * 7 + y * 3 };
     })
   );
   const draw = (t) => {
@@ -4033,29 +4049,14 @@ function mercuryRipple(grid, cells, origin) {
         if (!b.ctx || !b.img) return;
         const d = b.img.data;
         let key2 = "";
-        let shut = false;
-        if (b.eye) {
-          const last3 = drops[drops.length - 1];
-          if (last3 && t - last3.at < 3) {
-            const dx = last3.x - (x + 0.5);
-            b.look = Math.abs(dx) < 0.6 ? 0 : dx > 0 ? 1 : -1;
-          } else if (t - (last3?.at ?? -9) > 4) b.look = 0;
-          if (t > b.blinkAt + 0.18) b.blinkAt = t + 2 + Math.random() * 5;
-          shut = t > b.blinkAt;
-          key2 = `${b.look}${shut ? 1 : 0}`;
+        if (b.fire) {
+          const img = b.img;
+          paintFire(img.data, b.mask, (i, j) => Math.max(0, shadeIndex(x, y, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, t, drops) - 1), t, b.seed);
+          b.ctx.putImageData(img, 0, 0);
+          return;
         }
         for (let j = 0, k = 0; j < N; j++)
           for (let i = 0; i < N; i++, k++) {
-            const e = b.eye ? eyePixel(i, j, b.look, shut) : "";
-            if (e) {
-              const c2 = EYE[e];
-              d[k * 4] = c2[0];
-              d[k * 4 + 1] = c2[1];
-              d[k * 4 + 2] = c2[2];
-              d[k * 4 + 3] = 255;
-              key2 += e;
-              continue;
-            }
             if (!b.mask[k]) {
               d[k * 4 + 3] = 0;
               continue;
@@ -4102,22 +4103,15 @@ function mercuryRipple(grid, cells, origin) {
   raf2 = requestAnimationFrame(frame);
   return stop;
 }
-function stillEye(cell) {
+function stillFire(cell) {
   const canvas = document.createElement("canvas");
   canvas.width = N;
-  canvas.height = N;
-  canvas.className = "fh-mercury-px fh-eye-px";
+  canvas.height = FIRE_H;
+  canvas.className = "fh-mercury-px fh-grey-fire";
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const img = ctx.createImageData(N, N);
-  const mask = beadMask(0, 0);
-  for (let j = 0, k = 0; j < N; j++)
-    for (let i = 0; i < N; i++, k++) {
-      const e = eyePixel(i, j, 0, false);
-      if (!e && !mask[k]) continue;
-      const c = e ? EYE[e] : STEEL[shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, [])];
-      img.data.set([c[0], c[1], c[2], 255], k * 4);
-    }
+  const img = ctx.createImageData(N, FIRE_H);
+  paintFire(img.data, beadMask(0, 0), (i, j) => Math.max(0, shadeIndex(0, 0, (i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, 0, []) - 1), 0.7, 0);
   ctx.putImageData(img, 0, 0);
   cell.appendChild(canvas);
 }
@@ -5220,14 +5214,14 @@ function renderTrain(root, p, anim) {
         origin = [w2, d];
       }
       const entries = log2[k];
-      const eye2 = !!entries && eyeDay(entries.map((e) => e.name));
-      if (eye2) cell.addClass("is-eye");
-      (0, import_obsidian6.setTooltip)(cell, `${(0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}${eye2 ? " \xB7 \u0433\u043B\u0430\u0437: \u0431\u043E\u043B\u044C\u0448\u0435 \u0442\u0440\u0451\u0445 \u0443\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u0439" : ""}`);
+      const fire3 = !!entries && fireDay(entries.map((e) => e.name));
+      if (fire3) cell.addClass("is-fire");
+      (0, import_obsidian6.setTooltip)(cell, `${(0, import_obsidian6.moment)(k, KEY2).format("D MMMM, dd")}${entries?.length ? `: ${summarize(entries)}` : " \u2014 \u043E\u0442\u0434\u044B\u0445"}${fire3 ? " \xB7 \u0433\u043E\u0440\u0438\u0442: \u0431\u043E\u043B\u044C\u0448\u0435 \u0442\u0440\u0451\u0445 \u0443\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u0439" : ""}`);
       if (k <= todayK) cell.addEventListener("click", () => void tr.openDay(k));
     }
   }
   if (p.settings.workoutMercury && p.settings.animations && !p.motionReduced()) mercuryRipple(grid, cells, origin);
-  else for (const col of cells) for (const cell of col) if (cell.hasClass("is-eye")) stillEye(cell);
+  else for (const col of cells) for (const cell of col) if (cell.hasClass("is-fire")) stillFire(cell);
   const ex = root.createDiv({ cls: "fh-card fh-stats-ex" });
   ex.createDiv({ cls: "fh-title", text: `\u0423\u043F\u0440\u0430\u0436\u043D\u0435\u043D\u0438\u044F${st.exercises.length ? ` \xB7 ${st.exercises.length}` : ""}` });
   if (!st.exercises.length) ex.createDiv({ cls: "fh-muted", text: "\u041F\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u043E. \u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u043D\u043E\u0439 \u0442\u0440\u0435\u043D\u0438\u0440\u043E\u0432\u043A\u0438." });

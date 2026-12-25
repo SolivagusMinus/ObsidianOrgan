@@ -1493,15 +1493,19 @@ test("study: a folder's main file (a list of links) gives no cards", async () =>
 	assert.ok(makeCards(note, "Kręgosłup").length > 0);
 });
 
-test("activity: more than three exercises make an eye day; the eye blinks and looks", async () => {
-	const { eyeDay, eyePixel } = await import("../src/mercury");
-	assert.equal(eyeDay(["Отжимания", "Приседания", "Планка"]), false);
-	assert.equal(eyeDay(["Отжимания", "Приседания", "Планка", "Подтягивания"]), true);
-	assert.equal(eyeDay(["Отжимания", "отжимания ", "Планка", "Планка"]), false);
-	const row = (j: number, look: number, shut: boolean) => Array.from({ length: 8 }, (_, i) => eyePixel(i, j, look, shut) || ".").join("");
-	assert.equal(row(4, 0, false), "owwppwwo");
-	assert.ok(row(4, 0, false).includes("pp"));
-	assert.ok(row(4, -1, false).indexOf("pp") < row(4, 1, false).indexOf("pp"), "the pupil moves with the look");
-	assert.ok(!row(4, 0, true).includes("p") && row(4, 0, true).includes("o"), "shut: only the lid line");
-	assert.equal(row(0, 0, false), "........");
+test("activity: more than three exercises make the day burn with grey fire", async () => {
+	const { fireDay, flamePixel, FIRE_H } = await import("../src/mercury");
+	assert.equal(fireDay(["Отжимания", "Приседания", "Планка"]), false);
+	assert.equal(fireDay(["Отжимания", "Приседания", "Планка", "Подтягивания"]), true);
+	assert.equal(fireDay(["Отжимания", "отжимания ", "Планка", "Планка"]), false);
+	// Flames: white at the bottom middle, none at the top corners, taller in the middle than at the sides.
+	const top = (i: number, t: number) => {
+		for (let j = 0; j < FIRE_H; j++) if (flamePixel(i, j, t) >= 0) return j;
+		return FIRE_H;
+	};
+	for (const t of [0, 0.4, 1.3, 2.9]) {
+		assert.ok(flamePixel(3, FIRE_H - 1, t) >= 4, "a hot core");
+		assert.equal(flamePixel(0, 0, t), -1);
+		assert.ok(top(3, t) < top(0, t), "taller in the middle");
+	}
 });
